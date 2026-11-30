@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.76 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.78 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -950,6 +950,60 @@
       }).catch(function (e) { $('epGo').disabled = false; toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
     };
   }
+  /** Move: the whole box to a new place, or some pieces into another box. */
+  function askMove(loc, after) {
+    loc = normLoc_(loc);
+    modal('<h3 class="formtitle">⇄ Move ' + esc(loc) + '</h3>' +
+      '<div class="btns" style="flex-direction:column"><button type="button" class="big ok" data-x="stay" id="mvWhole">📍 Move the whole box<br><small>to another rack, shelf or spot (a taken spot swaps the two boxes)</small></button>' +
+      '<button type="button" class="big" data-x="stay" id="mvSome">⇄ Move some parts to another box<br><small>for example take 5 pieces and put them in another box</small></button>' +
+      '<button type="button" class="big" data-x="close">Cancel</button></div>');
+    $('mvWhole').onclick = function () { askPlace(loc, after); };
+    $('mvSome').onclick = function () { askMoveParts(loc, after); };
+  }
+  function askMoveParts(loc, after) {
+    loc = normLoc_(loc);
+    var rows = inBox(loc).filter(function (r) { return num(r.qty) > 0; });
+    if (!rows.length) return toast(loc + ' is empty, nothing to move', 'bad');
+    var cur = rows[0], to = '';
+    var draw = function () {
+      var p = P[cur.sku], have = num(cur.qty);
+      var others = (BY[cur.sku] || []).filter(function (l) { return l.loc !== loc; });
+      modal('<h3 class="formtitle">⇄ Move parts out of ' + esc(loc) + '</h3>' +
+        (rows.length > 1 ? '<label class="lbl">Which part?</label><div class="chips">' + rows.map(function (r) { return '<button type="button" class="chip' + (r === cur ? ' on' : '') + '" data-mpp="' + esc(r.sku) + '">' + esc(P[r.sku].name) + ' · ' + num(r.qty) + '</button>'; }).join('') + '</div>'
+          : '<p class="hint"><b>' + esc(p.name) + '</b> · ' + esc(codeOf(p)) + ' · ' + have + ' pcs in it</p>') +
+        '<label class="lbl">How many?</label><div class="stepper"><button type="button" data-step="-1">−</button><input id="mpQty" type="number" inputmode="numeric" min="1" max="' + have + '" value="' + Math.min(5, have) + '"><button type="button" data-step="1">+</button></div>' +
+        '<p class="hint"><button type="button" class="pvbtn" id="mpAll">All ' + have + '</button></p>' +
+        '<label class="lbl" for="mpTo">To which box? (type or scan its code)</label><input id="mpTo" class="mono" type="text" autocapitalize="characters" list="mpList" placeholder="e.g. ' + (isTote_(loc) ? 'C1-B012' : 'C1-B012') + '" value="' + esc(to) + '">' +
+        '<datalist id="mpList">' + Object.keys(BOXES).filter(function (k) { return k !== loc; }).map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist>' +
+        (others.length ? '<p class="hint">Boxes that already have this part:</p><div class="chips">' + others.map(function (l) { return '<button type="button" class="chip" data-mpt="' + esc(l.loc) + '">' + esc(l.loc) + ' · ' + num(l.qty) + '</button>'; }).join('') + '</div>' : '') +
+        '<p class="hint" id="mpAfter"></p>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="mpGo">Move</button></div>');
+      var upd = function () {
+        var n = Math.round(num($('mpQty').value)), t = normLoc_($('mpTo').value || '');
+        $('mpAfter').textContent = loc + ': ' + have + ' → ' + Math.max(0, have - n) + (t ? ' · ' + t + ': ' + num((lk(t, cur.sku) || {}).qty) + ' → ' + (num((lk(t, cur.sku) || {}).qty) + n) + (BOXES[t] ? '' : ' (new box)') : '');
+      };
+      $('mpQty').addEventListener('input', upd); $('mpTo').addEventListener('input', function () { to = $('mpTo').value; upd(); });
+      qsa('#modalBody .stepper button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(upd, 0); }); });
+      $('mpAll').onclick = function () { $('mpQty').value = have; upd(); };
+      qsa('#modalBody [data-mpp]').forEach(function (b) { b.onclick = function () { cur = rows.filter(function (r) { return r.sku === b.dataset.mpp; })[0]; draw(); }; });
+      qsa('#modalBody [data-mpt]').forEach(function (b) { b.onclick = function () { to = b.dataset.mpt; $('mpTo').value = to; upd(); }; });
+      upd();
+      $('mpGo').onclick = function () {
+        var n = Math.round(num($('mpQty').value)), t = normLoc_($('mpTo').value || '');
+        if (!signedIn()) return showSignIn();
+        if (n < 1) return toast('Enter how many', 'bad');
+        if (n > have) return toast(loc + ' only has ' + have, 'bad');
+        if (!KIND[kindOf(t)].re.test(t)) { $('mpTo').focus(); return toast('Type the box code, like C1-B012 or C1-T004', 'bad'); }
+        if (t === loc) return toast('Choose a different box', 'bad');
+        var isNew = !BOXES[t];
+        enqueue('moveStock', { id: uid(), type: 'TRANSFER', sku: cur.sku, from: loc, to: t, loc: loc, to_loc: t, qty: n, device: cfg.device }, '⇄ ' + n + ' ' + p.name + ' ' + loc + ' → ' + t);
+        closeModal(); renderAll();
+        toast('Moved ' + n + ' × ' + p.name + ': ' + loc + ' → ' + t + (isNew ? ' (new box: print its label later in Labels)' : ''), 'good');
+        if (isNew && mapData().racks.length) { setTimeout(function () { askPlace(t, after); }, 400); } else if (typeof after === 'function') after();
+      };
+    };
+    draw();
+  }
   /** Supervisor: delete a box or bin made by mistake.  Tap twice to confirm. */
   function askDeleteBox(loc) {
     loc = normLoc_(loc);
@@ -1277,8 +1331,38 @@
       rows.sort(function (a, c) { return num(a.bin.qty) / num(a.bin.min) - num(c.bin.qty) / num(c.bin.min); });
       box.innerHTML = '<div class="rsh">' + (rows.length ? '🔔 <b>' + rows.length + ' blue bin' + (rows.length === 1 ? '' : 's') + ' to refill</b> · tap one, or type a box code, part or rack above' : '✅ No blue bin needs a refill right now. Type a box code, part or rack above to find a white box.') + '</div>' + rsRows(rows.slice(0, 30));
     } else box.innerHTML = '<div class="rsh">Type a box code, part or rack above, or scan the white box.</div>';
+    if (!words.length) { box.insertAdjacentHTML('afterbegin', rsRacksHtml()); bindRsRacks(); }
     qsa('#rsList [data-rsl]').forEach(function (b) { b.onclick = function () { rsPick(b.dataset.rsl, b.dataset.sku, b.dataset.bin || ''); }; });
     setTimeout(fillPhotos, 0);
+  }
+  /** Restock: pick a rack, see it from the front, tap a white box to restock from it (or a blue bin to refill it). */
+  var rsRack = null;
+  function rsRacksHtml() {
+    var m = mapData(); if (!m.racks.length) return '';
+    var racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var last = localStorage.getItem('inv.lastRack');
+    if (!rsRack || !rackOn(m, rsRack)) rsRack = (last && rackOn(m, last)) ? last : racks[0].id;
+    var r = rackOn(m, rsRack);
+    return '<div class="rsracks card"><label class="lbl">Racks · tap a white box to restock from it, or a blue bin to refill it</label><div class="rsrow">' +
+      racks.map(function (x) { return '<button type="button" class="rs' + (x.id === rsRack ? ' on' : '') + '" data-rsr="' + esc(x.id) + '" style="border-color:' + mkCol(rackModelOf(x)) + '">' + esc(rackNo(x)) + '</button>'; }).join('') + '</div>' +
+      '<h4 style="margin:8px 0 2px">Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' +
+      '<div class="rkpic" id="rsPic" style="border:0;padding:0">' + rackSvg(r, null, '', rackOcc(r.id)) + '</div></div>';
+  }
+  function bindRsRacks() {
+    var m = mapData();
+    qsa('#rsList [data-rsr]').forEach(function (b) { b.onclick = function () { rsRack = b.dataset.rsr; renderRsList(); }; });
+    var on = document.querySelector('#rsList .rs.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+    var svg = document.querySelector('#rsPic svg'), r = rackOn(m, rsRack); if (!svg || !r) return;
+    svg.addEventListener('click', function (e) {
+      var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; var q2 = pt.matrixTransform(svg.getScreenCTM().inverse());
+      var hit = rackHit(r, q2.x, q2.y), loc = hit && rackOcc(r.id)[hit.shelf + '/' + hit.slot]; if (!loc) return;
+      var rows = inBox(loc); if (!rows.length) return toast(loc + ' is empty', 'bad');
+      var l = rows[0];
+      if (l.type === 'TOTE') return rsPick(loc, l.sku);
+      var src = (BY[l.sku] || []).filter(function (t) { return t.type === 'TOTE' && (rsMode === 'seal' || num(t.qty) > 0); }).sort(function (a, c) { return num(a.qty) - num(c.qty); })[0];
+      if (!src) return toast('No white box has ' + P[l.sku].name + ' to refill ' + loc, 'bad');
+      rsPick(src.loc, l.sku, loc);
+    });
   }
   function rsRows(rows) {
     return '<div class="ordlist">' + rows.map(function (r) {
@@ -1433,7 +1517,7 @@
       });
     });
     qsa('#rkList [data-rkw]').forEach(function (b) { b.onclick = function () { whereBox(b.dataset.rkw); }; });
-    qsa('#rkList [data-rkm]').forEach(function (b) { b.onclick = function () { askPlace(b.dataset.rkm, renderRacks); }; });   // any rack, shelf, box; a taken spot swaps the two
+    qsa('#rkList [data-rkm]').forEach(function (b) { b.onclick = function () { askMove(b.dataset.rkm, renderRacks); }; });   // any rack, shelf, box; a taken spot swaps the two
   }
   $('rkSearch').addEventListener('input', renderRacks);
   function renderBoxes() {
@@ -3263,11 +3347,12 @@
       '<div id="whRack" class="whrack">' + rackSvg(r, pl, loc, rackOcc(r.id, loc)) + '</div>' +
       '<p class="hint">Yellow = this box. Grey = other boxes on the rack.</p>' +
       '<div class="btns"><button type="button" class="big" data-x="close">Close</button>' + (rows.length ? '<button type="button" class="big go" data-x="stay" id="whWay">🧭 Show me the way</button>' : '') + '</div>' +
-      '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="whMove">📍 Change place</button>' +
+      '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="whMove">📍 Change place</button> <button type="button" class="pvbtn" id="whParts">⇄ Move some parts</button>' +
       (isSup() ? ' <button type="button" class="pvbtn" id="whFix">✏ Fix quantity</button> <button type="button" class="pvbtn" id="whDel">🗑 Delete box</button>' : '') + '</p>');
     if ($('whFix')) $('whFix').onclick = function () { if (!rows.length) return toast('The box is empty', 'bad'); askRemove(rows[0].sku, loc); };
     if ($('whDel')) $('whDel').onclick = function () { askDeleteBox(loc); };
     if ($('whWay')) $('whWay').onclick = function () { closeModal(); showWay(rows[0].sku, loc); };
+    if ($('whParts')) $('whParts').onclick = function () { askMoveParts(loc); };
     $('whMove').onclick = function () { askPlace(loc, function () { whereBox(loc); }); };
   }
   function previewOne(loc) {
