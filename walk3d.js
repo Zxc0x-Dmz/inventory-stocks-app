@@ -147,12 +147,13 @@
         var n = Math.max(1, ly.n), bw = w / n;
         for (var i = 1; i <= n; i++) {
           var bx = -w / 2 + bw * (i - 0.5), hit = r === o.rack && si + 1 === o.shelf && i === o.slot;
-          var bgeo2 = new T.BoxGeometry(bw * 0.84, ly.t === 'TOTE' ? 0.34 : 0.3, dd * 0.82);
-          var b = gadd(bgeo2, hit ? new T.MeshBasicMaterial({ color: 0xffe600 }) : ly.t === 'TOTE' ? toteM : binM, bx, y + 0.18, 0.02);
+          var bh = ly.t === 'TOTE' ? 0.34 : ly.size === 'S' ? 0.18 : ly.size === 'M' ? 0.24 : 0.3, bd = ly.size === 'S' ? 0.6 : ly.size === 'M' ? 0.72 : 0.82;   // bin sizes
+          var bgeo2 = new T.BoxGeometry(bw * 0.84, bh, dd * bd);
+          var b = gadd(bgeo2, hit ? new T.MeshBasicMaterial({ color: 0xffe600 }) : ly.t === 'TOTE' ? toteM : binM, bx, y + 0.03 + bh / 2, 0.02);
           b.userData = { r: r, shelf: si + 1, slot: i, kind: ly.t }; pick.push(b);
           if (hit) b.add(new T.LineSegments(new T.EdgesGeometry(bgeo2), new T.LineBasicMaterial({ color: 0x111111 })));   // shows with the glow
-          else outline(bgeo2, bx, y + 0.18, 0.02);
-          if (hit) { target = { mesh: b, local: [bx, y + 0.18] }; b.visible = false; }
+          else outline(bgeo2, bx, y + 0.03 + bh / 2, 0.02);
+          if (hit) { target = { mesh: b, local: [bx, y + 0.03 + bh / 2] }; b.visible = false; }
         }
       });
       var lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(lines, 3));

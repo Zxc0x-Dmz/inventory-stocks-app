@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.80 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.82 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1482,7 +1482,7 @@
     var totB = 0, totP = 0, shown = 0;
     var boxRow = function (b) {
       return '<div class="rkrow"><button type="button" class="rkbox" data-rkw="' + esc(b.loc) + '"><span class="mono">' + (b.pl ? '<small style="color:#9aa1ab">' + b.pl.slot + '·</small> ' : '') + esc(b.loc) + '</span><span class="rkparts">' +
-        b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button></div>';
+        b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button>' + (isSup() ? '<button type="button" class="rkmv rkdel" data-rkd="' + esc(b.loc) + '" title="Delete this box">🗑<small>Delete</small></button>' : '') + '</div>';
     };
     var html = racks.map(function (r) {
       var boxes = (byRack[r.id] || []).sort(function (a, b) { return b.pl.shelf - a.pl.shelf || a.pl.slot - b.pl.slot; });
@@ -1497,7 +1497,7 @@
       for (var s = L.length; s >= 1; s--) {
         var on = list.filter(function (b) { return b.pl.shelf === s; });
         if (words.length && !nameHit && !on.length) continue;
-        shelves += '<div class="rkshelf"><h4>Shelf ' + s + (s === 1 ? ' (bottom)' : '') + ' · ' + (isTopLayer(L, s - 1) ? 'small bins (stacked)' : L[s - 1].t === 'TOTE' ? 'white boxes' : 'blue bins') + ' · ' + on.length + ' of ' + L[s - 1].n + ' used</h4>' +
+        shelves += '<div class="rkshelf"><h4>Shelf ' + s + (s === 1 ? ' (bottom)' : '') + ' · ' + (isTopLayer(L, s - 1) ? 'small bins (stacked)' : L[s - 1].t === 'TOTE' ? 'white boxes' : L[s - 1].size === 'S' ? 'small blue bins' : L[s - 1].size === 'M' ? 'medium blue bins' : 'blue bins') + ' · ' + on.length + ' of ' + L[s - 1].n + ' used</h4>' +
           on.map(boxRow).join('') + '</div>';
       }
       var open = rkOpen[r.id] || (words.length > 0);
@@ -1520,6 +1520,7 @@
       });
     });
     qsa('#rkList [data-rkw]').forEach(function (b) { b.onclick = function () { whereBox(b.dataset.rkw); }; });
+    qsa('#rkList [data-rkd]').forEach(function (b) { b.onclick = function () { askDeleteBox(b.dataset.rkd); }; });
     qsa('#rkList [data-rkm]').forEach(function (b) { b.onclick = function () { askMove(b.dataset.rkm, renderRacks); }; });   // any rack, shelf, box; a taken spot swaps the two
   }
   $('rkSearch').addEventListener('input', renderRacks);
@@ -1669,7 +1670,7 @@
         L.map(function (x, i) { return { x: x, i: i }; }).reverse().map(function (o) {
           var top = isTopLayer(L, o.i), u = used(o.i + 1);
           return '<div class="shelfrow"><span class="snum">Shelf ' + (o.i + 1) + (o.i === 0 ? ' (bottom)' : '') + (u ? '<br><small style="color:#9aa1ab">boxes up to ' + u + '</small>' : '') + '</span>' +
-            '<select data-re="t:' + o.i + '"><option value="TOP"' + (top ? ' selected' : '') + '>Small bins on top</option><option value="BIN"' + (o.x.t === 'BIN' && !top ? ' selected' : '') + '>Blue bins</option><option value="TOTE"' + (o.x.t === 'TOTE' ? ' selected' : '') + '>White boxes</option></select>' +
+            '<select data-re="t:' + o.i + '">' + shelfKindOptions(L, o.i) + '</select>' +
             '<span class="grp"><button type="button" data-re="n-:' + o.i + '">−</button><b>' + o.x.n + '</b><button type="button" data-re="n+:' + o.i + '">+</button></span>' +
             (L.length > 1 ? '<button type="button" data-re="del:' + o.i + '" title="Remove this shelf">✕</button>' : '') + '</div>';
         }).join('') + '</div>' +
@@ -1681,7 +1682,7 @@
           var a = b.dataset.re.split(':'), i = Number(a[1]);
           if (a[0] === 'add') L.push({ t: L.length ? L[L.length - 1].t : 'BIN', n: L.length ? L[L.length - 1].n : 6, top: false });
           else if (a[0] === 'small') L.push({ t: 'BIN', n: 16, top: true });
-          else if (a[0] === 't') { if (b.value === 'TOP') { L[i].t = 'BIN'; L[i].top = true; } else { L[i].t = b.value; L[i].top = false; } }
+          else if (a[0] === 't') setShelfKind(L[i], b.value);
           else if (a[0] === 'n+') L[i].n = Math.min(30, L[i].n + 1);
           else if (a[0] === 'n-') { if (L[i].n - 1 < used(i + 1)) return toast('Shelf ' + (i + 1) + ' has a box in place ' + used(i + 1) + '. Move that box first.', 'bad'); L[i].n = Math.max(1, L[i].n - 1); }
           else if (a[0] === 'del') {
@@ -1863,6 +1864,19 @@
   /** Small bins standing stacked on the rack roof: a shelf marked top, or the top shelf with 12 or more blue bins
    *  (nobody has 12 normal blue bins side by side).  Choosing "Blue bins" in the editor sets top: false and turns it off. */
   function isTopLayer(L, i) { var x = L[i]; return !!x && (x.top === true || (x.top !== false && i === L.length - 1 && x.t === 'BIN' && num(x.n) >= 12)); }
+  /** Blue bins come in 3 sizes: normal, medium (size M), small (size S).  Small bins stacked on top are their own kind (top). */
+  var BIN_SIZES = { '': 'Normal', M: 'Medium', S: 'Small' };
+  function shelfKindOptions(L, i) {
+    var x = L[i], top = isTopLayer(L, i), sz = x.size || '';
+    var o = function (v, label, on) { return '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + label + '</option>'; };
+    return o('BIN', 'Blue bins · normal', x.t === 'BIN' && !top && !sz) + o('BINM', 'Blue bins · medium', x.t === 'BIN' && !top && sz === 'M') + o('BINS', 'Blue bins · small', x.t === 'BIN' && !top && sz === 'S') +
+      o('TOP', 'Small bins stacked on top', top) + o('TOTE', 'White boxes', x.t === 'TOTE');
+  }
+  function setShelfKind(x, v) {
+    if (v === 'TOP') { x.t = 'BIN'; x.top = true; delete x.size; }
+    else if (v === 'TOTE') { x.t = 'TOTE'; x.top = false; delete x.size; }
+    else { x.t = 'BIN'; x.top = false; if (v === 'BINM') x.size = 'M'; else if (v === 'BINS') x.size = 'S'; else delete x.size; }
+  }
   function setLayers(r, L) { r.layers = L; r.shelves = L.length; r.slots = L.reduce(function (a, x) { return Math.max(a, x.n); }, 1); }
   /** Where you stand to reach box `slot` on `shelf` (1 = left when you face the rack): 40 cm in front of the rack. */
   function frontPoint(r, slot, shelf) { var L = layersOf(r), n = Math.max(1, (L[(shelf || 1) - 1] || L[0]).n); return toWorld(r, -r.w / 2 + ((slot || 1) - .5) / n * r.w, r.d / 2 + .4); }
@@ -2102,15 +2116,15 @@
   /** Front view of a rack: shelves (1 = bottom) and boxes (1 = left), the target box lit, the stickman pointing at it. */
   /** Front view of a rack, shelf by shelf (1 = bottom).  Each shelf has its own kind and number of boxes.
    *  The target box is lit, the stickman points at it.  Returns svg; rackHit() turns a tap into {shelf, slot}. */
-  var RK = { ox: 70, oy: 14, iw: 300, hBIN: 32, hTOTE: 46, hSMALL: 26 };
+  var RK = { ox: 70, oy: 14, iw: 300, hBIN: 32, hTOTE: 46, hSMALL: 26, hMED: 29 };
   function rackRows(r) {   // shelf rectangles from the top down
     var L = layersOf(r), y = RK.oy, rows = [];
     var frame = null, inTop = true;   // layers marked top: small bins standing on the rack's roof, outside the frame
     for (var i = L.length - 1; i >= 0; i--) {
       var top = inTop && isTopLayer(L, i); if (!top) inTop = false;
       if (!top && frame == null) { frame = y; if (rows.length) { y += 6; frame = y; } }
-      var n = Math.max(1, L[i].n), lv = top && n > 1 ? 2 : 1, h = top ? RK.hSMALL * lv : L[i].t === 'TOTE' ? RK.hTOTE : RK.hBIN;
-      rows.push({ shelf: i + 1, t: L[i].t, n: n, y: y, h: h, top: top, lv: lv, cols: Math.ceil(n / lv) }); y += h;
+      var n = Math.max(1, L[i].n), lv = top && n > 1 ? 2 : 1, h = top ? RK.hSMALL * lv : L[i].t === 'TOTE' ? RK.hTOTE : L[i].size === 'S' ? RK.hSMALL : L[i].size === 'M' ? RK.hMED : RK.hBIN;
+      rows.push({ shelf: i + 1, t: L[i].t, n: n, y: y, h: h, top: top, lv: lv, cols: Math.ceil(n / lv), size: top ? 'S' : L[i].size || '' }); y += h;
     }
     return { rows: rows, bottom: y, frame: frame == null ? RK.oy : frame };
   }
@@ -2136,7 +2150,7 @@
     RR.rows.forEach(function (q) {
       var cw = iw / q.n, tote = q.t === 'TOTE';
       out += '<text x="' + (ox - 12) + '" y="' + (q.y + q.h / 2) + '" text-anchor="end" font-size="11" font-weight="700" fill="#5f6672">Shelf ' + q.shelf + '</text>' +
-        '<text x="' + (ox - 12) + '" y="' + (q.y + q.h / 2 + 11) + '" text-anchor="end" font-size="8.5" fill="' + (tote ? '#5f6672' : '#1e6fd9') + '">' + (q.top ? 'small ×' : tote ? 'white ×' : 'blue ×') + q.n + '</text>';
+        '<text x="' + (ox - 12) + '" y="' + (q.y + q.h / 2 + 11) + '" text-anchor="end" font-size="8.5" fill="' + (tote ? '#5f6672' : '#1e6fd9') + '">' + (q.top ? 'small ×' : tote ? 'white ×' : q.size === 'S' ? 'small blue ×' : q.size === 'M' ? 'medium blue ×' : 'blue ×') + q.n + '</text>';
       for (var sl = 1; sl <= q.n; sl++) {
         var cwS = q.top ? iw / q.cols : cw, lvS = q.top ? Math.floor((sl - 1) / q.cols) : 0, cyS = q.top ? q.y + q.h - (lvS + 1) * RK.hSMALL : q.y, chS = q.top ? RK.hSMALL : q.h;
         var x = ox + (q.top ? (sl - 1) % q.cols : sl - 1) * cwS, hit = pl && pl.shelf === q.shelf && pl.slot === sl, pad = q.top ? Math.min(2, cwS * .06) : Math.min(3, cwS * .08), vp = q.top ? 1 : 4;
@@ -2419,7 +2433,7 @@
       '<button type="button" data-ly="add:0">+ Shelf on top</button><button type="button" data-ly="small:0">+ Small bins on top (8 × 2 stacked)</button></div>' +
       L.map(function (x, i) { return { x: x, i: i }; }).reverse().map(function (o) {
         return '<div class="shelfrow"><span class="snum">Shelf ' + (o.i + 1) + (o.i === 0 ? ' (bottom)' : '') + '</span>' +
-          '<select data-ly="t:' + o.i + '"><option value="TOP"' + (isTopLayer(L, o.i) ? ' selected' : '') + '>Small bins on top</option><option value="BIN"' + (o.x.t === 'BIN' && !isTopLayer(L, o.i) ? ' selected' : '') + '>Blue bins</option><option value="TOTE"' + (o.x.t === 'TOTE' ? ' selected' : '') + '>White boxes</option></select>' +
+          '<select data-ly="t:' + o.i + '">' + shelfKindOptions(L, o.i) + '</select>' +
           '<span class="grp"><button type="button" data-ly="n-:' + o.i + '">−</button><b>' + o.x.n + '</b><button type="button" data-ly="n+:' + o.i + '">+</button></span>' +
           (L.length > 1 ? '<button type="button" data-ly="del:' + o.i + '" title="Remove this shelf">✕</button>' : '') + '</div>';
       }).join('') + '</div>';
@@ -2819,7 +2833,7 @@
       var L = layersOf(it).map(function (x) { return { t: x.t, n: x.n }; });
       qsa('#mapEdit [data-ly]').forEach(function (b) { b[b.tagName === 'SELECT' ? 'onchange' : 'onclick'] = function () {
         var a = b.dataset.ly.split(':'), i = Number(a[1]);
-        if (a[0] === 't') { if (b.value === 'TOP') { L[i].t = 'BIN'; L[i].top = true; } else { L[i].t = b.value; L[i].top = false; } }
+        if (a[0] === 't') setShelfKind(L[i], b.value);
         else if (a[0] === 'n-') L[i].n = Math.max(1, L[i].n - 1);
         else if (a[0] === 'n+') L[i].n = Math.min(30, L[i].n + 1);
         else if (a[0] === 'del') { if (L.length > 1) L.splice(i, 1); }

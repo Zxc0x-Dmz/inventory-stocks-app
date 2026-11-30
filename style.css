@@ -808,3 +808,4 @@ html.dark .labelbar span { color: #8fbfff; }
 .rcv .seg2 button { flex: 1; }
 .rcv .seg2 button.on { background: #1e6fd9; color: #fff; border-color: #1e6fd9; }
 .rcv .two { display: flex; gap: 8px; } .rcv .two > div { flex: 1; min-width: 0; }
+.rkmv.rkdel { border-color: #f3b4ad; background: #fff3f1; color: var(--bad, #c62828); }
