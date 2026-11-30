@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.93 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.94 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -2172,7 +2172,7 @@
     out += '<text x="' + (ox + iw / 2) + '" y="' + (RR.bottom + 16) + '" text-anchor="middle" font-size="10" fill="#9aa1ab">boxes counted from your left →</text>';
     var manX = 34, manY = H - 6, sz = 1.5;
     if (target) out += stickman(manX, manY, { point: Math.atan2(target[1] - (manY - 18 * sz), target[0] - manX) * 180 / Math.PI, size: sz });
-    else out += stickman(manX, manY, { size: sz });
+    // no box to point at (Racks tab, Edit shelves, Restock): no stick man
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' + out + '</svg>';
   }
   var walkTimer = null;
