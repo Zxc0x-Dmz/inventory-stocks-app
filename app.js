@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.84 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.86 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1472,7 +1472,7 @@
     var m = mapData(), q = $('rkSearch').value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
     var byRack = {}, noPlace = [];
     Object.keys(BOXES).forEach(function (k) {
-      var rows = inBox(k); if (!rows.length || isCarton_(k)) return;   // cartons are in the Shipments tab
+      var rows = inBox(k); if (isCarton_(k) || !(BOXES[k] || []).length) return;   // cartons are in the Shipments tab; empty boxes stay listed   // cartons are in the Shipments tab
       var pl = placeOf(k), b = { loc: k, rows: rows, pl: pl, pcs: rows.reduce(function (a, r) { return a + num(r.qty); }, 0) };
       if (pl && rackOn(m, pl.rack)) (byRack[pl.rack] = byRack[pl.rack] || []).push(b); else noPlace.push(b);
     });
@@ -1482,7 +1482,7 @@
     var totB = 0, totP = 0, shown = 0;
     var boxRow = function (b) {
       return '<div class="rkrow"><button type="button" class="rkbox" data-rkw="' + esc(b.loc) + '"><span class="mono">' + (b.pl ? '<small style="color:#9aa1ab">' + b.pl.slot + '·</small> ' : '') + esc(b.loc) + '</span><span class="rkparts">' +
-        b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button>' + (isSup() ? '<button type="button" class="rkmv rkdel" data-rkd="' + esc(b.loc) + '" title="Delete this box">🗑<small>Delete</small></button>' : '') + '</div>';
+        (b.rows.length ? b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') : '<div><i style="color:#9aa1ab">Empty box</i></div>') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button>' + (isSup() ? '<button type="button" class="rkmv rkdel" data-rkd="' + esc(b.loc) + '" title="Delete this box">🗑<small>Delete</small></button>' : '') + '</div>';
     };
     var html = racks.map(function (r) {
       var boxes = (byRack[r.id] || []).sort(function (a, b) { return b.pl.shelf - a.pl.shelf || a.pl.slot - b.pl.slot; });
@@ -1674,7 +1674,7 @@
             '<span class="grp"><button type="button" data-re="n-:' + o.i + '">−</button><b>' + o.x.n + '</b><button type="button" data-re="n+:' + o.i + '">+</button></span>' +
             (L.length > 1 ? '<button type="button" data-re="del:' + o.i + '" title="Remove this shelf">✕</button>' : '') + '</div>';
         }).join('') + '</div>' +
-        '<p class="hint">Saving makes it live for everyone: Map, Racks, Restock, 3D, place picker and rack signs.</p>' +
+        '<p class="hint"><b>Drag</b> a box onto another spot in the picture to swap the two (saved right away). Saving the shelves makes them live for everyone: Map, Racks, Restock, 3D, place picker and rack signs.</p>' +
         '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="reSave">Save rack</button></div>');
       qsa('#modalBody [data-re]').forEach(function (b) {
         var ev = b.tagName === 'SELECT' ? 'onchange' : 'onclick';
@@ -1693,6 +1693,7 @@
           draw();
         };
       });
+      rackDrag(document.querySelector('#rePic svg'), r, { onTap: function (bx) { if (bx) whereBox(bx); }, after: function () { occ = rackOcc(id); renderAll(); draw(); } });
       $('reSave').onclick = function () {
         var apply = function (mm) { var rr = mm && rackOn(mm, id); if (rr) setLayers(rr, JSON.parse(JSON.stringify(L))); return mm; };
         var live = apply(mapData()), dr = mapDraft();
@@ -3534,10 +3535,38 @@
   /** Labels: where is this box?  The whole rack from the front, its spot highlighted in yellow. */
   /** Rack picture you can work in: tap a box to pick it, drag a box onto another spot to swap the two positions
    *  (or move it there when the spot is empty).  opts = {onTap(box, hit), after()} */
+  function cellRect(r, shelf, slot) {
+    var q = rackRows(r).rows.filter(function (x) { return x.shelf === shelf; })[0]; if (!q) return null;
+    if (q.top) { var cw = RK.iw / q.cols, lv = Math.floor((slot - 1) / q.cols); return { x: RK.ox + ((slot - 1) % q.cols) * cw, y: q.y + q.h - (lv + 1) * RK.hSMALL, w: cw, h: RK.hSMALL }; }
+    var cw2 = RK.iw / q.n; return { x: RK.ox + (slot - 1) * cw2, y: q.y, w: cw2, h: q.h };
+  }
   function rackDrag(svg, r, opts) {
     if (!svg || !r) return;
     svg.style.touchAction = 'none';
-    var NS = 'http://www.w3.org/2000/svg', st = null, ghost = null;
+    var NS = 'http://www.w3.org/2000/svg', st = null, ghost = null, hole = null, mark = null;
+    var tile = function (c, code, fill) {   // a box drawn on top of the picture, for the drag and the swap animation
+      var g = document.createElementNS(NS, 'g'); g.setAttribute('pointer-events', 'none');
+      var w = Math.max(30, c.w - 6), h = Math.max(16, c.h - 6);
+      g.innerHTML = '<rect x="' + (-w / 2) + '" y="' + (-h / 2) + '" width="' + w + '" height="' + h + '" rx="4" fill="' + fill + '" stroke="#5f6672" stroke-width="1.6" style="filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))"/>' +
+        '<text x="0" y="3.5" text-anchor="middle" font-size="' + Math.min(10, w / 6) + '" font-weight="800" fill="#14181f">' + esc(code) + '</text>';
+      svg.appendChild(g); return g;
+    };
+    var box = function (c, fill, stroke, dash) {
+      var e = document.createElementNS(NS, 'rect'); e.setAttribute('pointer-events', 'none');
+      e.setAttribute('x', c.x + 2); e.setAttribute('y', c.y + 2); e.setAttribute('width', Math.max(2, c.w - 4)); e.setAttribute('height', Math.max(2, c.h - 4)); e.setAttribute('rx', 4);
+      e.setAttribute('fill', fill); if (stroke) { e.setAttribute('stroke', stroke); e.setAttribute('stroke-width', 3); if (dash) e.setAttribute('stroke-dasharray', '6 4'); }
+      svg.appendChild(e); return e;
+    };
+    var clear = function () { [ghost, hole, mark].forEach(function (x) { if (x) x.remove(); }); ghost = hole = mark = null; };
+    var slide = function (items, ms, done) {   // items: [{g, from: c, to: c}]
+      var t0 = performance.now();
+      var step = function (t) {
+        var k = Math.min(1, (t - t0) / ms), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        items.forEach(function (it) { var x = it.from.x + it.from.w / 2 + ((it.to.x + it.to.w / 2) - (it.from.x + it.from.w / 2)) * e, y = it.from.y + it.from.h / 2 + ((it.to.y + it.to.h / 2) - (it.from.y + it.from.h / 2)) * e; it.g.setAttribute('transform', 'translate(' + x + ',' + y + ')'); });
+        if (k < 1) requestAnimationFrame(step); else done();
+      };
+      requestAnimationFrame(step);
+    };
     var at = function (e) { var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
     var occAll = function () { return rackOcc(r.id); };
     var put = function (box, place) {
@@ -3552,29 +3581,35 @@
     svg.addEventListener('pointermove', function (e) {
       if (!st || !st.box) return;
       if (!st.drag && Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) < 10) return;
-      st.drag = true; var q = at(e);
-      if (!ghost) {
-        ghost = document.createElementNS(NS, 'g'); ghost.setAttribute('pointer-events', 'none');
-        ghost.innerHTML = '<rect x="-34" y="-13" width="68" height="26" rx="5" fill="#ffd400" stroke="#b07d00" stroke-width="2" opacity=".92"/><text x="0" y="4" text-anchor="middle" font-size="10" font-weight="800" fill="#14181f">' + esc(st.box) + '</text>';
-        svg.appendChild(ghost);
-      }
+      st.drag = true; var q = at(e), c0 = cellRect(r, st.hit.shelf, st.hit.slot);
+      if (!ghost) { hole = box(c0, '#ffffff', '#9aa1ab', true); ghost = tile(c0, st.box, '#ffd400'); }
+      var over = rackHit(r, q.x, q.y), oc = over && cellRect(r, over.shelf, over.slot);
+      if (mark) { mark.remove(); mark = null; }
+      if (oc && !(over.shelf === st.hit.shelf && over.slot === st.hit.slot)) { mark = box(oc, 'rgba(30,111,217,.18)', '#1e6fd9'); svg.appendChild(ghost); }
       ghost.setAttribute('transform', 'translate(' + q.x + ',' + q.y + ')');
     });
     var end = function (e) {
       if (!st) return; var s0 = st; st = null;
-      if (ghost) { ghost.remove(); ghost = null; }
-      if (!s0.drag) { if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
-      var q = at(e), to = rackHit(r, q.x, q.y);
-      if (!to || (to.shelf === s0.hit.shelf && to.slot === s0.hit.slot)) return;
-      var other = occAll()[to.shelf + '/' + to.slot];
-      put(s0.box, r.id + '/' + to.shelf + '/' + to.slot);
-      if (other) put(other, r.id + '/' + s0.hit.shelf + '/' + s0.hit.slot);
-      try { localStorage.setItem('inv.lastRack', r.id); } catch (er) { }
-      toast(other ? 'Swapped ' + s0.box + ' ⇄ ' + other : s0.box + ' moved to shelf ' + to.shelf + ', box ' + to.slot, 'good');
-      if (opts.after) opts.after(); else renderAll();
+      if (!s0.drag) { clear(); if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
+      var q = at(e), to = rackHit(r, q.x, q.y), from = cellRect(r, s0.hit.shelf, s0.hit.slot);
+      if (mark) { mark.remove(); mark = null; }
+      if (!to || (to.shelf === s0.hit.shelf && to.slot === s0.hit.slot)) {   // dropped outside or on itself: slide back
+        var gb = ghost; ghost = null; slide([{ g: gb, from: { x: q.x - from.w / 2, y: q.y - from.h / 2, w: from.w, h: from.h }, to: from }], 180, function () { gb.remove(); clear(); });
+        return;
+      }
+      var other = occAll()[to.shelf + '/' + to.slot], tc = cellRect(r, to.shelf, to.slot), g1 = ghost; ghost = null;
+      var items = [{ g: g1, from: { x: q.x - tc.w / 2, y: q.y - tc.h / 2, w: tc.w, h: tc.h }, to: tc }];
+      if (other) { box(tc, '#ffffff'); items.push({ g: tile(tc, other, '#bcd6f6'), from: tc, to: from }); }   // the other box slides to the old spot
+      slide(items, 320, function () {
+        put(s0.box, r.id + '/' + to.shelf + '/' + to.slot);
+        if (other) put(other, r.id + '/' + s0.hit.shelf + '/' + s0.hit.slot);
+        try { localStorage.setItem('inv.lastRack', r.id); } catch (er) { }
+        toast(other ? 'Swapped ' + s0.box + ' ⇄ ' + other : s0.box + ' moved to shelf ' + to.shelf + ', box ' + to.slot, 'good');
+        if (opts.after) opts.after(); else renderAll();
+      });
     };
     svg.addEventListener('pointerup', end);
-    svg.addEventListener('pointercancel', function () { st = null; if (ghost) { ghost.remove(); ghost = null; } });
+    svg.addEventListener('pointercancel', function () { st = null; clear(); });
   }
   function whereBox(loc) {
     loc = normLoc_(loc);
