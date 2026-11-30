@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.00 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.01 (2026-11-30)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -1007,6 +1007,37 @@
     };
     draw();
   }
+  /** A box was set up as the wrong kind (white box instead of blue bin, or the other way round).
+   *  Everything in it moves into a new box of the other kind, in the same place on the rack; the old box is removed. */
+  function askChangeKind(loc) {
+    loc = normLoc_(loc);
+    var from = kindOf(loc), to = from === 'TOTE' ? 'BIN' : 'TOTE', rows = inBox(loc).filter(function (r) { return num(r.qty) > 0; });
+    var m0 = /^(A200|C1|OK|UNI)-[BT]\d+$/.exec(loc), pre = m0 ? m0[1] : ({ NB2: 'A200', NB3: 'C1', OK4: 'OK', UNI: 'UNI' }[(P[(rows[0] || {}).sku] || {}).model] || 'UNI');
+    var letter = to === 'TOTE' ? 'T' : 'B', mx = 0;
+    Object.keys(BOXES).forEach(function (k) { var mm = new RegExp('^' + pre + '-' + letter + '(\\d+)$').exec(k); if (mm) mx = Math.max(mx, Number(mm[1])); });
+    var code = pre + '-' + letter + ('00' + (mx + 1)).slice(-3), pl = placeOf(loc), place = pl ? pl.rack + '/' + pl.shelf + '/' + pl.slot : '';
+    var name = { BIN: 'blue bin', TOTE: 'white box' };
+    modal('<h3 class="formtitle">⇄ Make ' + esc(loc) + ' a ' + name[to] + '</h3>' +
+      '<p class="hint">' + esc(loc) + ' is a <b>' + name[from] + '</b>. Everything in it moves into a <b>' + name[to] + '</b>' + (place ? ' in the same place (' + esc(placeText(pl)) + ')' : '') + '. Stock stays the same.</p>' +
+      '<p class="hint">' + (rows.length ? rows.map(function (r) { return esc(P[r.sku].name) + ' <b>' + num(r.qty) + ' pcs</b>'; }).join(' · ') : '<i>empty</i>') + '</p>' +
+      '<label class="lbl" for="ckCode">New ' + name[to] + ' code</label><input id="ckCode" class="mono" type="text" autocapitalize="characters" value="' + esc(code) + '">' +
+      '<p class="hint">' + (isSup() ? 'The old ' + name[from] + ' ' + esc(loc) + ' is removed.' : 'The old ' + name[from] + ' stays empty (a supervisor can delete it).') + ' Print the new label in Labels.</p>' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="ckGo">⇄ Change it</button></div>');
+    $('ckGo').onclick = function () {
+      var nc = normLoc_($('ckCode').value);
+      if (!KIND[to].re.test(nc)) return toast('A ' + name[to] + ' code looks like ' + KIND[to].eg, 'bad');
+      if (nc === loc) return toast('Choose a different code', 'bad');
+      if (BOXES[nc] && inBox(nc).length && !confirm(nc + ' already has parts in it. Put these in too?')) return;
+      rows.forEach(function (r) {
+        enqueue('moveStock', { id: uid(), type: 'TRANSFER', sku: r.sku, from: loc, to: nc, loc: loc, to_loc: nc, qty: num(r.qty), device: cfg.device }, '⇄ ' + num(r.qty) + ' ' + P[r.sku].name + ' ' + loc + ' → ' + nc);
+      });
+      if (place) enqueue('setPlace', { id: uid(), loc: nc, place: place }, '📍 ' + nc + ' → ' + place);
+      if (isSup()) enqueue('deleteBox', { id: uid(), loc: loc, device: cfg.device }, '🗑 ' + loc);
+      closeModal(); sel = null; renderAll();
+      toast(loc + ' → ' + name[to] + ' ' + nc + '. Print its label in Labels.', 'good');
+      doneBanner('✅ ' + loc + ' is now ' + name[to] + ' ' + nc, rows.length ? rows.map(function (r) { return num(r.qty) + ' pcs ' + P[r.sku].name; }).join(' · ') : '');
+    };
+  }
   /** Supervisor: delete a box or bin made by mistake.  Tap twice to confirm. */
   function askDeleteBox(loc) {
     loc = normLoc_(loc);
@@ -1136,7 +1167,7 @@
       (p.notes && !/^Catalogue code /.test(p.notes) ? '<p class="hint">' + esc(p.notes.replace(/ · Catalogue code \S+$/, '')) + '</p>' : '');
     if (!mode) {
       h += (st.locs.length ? '<label class="lbl">Where it is</label>' + boxChips(st) : '') +
-        (st.locs.length ? '<div class="wayrow"><button type="button" class="photobtn wayBtn" id="doWay">🧭 Show me the way</button><button type="button" class="photobtn" id="doPlace">📍 Box place</button></div>' : '') +
+        (st.locs.length ? '<div class="wayrow"><button type="button" class="photobtn wayBtn" id="doWay">🧭 Show me the way</button><button type="button" class="photobtn" id="doPlace">📍 Box place</button>' + (sel.box && !isCarton_(sel.box) ? '<button type="button" class="photobtn" id="doKind">⇄ ' + (kindOf(sel.box) === 'TOTE' ? 'Make it a blue bin' : 'Make it a white box') + '</button>' : '') + '</div>' : '') +
         '<div class="bigacts"><button type="button" class="big go" id="doOut">− Take out</button><button type="button" class="big ok" id="doAdd">+ Add stock</button></div>' +
         '<details class="more"><summary>More</summary><div class="moreacts"><button type="button" data-mode="RETURN">↩ Return</button><button type="button" data-mode="SCRAP">✕ Damaged</button><button type="button" data-mode="MOVE">⇄ Move to another box</button>' + (isSup() ? '<button type="button" id="doRemove" class="rmv">✏ Fix quantity (mistake)</button><button type="button" id="doDelBox" class="rmv">🗑 Delete this box</button><button type="button" id="doEditPart">✏ Edit name / SKU</button>' : '') + '</div></details>';
     } else {
@@ -1188,6 +1219,7 @@
         sel.mode = 'OUT'; renderPart();
       };
       if ($('doWay')) $('doWay').onclick = function () { var sku = p.sku, box = sel.box; closeModal(); sel = null; showWay(sku, box); };
+      if ($('doKind')) $('doKind').onclick = function () { askChangeKind(sel.box); };
       if ($('doPlace')) $('doPlace').onclick = function () {
         var sku = p.sku, box = sel.box || (st.locs[0] && st.locs[0].loc);
         if (!box) return toast('Tap a box first', 'bad');
