@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=2.73">
+<link rel="stylesheet" href="style.css?v=2.74">
 </head>
 <body>
 <header class="top">
@@ -25,6 +25,7 @@
   <button data-tab="take" class="on"><span>▦</span><b>Parts</b></button>
   <button data-tab="boxes"><span>▣</span>Boxes</button>
   <button data-tab="map"><span>🧭</span>Map</button>
+  <button data-tab="racks"><span>🗄</span>Racks</button>
   <button data-tab="restock"><span>⇪</span>Restock</button>
   <button data-tab="stock"><span>☰</span>Stock</button>
   <button data-tab="count"><span>✓</span>Count<i class="tbadge" id="countBadge" hidden></i></button>
@@ -52,6 +53,11 @@
   </section>
 
   <!-- BOXES: what is inside every blue bin and white box -->
+  <section id="tab-racks" class="tab">
+    <div class="filters"><input id="rkSearch" type="search" placeholder="Search a rack, box code, part name or SKU" autocomplete="off"></div>
+    <div id="rkSummary" class="summary"></div>
+    <div id="rkList"></div>
+  </section>
   <section id="tab-boxes" class="tab">
     <div class="filters">
       <input id="boxSearch" type="search" placeholder="Search box code, part name or SKU" autocomplete="off">
@@ -331,9 +337,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=2.73"></script>
-<script src="demo-seed.js?v=2.73"></script>
-<script src="walk3d.js?v=2.73"></script>
-<script src="app.js?v=2.73"></script>
+<script src="core.js?v=2.74"></script>
+<script src="demo-seed.js?v=2.74"></script>
+<script src="walk3d.js?v=2.74"></script>
+<script src="app.js?v=2.74"></script>
 </body>
 </html>

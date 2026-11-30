@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.73 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.74 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -374,7 +374,7 @@
   /* ---------------- tabs ---------------- */
   var current = 'take';
   /** Mechanics get Parts and Settings. */
-  function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'setup' || (t === 'count' && countOpen()); }
+  function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'setup' || (t === 'count' && countOpen()); }
   var tabTrail = [];   // tabs visited before this one, for the phone's Back button
   function showTab(t, fromBack) {
     if (!tabAllowed(t)) t = 'take';
@@ -398,6 +398,7 @@
     if (current === 'labels') renderLabels();
     if (current === 'boxes') renderBoxes();
     if (current === 'map') renderMap();
+    if (current === 'racks') renderRacks();
     if (current === 'setup') renderSetup();
     fillPhotos();
   }
@@ -1379,6 +1380,53 @@
     var ms = {}; rows.forEach(function (l) { ms[P[l.sku].model] = 1; }); var keys = Object.keys(ms);
     return keys.length === 1 ? keys[0] : 'UNI';
   }
+  /** Racks tab: every rack, how many boxes and pieces it holds, and per shelf what is in each box.  Tap a box to see it on the rack. */
+  var rkOpen = {};
+  function renderRacks() {
+    var m = mapData(), q = $('rkSearch').value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
+    var byRack = {}, noPlace = [];
+    Object.keys(BOXES).forEach(function (k) {
+      var rows = inBox(k); if (!rows.length) return;
+      var pl = placeOf(k), b = { loc: k, rows: rows, pl: pl, pcs: rows.reduce(function (a, r) { return a + num(r.qty); }, 0) };
+      if (pl && rackOn(m, pl.rack)) (byRack[pl.rack] = byRack[pl.rack] || []).push(b); else noPlace.push(b);
+    });
+    var hay = function (b) { return (b.loc + ' ' + b.rows.map(function (r) { var p = P[r.sku]; return p.name + ' ' + codeOf(p) + ' ' + p.sku; }).join(' ')).toLowerCase(); };
+    var match = function (b) { var h = hay(b); return words.every(function (w) { return h.indexOf(w) >= 0; }); };
+    var racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var totB = 0, totP = 0, shown = 0;
+    var boxRow = function (b) {
+      return '<button type="button" class="rkbox" data-rkw="' + esc(b.loc) + '"><span class="mono">' + (b.pl ? '<small style="color:#9aa1ab">' + b.pl.slot + '·</small> ' : '') + esc(b.loc) + '</span><span class="rkparts">' +
+        b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</span></button>';
+    };
+    var html = racks.map(function (r) {
+      var boxes = (byRack[r.id] || []).sort(function (a, b) { return b.pl.shelf - a.pl.shelf || a.pl.slot - b.pl.slot; });
+      var pcs = boxes.reduce(function (a, b) { return a + b.pcs; }, 0), L = layersOf(r), cap = L.reduce(function (a, x) { return a + Math.max(1, num(x.n)); }, 0);
+      totB += boxes.length; totP += pcs;
+      var nameHit = words.length && words.every(function (w) { return (String(rackNo(r)) + ' ' + (r.name || '') + ' ' + (MAP_TAG[rackModelOf(r)] || '')).toLowerCase().indexOf(w) >= 0; });
+      var list = words.length && !nameHit ? boxes.filter(match) : boxes;
+      if (words.length && !nameHit && !list.length) return '';
+      shown++;
+      var parts = {}; boxes.forEach(function (b) { b.rows.forEach(function (x) { parts[x.sku] = 1; }); });
+      var shelves = '';
+      for (var s = L.length; s >= 1; s--) {
+        var on = list.filter(function (b) { return b.pl.shelf === s; });
+        if (words.length && !nameHit && !on.length) continue;
+        shelves += '<div class="rkshelf"><h4>Shelf ' + s + (s === 1 ? ' (bottom)' : '') + ' · ' + (L[s - 1].t === 'TOTE' ? 'white boxes' : 'blue bins') + ' · ' + on.length + ' of ' + L[s - 1].n + ' used</h4>' +
+          on.map(boxRow).join('') + '</div>';
+      }
+      var open = rkOpen[r.id] || (words.length > 0);
+      return '<details class="rkcard" data-rk="' + esc(r.id) + '" style="border-left-color:' + mkCol(rackModelOf(r)) + '"' + (open ? ' open' : '') + '><summary><span class="rkn">' + esc(rackNo(r)) + '</span>' +
+        '<span class="rkm"><b>' + esc(r.name || (MAP_TAG[rackModelOf(r)] || mkTag(rackModelOf(r)) || 'Rack')) + '</b><br>' + L.length + ' shelves · ' + Object.keys(parts).length + ' different parts</span>' +
+        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + shelves + '</details>';
+    }).join('');
+    var np = words.length ? noPlace.filter(match) : noPlace;
+    if (np.length) html += '<details class="rkcard"' + (rkOpen.__none || words.length ? ' open' : '') + ' data-rk="__none"><summary><span class="rkn">?</span><span class="rkm"><b>Boxes with no place on a rack</b><br>Tap one to set its place</span><span class="rkst"><b>' + np.length + '</b>boxes</span></summary><div class="rkshelf">' + np.map(boxRow).join('') + '</div></details>';
+    $('rkSummary').innerHTML = '<b>' + m.racks.length + '</b> racks · <b>' + totB + '</b> boxes on racks · <b>' + totP + '</b> pcs' + (noPlace.length ? ' · ' + noPlace.length + ' boxes with no place' : '');
+    $('rkList').innerHTML = html || '<p class="hint">Nothing matches. Try a rack number, box code or part name.</p>';
+    qsa('#rkList details[data-rk]').forEach(function (d) { d.addEventListener('toggle', function () { rkOpen[d.dataset.rk] = d.open; }); });
+    qsa('#rkList [data-rkw]').forEach(function (b) { b.onclick = function () { whereBox(b.dataset.rkw); }; });
+  }
+  $('rkSearch').addEventListener('input', renderRacks);
   function renderBoxes() {
     $('boxKindChips').innerHTML = [['', 'All boxes'], ['BIN', 'Blue bins'], ['TOTE', 'White boxes']].map(function (x) {
       return '<button class="chip' + (boxKind === x[0] ? ' on' : '') + '" data-bk="' + x[0] + '">' + x[1] + '</button>'; }).join('');
