@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.68 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.69 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -2074,7 +2074,7 @@
     var L = layersOf(r);
     return '<div class="shelfed"><div class="shelfhead"><b>Shelves</b> (' + L.length + ') · quick: ' +
       '<button type="button" data-ly="preset:tote">All white boxes</button><button type="button" data-ly="preset:bin">All blue bins</button><button type="button" data-ly="preset:mix">Top white, bottom blue</button>' +
-      '<button type="button" data-ly="add:0">+ Shelf on top</button></div>' +
+      '<button type="button" data-ly="add:0">+ Shelf on top</button><button type="button" data-ly="small:0">+ Small bins on top (2 rows of 8)</button></div>' +
       L.map(function (x, i) { return { x: x, i: i }; }).reverse().map(function (o) {
         return '<div class="shelfrow"><span class="snum">Shelf ' + (o.i + 1) + (o.i === 0 ? ' (bottom)' : '') + '</span>' +
           '<select data-ly="t:' + o.i + '"><option value="BIN"' + (o.x.t === 'BIN' ? ' selected' : '') + '>Blue bins</option><option value="TOTE"' + (o.x.t === 'TOTE' ? ' selected' : '') + '>White boxes</option></select>' +
@@ -2481,6 +2481,7 @@
         else if (a[0] === 'n-') L[i].n = Math.max(1, L[i].n - 1);
         else if (a[0] === 'n+') L[i].n = Math.min(30, L[i].n + 1);
         else if (a[0] === 'del') { if (L.length > 1) L.splice(i, 1); }
+        else if (a[0] === 'small') { L.push({ t: 'BIN', n: 8 }); L.push({ t: 'BIN', n: 8 }); toast('2 rows of 8 small bins added on top. Use − / + to change how many.', 'good'); }   // small bins stacked 2 high
         else if (a[0] === 'add') L.push({ t: L.length ? L[L.length - 1].t : 'BIN', n: L.length ? L[L.length - 1].n : 6 });
         else if (a[0] === 'preset') {
           var n = L.length;
