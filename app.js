@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.71 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.73 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1536,6 +1536,9 @@
     var out = []; for (var i = 0; i < Math.max(1, (r && r.shelves) || 1); i++) out.push({ t: 'BIN', n: Math.max(1, (r && r.slots) || 1) });
     return out;
   }
+  /** Small bins standing stacked on the rack roof: a shelf marked top, or the top shelf with 12 or more blue bins
+   *  (nobody has 12 normal blue bins side by side).  Choosing "Blue bins" in the editor sets top: false and turns it off. */
+  function isTopLayer(L, i) { var x = L[i]; return !!x && (x.top === true || (x.top !== false && i === L.length - 1 && x.t === 'BIN' && num(x.n) >= 12)); }
   function setLayers(r, L) { r.layers = L; r.shelves = L.length; r.slots = L.reduce(function (a, x) { return Math.max(a, x.n); }, 1); }
   /** Where you stand to reach box `slot` on `shelf` (1 = left when you face the rack): 40 cm in front of the rack. */
   function frontPoint(r, slot, shelf) { var L = layersOf(r), n = Math.max(1, (L[(shelf || 1) - 1] || L[0]).n); return toWorld(r, -r.w / 2 + ((slot || 1) - .5) / n * r.w, r.d / 2 + .4); }
@@ -1773,7 +1776,7 @@
     var L = layersOf(r), y = RK.oy, rows = [];
     var frame = null, inTop = true;   // layers marked top: small bins standing on the rack's roof, outside the frame
     for (var i = L.length - 1; i >= 0; i--) {
-      var top = inTop && !!L[i].top; if (!top) inTop = false;
+      var top = inTop && isTopLayer(L, i); if (!top) inTop = false;
       if (!top && frame == null) { frame = y; if (rows.length) { y += 6; frame = y; } }
       var n = Math.max(1, L[i].n), lv = top && n > 1 ? 2 : 1, h = top ? RK.hSMALL * lv : L[i].t === 'TOTE' ? RK.hTOTE : RK.hBIN;
       rows.push({ shelf: i + 1, t: L[i].t, n: n, y: y, h: h, top: top, lv: lv, cols: Math.ceil(n / lv) }); y += h;
@@ -2085,7 +2088,7 @@
       '<button type="button" data-ly="add:0">+ Shelf on top</button><button type="button" data-ly="small:0">+ Small bins on top (8 × 2 stacked)</button></div>' +
       L.map(function (x, i) { return { x: x, i: i }; }).reverse().map(function (o) {
         return '<div class="shelfrow"><span class="snum">Shelf ' + (o.i + 1) + (o.i === 0 ? ' (bottom)' : '') + '</span>' +
-          '<select data-ly="t:' + o.i + '"><option value="TOP"' + (o.x.top ? ' selected' : '') + '>Small bins on top</option><option value="BIN"' + (o.x.t === 'BIN' && !o.x.top ? ' selected' : '') + '>Blue bins</option><option value="TOTE"' + (o.x.t === 'TOTE' ? ' selected' : '') + '>White boxes</option></select>' +
+          '<select data-ly="t:' + o.i + '"><option value="TOP"' + (isTopLayer(L, o.i) ? ' selected' : '') + '>Small bins on top</option><option value="BIN"' + (o.x.t === 'BIN' && !isTopLayer(L, o.i) ? ' selected' : '') + '>Blue bins</option><option value="TOTE"' + (o.x.t === 'TOTE' ? ' selected' : '') + '>White boxes</option></select>' +
           '<span class="grp"><button type="button" data-ly="n-:' + o.i + '">−</button><b>' + o.x.n + '</b><button type="button" data-ly="n+:' + o.i + '">+</button></span>' +
           (L.length > 1 ? '<button type="button" data-ly="del:' + o.i + '" title="Remove this shelf">✕</button>' : '') + '</div>';
       }).join('') + '</div>';
@@ -2485,7 +2488,7 @@
       var L = layersOf(it).map(function (x) { return { t: x.t, n: x.n }; });
       qsa('#mapEdit [data-ly]').forEach(function (b) { b[b.tagName === 'SELECT' ? 'onchange' : 'onclick'] = function () {
         var a = b.dataset.ly.split(':'), i = Number(a[1]);
-        if (a[0] === 't') { if (b.value === 'TOP') { L[i].t = 'BIN'; L[i].top = true; } else { L[i].t = b.value; delete L[i].top; } }
+        if (a[0] === 't') { if (b.value === 'TOP') { L[i].t = 'BIN'; L[i].top = true; } else { L[i].t = b.value; L[i].top = false; } }
         else if (a[0] === 'n-') L[i].n = Math.max(1, L[i].n - 1);
         else if (a[0] === 'n+') L[i].n = Math.min(30, L[i].n + 1);
         else if (a[0] === 'del') { if (L.length > 1) L.splice(i, 1); }

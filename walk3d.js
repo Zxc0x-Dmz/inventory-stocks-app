@@ -122,12 +122,27 @@
     (m.racks || []).forEach(function (r) {
       var g = new T.Group(); g.position.set(r.x, 0, r.y); g.rotation.y = -(r.a || 0) * Math.PI / 180; scene.add(g);
       var lay = r === o.rack ? o.layers : (r.layers && r.layers.length ? r.layers : (function () { var a = []; for (var i = 0; i < Math.max(1, r.shelves || 1); i++) a.push({ t: 'BIN', n: Math.max(1, r.slots || 1) }); return a; })());
-      var w = Math.max(0.4, r.w), dd = Math.max(0.3, r.d), sh = 0.46, H = 0.25 + lay.length * sh + 0.15;
+      var isTop = function (i) { var x = lay[i]; return x.top === true || (x.top !== false && i === lay.length - 1 && x.t === 'BIN' && Number(x.n) >= 12); };
+      var nTop = 0; for (var ti = lay.length - 1; ti >= 0 && isTop(ti); ti--) nTop++;   // small bins standing on the rack roof
+      var w = Math.max(0.4, r.w), dd = Math.max(0.3, r.d), sh = 0.46, H = 0.25 + (lay.length - nTop) * sh + 0.15, SB = 0.2, topH = 0;
       var gadd = function (geo, mat, x, y, z) { var mm = new T.Mesh(geo, mat); mm.position.set(x, y, z); g.add(mm); return mm; };
       var lines = [];   // black outlines of every box and shelf on this rack
       var outline = function (geo, x, y, z) { var e = new T.EdgesGeometry(geo).attributes.position.array; for (var q = 0; q < e.length; q += 3) lines.push(e[q] + x, e[q + 1] + y, e[q + 2] + z); };
       [-1, 1].forEach(function (sx) { [-1, 1].forEach(function (sz) { gadd(new T.BoxGeometry(0.06, H, 0.06), up, sx * w / 2, H / 2, sz * dd / 2); }); });
+      if (nTop) { var roof = new T.BoxGeometry(w, 0.04, dd); gadd(roof, board, 0, H, 0); outline(roof, 0, H, 0); }
       lay.forEach(function (ly, si) {
+        if (si >= lay.length - nTop) {   // stacked small bins: bottom row 1..cols, the rest straight on top
+          var n2 = Math.max(1, ly.n), lv = n2 > 1 ? 2 : 1, cols = Math.ceil(n2 / lv), cw2 = w / cols, base = H + 0.02 + topH;
+          for (var k = 1; k <= n2; k++) {
+            var c = (k - 1) % cols, l2 = Math.floor((k - 1) / cols), sx2 = -w / 2 + cw2 * (c + 0.5), sy2 = base + SB * (l2 + 0.5), hit2 = r === o.rack && si + 1 === o.shelf && k === o.slot;
+            var sg = new T.BoxGeometry(cw2 * 0.94, SB * 0.97, dd * 0.7);
+            var sb = gadd(sg, hit2 ? new T.MeshBasicMaterial({ color: 0xffe600 }) : binM, sx2, sy2, 0.02);
+            sb.userData = { r: r, shelf: si + 1, slot: k, kind: ly.t }; pick.push(sb);
+            if (hit2) { sb.add(new T.LineSegments(new T.EdgesGeometry(sg), new T.LineBasicMaterial({ color: 0x111111 }))); target = { mesh: sb, local: [sx2, sy2] }; sb.visible = false; }
+            else outline(sg, sx2, sy2, 0.02);
+          }
+          topH += SB * lv + 0.02; return;
+        }
         var y = 0.22 + si * sh, bgeo = new T.BoxGeometry(w, 0.04, dd); gadd(bgeo, board, 0, y, 0); outline(bgeo, 0, y, 0);
         var n = Math.max(1, ly.n), bw = w / n;
         for (var i = 1; i <= n; i++) {
@@ -144,7 +159,7 @@
       g.add(new T.LineSegments(lg, new T.LineBasicMaterial({ color: 0x1a1d22 })));
       var st = o.rackStyle ? o.rackStyle(r) : { label: r.id, color: '#1e6fd9' };
       var tex = label(String(st.label || r.id), st.color || '#1e6fd9', '#ffffff');
-      [1, -1].forEach(function (side) { var s = gadd(new T.PlaneGeometry(Math.min(1.3, w * 0.8), Math.min(0.65, w * 0.4)), new T.MeshBasicMaterial({ map: tex }), 0, H + 0.4, side * (dd / 2 + 0.01)); if (side < 0) s.rotation.y = Math.PI; });
+      [1, -1].forEach(function (side) { var s = gadd(new T.PlaneGeometry(Math.min(1.3, w * 0.8), Math.min(0.65, w * 0.4)), new T.MeshBasicMaterial({ map: tex }), 0, H + topH + (topH ? 0.5 : 0.4), side * (dd / 2 + 0.01)); if (side < 0) s.rotation.y = Math.PI; });
     });
 
     return { scene: scene, target: target, pick: pick };
