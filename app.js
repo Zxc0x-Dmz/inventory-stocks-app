@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.70 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.71 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1774,14 +1774,16 @@
     var frame = null, inTop = true;   // layers marked top: small bins standing on the rack's roof, outside the frame
     for (var i = L.length - 1; i >= 0; i--) {
       var top = inTop && !!L[i].top; if (!top) inTop = false;
-      if (!top && frame == null) { frame = y; if (rows.length) { y += 8; frame = y; } }
-      var h = top ? RK.hSMALL : L[i].t === 'TOTE' ? RK.hTOTE : RK.hBIN; rows.push({ shelf: i + 1, t: L[i].t, n: Math.max(1, L[i].n), y: y, h: h, top: top }); y += h;
+      if (!top && frame == null) { frame = y; if (rows.length) { y += 6; frame = y; } }
+      var n = Math.max(1, L[i].n), lv = top && n > 1 ? 2 : 1, h = top ? RK.hSMALL * lv : L[i].t === 'TOTE' ? RK.hTOTE : RK.hBIN;
+      rows.push({ shelf: i + 1, t: L[i].t, n: n, y: y, h: h, top: top, lv: lv, cols: Math.ceil(n / lv) }); y += h;
     }
     return { rows: rows, bottom: y, frame: frame == null ? RK.oy : frame };
   }
   function rackHit(r, x, y) {
     var R = rackRows(r).rows.filter(function (q) { return y >= q.y && y < q.y + q.h; })[0];
     if (!R || x < RK.ox || x > RK.ox + RK.iw) return null;
+    if (R.top) { var c0 = Math.min(R.cols - 1, Math.floor((x - RK.ox) / (RK.iw / R.cols))), lv0 = Math.min(R.lv - 1, Math.floor((R.y + R.h - y) / RK.hSMALL)); return { shelf: R.shelf, slot: Math.min(R.n, lv0 * R.cols + c0 + 1) }; }
     return { shelf: R.shelf, slot: Math.min(R.n, Math.floor((x - RK.ox) / (RK.iw / R.n)) + 1) };
   }
   /** "shelf/slot" -> box code, for every box placed on rack id (skip = the box being placed) */
@@ -1802,13 +1804,14 @@
       out += '<text x="' + (ox - 12) + '" y="' + (q.y + q.h / 2) + '" text-anchor="end" font-size="11" font-weight="700" fill="#5f6672">Shelf ' + q.shelf + '</text>' +
         '<text x="' + (ox - 12) + '" y="' + (q.y + q.h / 2 + 11) + '" text-anchor="end" font-size="8.5" fill="' + (tote ? '#5f6672' : '#1e6fd9') + '">' + (q.top ? 'small ×' : tote ? 'white ×' : 'blue ×') + q.n + '</text>';
       for (var sl = 1; sl <= q.n; sl++) {
-        var x = ox + (sl - 1) * cw, hit = pl && pl.shelf === q.shelf && pl.slot === sl, pad = q.top ? Math.min(5, cw * .12) : Math.min(3, cw * .08);
-        if (hit) target = [x + cw / 2, q.y + q.h / 2];
-        out += '<rect x="' + (x + pad) + '" y="' + (q.y + 4) + '" width="' + Math.max(2, cw - 2 * pad) + '" height="' + (q.h - 8) + '" rx="3" fill="' + (hit ? '#ffd400' : tote ? '#ffffff' : '#dbe9fb') + '" stroke="' + (hit ? '#b07d00' : tote ? '#9aa1ab' : '#7fb0ec') + '" stroke-width="' + (hit ? 3 : 1.2) + '">' + (hit ? '<animate attributeName="opacity" values="1;.45;1" dur="1.1s" repeatCount="indefinite"/>' : '') + '</rect>';
-        if (hit) out += '<text x="' + (x + cw / 2) + '" y="' + (q.y + q.h / 2 + 3) + '" text-anchor="middle" font-size="' + Math.min(9, cw / 5.5) + '" font-weight="800" fill="#14181f">' + esc(label || '') + '</text>';
-        else if (occ && occ[q.shelf + '/' + sl]) out += '<rect x="' + (x + pad) + '" y="' + (q.y + 4) + '" width="' + Math.max(2, cw - 2 * pad) + '" height="' + (q.h - 8) + '" rx="3" fill="' + (tote ? '#eceff3' : '#bcd6f6') + '" stroke="#5f6672" stroke-width="1.2"/>' +
-          '<text x="' + (x + cw / 2) + '" y="' + (q.y + q.h / 2 + 3) + '" text-anchor="middle" font-size="' + Math.min(8, cw / 6) + '" font-weight="700" fill="#37414f">' + esc(occ[q.shelf + '/' + sl]) + '</text>';
-        else if (q.n <= 12) out += '<text x="' + (x + cw / 2) + '" y="' + (q.y + q.h - 7) + '" text-anchor="middle" font-size="7.5" fill="#9aa1ab">' + sl + '</text>';
+        var cwS = q.top ? iw / q.cols : cw, lvS = q.top ? Math.floor((sl - 1) / q.cols) : 0, cyS = q.top ? q.y + q.h - (lvS + 1) * RK.hSMALL : q.y, chS = q.top ? RK.hSMALL : q.h;
+        var x = ox + (q.top ? (sl - 1) % q.cols : sl - 1) * cwS, hit = pl && pl.shelf === q.shelf && pl.slot === sl, pad = q.top ? Math.min(2, cwS * .06) : Math.min(3, cwS * .08), vp = q.top ? 1 : 4;
+        if (hit) target = [x + cwS / 2, cyS + chS / 2];
+        out += '<rect x="' + (x + pad) + '" y="' + (cyS + vp) + '" width="' + Math.max(2, cwS - 2 * pad) + '" height="' + (chS - 2 * vp) + '" rx="3" fill="' + (hit ? '#ffd400' : tote ? '#ffffff' : '#dbe9fb') + '" stroke="' + (hit ? '#b07d00' : tote ? '#9aa1ab' : '#7fb0ec') + '" stroke-width="' + (hit ? 3 : 1.2) + '">' + (hit ? '<animate attributeName="opacity" values="1;.45;1" dur="1.1s" repeatCount="indefinite"/>' : '') + '</rect>';
+        if (hit) out += '<text x="' + (x + cwS / 2) + '" y="' + (cyS + chS / 2 + 3) + '" text-anchor="middle" font-size="' + Math.min(9, cwS / 5.5) + '" font-weight="800" fill="#14181f">' + esc(label || '') + '</text>';
+        else if (occ && occ[q.shelf + '/' + sl]) out += '<rect x="' + (x + pad) + '" y="' + (cyS + vp) + '" width="' + Math.max(2, cwS - 2 * pad) + '" height="' + (chS - 2 * vp) + '" rx="3" fill="' + (tote ? '#eceff3' : '#bcd6f6') + '" stroke="#5f6672" stroke-width="1.2"/>' +
+          '<text x="' + (x + cwS / 2) + '" y="' + (cyS + chS / 2 + 3) + '" text-anchor="middle" font-size="' + Math.min(8, cwS / 6) + '" font-weight="700" fill="#37414f">' + esc(occ[q.shelf + '/' + sl]) + '</text>';
+        else if ((q.top ? q.cols : q.n) <= 12) out += '<text x="' + (x + cwS / 2) + '" y="' + (cyS + chS - 5) + '" text-anchor="middle" font-size="7.5" fill="#9aa1ab">' + sl + '</text>';
       }
       if (!q.top) out += '<line x1="' + (ox - 3) + '" y1="' + (q.y + q.h) + '" x2="' + (ox + iw + 3) + '" y2="' + (q.y + q.h) + '" stroke="#9aa1ab" stroke-width="2"/>';
     });
@@ -2079,7 +2082,7 @@
     var L = layersOf(r);
     return '<div class="shelfed"><div class="shelfhead"><b>Shelves</b> (' + L.length + ') · quick: ' +
       '<button type="button" data-ly="preset:tote">All white boxes</button><button type="button" data-ly="preset:bin">All blue bins</button><button type="button" data-ly="preset:mix">Top white, bottom blue</button>' +
-      '<button type="button" data-ly="add:0">+ Shelf on top</button><button type="button" data-ly="small:0">+ Small bins on top (2 rows of 8)</button></div>' +
+      '<button type="button" data-ly="add:0">+ Shelf on top</button><button type="button" data-ly="small:0">+ Small bins on top (8 × 2 stacked)</button></div>' +
       L.map(function (x, i) { return { x: x, i: i }; }).reverse().map(function (o) {
         return '<div class="shelfrow"><span class="snum">Shelf ' + (o.i + 1) + (o.i === 0 ? ' (bottom)' : '') + '</span>' +
           '<select data-ly="t:' + o.i + '"><option value="TOP"' + (o.x.top ? ' selected' : '') + '>Small bins on top</option><option value="BIN"' + (o.x.t === 'BIN' && !o.x.top ? ' selected' : '') + '>Blue bins</option><option value="TOTE"' + (o.x.t === 'TOTE' ? ' selected' : '') + '>White boxes</option></select>' +
@@ -2486,7 +2489,7 @@
         else if (a[0] === 'n-') L[i].n = Math.max(1, L[i].n - 1);
         else if (a[0] === 'n+') L[i].n = Math.min(30, L[i].n + 1);
         else if (a[0] === 'del') { if (L.length > 1) L.splice(i, 1); }
-        else if (a[0] === 'small') { L.push({ t: 'BIN', n: 8, top: true }); L.push({ t: 'BIN', n: 8, top: true }); toast('2 rows of 8 small bins added on top. Use − / + to change how many.', 'good'); }   // small bins stacked 2 high
+        else if (a[0] === 'small') { L.push({ t: 'BIN', n: 16, top: true }); toast('16 small bins added on top, 8 wide and stacked 2 high. Use − / + to change how many.', 'good'); }   // small bins stacked 2 high
         else if (a[0] === 'add') L.push({ t: L.length ? L[L.length - 1].t : 'BIN', n: L.length ? L[L.length - 1].n : 6 });
         else if (a[0] === 'preset') {
           var n = L.length;
