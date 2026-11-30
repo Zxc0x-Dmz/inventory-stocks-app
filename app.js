@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.03 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.04 (2026-11-30)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -2246,7 +2246,7 @@
   /* ---- Find a part ---- */
   var wayNow = null;   // {sku, loc}
   function showWay(sku, loc) {
-    wayNow = { sku: sku, loc: loc }; $('mapQ').value = ''; $('mapHits').innerHTML = '';
+    wayNow = { sku: sku, loc: loc }; $('mapHits').innerHTML = '';   // the search text stays, to type the next box quickly
     showTab('map');
   }
   function renderMap() {
@@ -2324,6 +2324,16 @@
   }
   $('mapQ').addEventListener('input', function () {
     var v = this.value.trim(); if (!v) { $('mapHits').innerHTML = ''; return; }
+    var bx = normLoc_(v);
+    if (BOXES[bx]) {   // a box code: go straight to that box
+      var rows = inBox(bx);
+      if (rows.length === 1) { showWay(rows[0].sku, bx); renderMap(); return; }
+      $('mapHits').innerHTML = rows.length ? rows.map(function (l) { var p = P[l.sku];
+        return '<button type="button" class="ordrow" data-way="' + esc(p.sku) + '" data-wloc="' + esc(bx) + '"><span class="pc-ph' + (p.photo_id ? '" data-photo="' + esc(p.photo_id) + '"' : ' none"') + '></span><span class="ot"><b>' + esc(p.name) + '</b><small class="mono">' + esc(bx) + ' · ' + esc(codeOf(p)) + ' · ' + num(l.qty) + ' pcs</small></span><span class="oq">🧭</span></button>'; }).join('')
+        : '<p class="hint">' + esc(bx) + ' is empty.</p>';
+      qsa('#mapHits [data-way]').forEach(function (b) { b.onclick = function () { showWay(b.dataset.way, b.dataset.wloc); renderMap(); }; });
+      setTimeout(fillPhotos, 0); return;
+    }
     var hits = matchParts(v).filter(function (p) { return stockOf(p.sku).total > 0; }).slice(0, 8);
     $('mapHits').innerHTML = hits.length ? hits.map(function (p) {
       return '<button type="button" class="ordrow" data-way="' + esc(p.sku) + '"><span class="pc-ph' + (p.photo_id ? '" data-photo="' + esc(p.photo_id) + '"' : ' none"') + '></span><span class="ot"><b>' + esc(p.name) + '</b><small class="mono">' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + ' · ' + stockOf(p.sku).total + ' in stock' + (function (n) { return n > 1 ? ' · in ' + n + ' boxes' : ''; })((BY[p.sku] || []).filter(function (l) { return num(l.qty) > 0; }).length) + '</small></span><span class="oq">🧭</span></button>';
