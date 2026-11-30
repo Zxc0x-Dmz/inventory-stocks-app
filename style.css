@@ -827,3 +827,8 @@ html.dark .labelbar span { color: #8fbfff; }
 #selBar button { border: 0; border-radius: 10px; padding: 10px 14px; font: inherit; font-weight: 800; cursor: pointer; background: #fff; color: #0b4ea3; }
 #selBar #spDel { background: #c62828; color: #fff; }
 #selBar #spClr { background: transparent; color: #fff; padding: 10px; }
+/* the bars never cover a window's buttons */
+body:has(#modal:not(.hidden)) #selBar, body:has(#modal:not(.hidden)) #dragBar { display: none; }
+#doneBanner { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 10001; background: #1f9d55; color: #fff; padding: 18px 24px; border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.35); text-align: center; max-width: calc(100vw - 30px); animation: dbin .25s ease-out; cursor: pointer; }
+#doneBanner b { display: block; font-size: 20px; } #doneBanner span { display: block; margin-top: 4px; font-size: 14px; opacity: .92; }
+@keyframes dbin { from { opacity: 0; transform: translate(-50%, -40%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }

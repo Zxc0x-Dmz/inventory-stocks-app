@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.95 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.96 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -3554,10 +3554,18 @@
         enqueue('setPlace', { id: uid(), loc: box, place: place }, '📍 ' + box + ' → ' + (place || 'no place'));
         (BOXES[box] || []).forEach(function (l2) { l2.place = place; });
       });
-      var k = Object.keys(dragDraft).length; dragDraft = {}; dragBar(); toast('Saved: ' + k + ' box' + (k === 1 ? '' : 'es') + ' in their new places.', 'good'); renderAll(); if (dragRedraw && !$('modal').classList.contains('hidden')) dragRedraw();
+      var k = Object.keys(dragDraft).length; justSaved = {}; Object.keys(dragDraft).forEach(function (b) { justSaved[b] = 1; }); justSavedAt = Date.now();
+      dragDraft = {}; dragBar(); toast('Saved: ' + k + ' box' + (k === 1 ? '' : 'es') + ' in their new places.', 'good'); doneBanner('✅ Done! ' + k + ' box' + (k === 1 ? '' : 'es') + ' moved and saved', 'They are shown in green on the racks.');
+      setTimeout(markMoved, 20500); renderAll(); if (dragRedraw && !$('modal').classList.contains('hidden')) dragRedraw();
     };
   }
-  var dragRedraw = null;   // redraws the open window after Undo / Save
+  var dragRedraw = null;
+  function doneBanner(title, sub) {   // a big message in the middle of the screen, gone after 3.5 s or a tap
+    var b = $('doneBanner'); if (b) b.remove();
+    b = document.createElement('div'); b.id = 'doneBanner'; b.innerHTML = '<b>' + esc(title) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '');
+    document.body.appendChild(b); b.onclick = function () { b.remove(); };
+    setTimeout(function () { if (b.parentNode) b.remove(); }, 3500);
+  }   // redraws the open window after Undo / Save
   /** Places picked with Ctrl (one by one) or Shift (from the first to the last, in a straight line), boxes and empty places alike.
    *  One rack at a time.  spots = ["shelf/place", ...] */
   var rkPick = { rack: '', spots: [], anchor: '' };
@@ -3577,7 +3585,25 @@
     if (!rkPick.anchor) rkPick.anchor = key;
     markPicked(); selBar();
   }
+  var justSaved = {}, justSavedAt = 0;   // boxes saved by the last Save: shown green for a while
+  function markMoved() {
+    var NS = 'http://www.w3.org/2000/svg', fresh = Date.now() - justSavedAt < 20000, m = mapData();
+    qsa('svg[data-rack]').forEach(function (svg) {
+      qsa('.movemark', svg).forEach(function (x) { x.remove(); });
+      var r = rackOn(m, svg.dataset.rack); if (!r) return;
+      var occ = rackOcc(r.id);
+      Object.keys(occ).forEach(function (k) {
+        var bx = occ[k], pend = dragDraft[bx] !== undefined, done = fresh && justSaved[bx]; if (!pend && !done) return;
+        var a = k.split('/').map(Number), c = cellRect(r, a[0], a[1]); if (!c) return;
+        var g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'movemark'); g.setAttribute('pointer-events', 'none');
+        g.innerHTML = '<rect x="' + (c.x + 1) + '" y="' + (c.y + 1) + '" width="' + (c.w - 2) + '" height="' + (c.h - 2) + '" rx="4" fill="' + (pend ? 'rgba(255,152,0,.22)' : 'rgba(31,157,85,.25)') + '" stroke="' + (pend ? '#f57c00' : '#1f9d55') + '" stroke-width="3"' + (pend ? ' stroke-dasharray="5 3"' : '') + '/>' +
+          '<circle cx="' + (c.x + c.w - 7) + '" cy="' + (c.y + 7) + '" r="6" fill="' + (pend ? '#f57c00' : '#1f9d55') + '"/><text x="' + (c.x + c.w - 7) + '" y="' + (c.y + 10) + '" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">' + (pend ? '!' : '✓') + '</text>';
+        svg.appendChild(g);
+      });
+    });
+  }
   function markPicked() {   // blue outline on every picked place, in every rack picture on screen
+    markMoved();
     qsa('svg[data-rack]').forEach(function (svg) {
       qsa('.pickmark', svg).forEach(function (x) { x.remove(); });
       if (svg.dataset.rack !== rkPick.rack) return;
@@ -3656,6 +3682,7 @@
         }
         closeModal(); resetPick(); dragBar(); renderAll();
         toast(n + ' boxes moved between rack ' + rackNo(A) + ' and ' + rackNo(r) + '. Check, then tap 💾 Save.', 'good');
+        doneBanner('⇄ Exchanged ' + n + ' boxes · rack ' + rackNo(A) + ' ⇄ ' + rackNo(r), 'Shown in orange. Tap 💾 Save at the bottom to keep it.');
       };
     };
     draw();
