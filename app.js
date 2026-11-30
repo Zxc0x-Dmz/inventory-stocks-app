@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.83 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.84 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1503,7 +1503,7 @@
       var open = rkOpen[r.id] || (words.length > 0);
       return '<details class="rkcard" data-rk="' + esc(r.id) + '" style="border-left-color:' + mkCol(rackModelOf(r)) + '"' + (open ? ' open' : '') + '><summary><span class="rkn">' + esc(rackNo(r)) + '</span>' +
         '<span class="rkm"><b>' + esc(r.name || (MAP_TAG[rackModelOf(r)] || mkTag(rackModelOf(r)) || 'Rack')) + '</b><br>' + L.length + ' shelves · ' + Object.keys(parts).length + ' different parts</span>' +
-        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button>' : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<p class="hint">Tap a box to open it.</p></div>' : '') + shelves + '</details>';
+        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button>' : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<p class="hint"><b>Tap</b> a box to open it · <b>drag</b> a box onto another spot to swap the two.</p></div>' : '') + shelves + '</details>';
     }).join('');
     var np = words.length ? noPlace.filter(match) : noPlace;
     if (np.length) html += '<details class="rkcard"' + (rkOpen.__none || words.length ? ' open' : '') + ' data-rk="__none"><summary><span class="rkn">?</span><span class="rkm"><b>Boxes with no place on a rack</b><br>Tap one to set its place</span><span class="rkst"><b>' + np.length + '</b>boxes</span></summary><div class="rkshelf">' + np.map(boxRow).join('') + '</div></details>';
@@ -1513,11 +1513,7 @@
     qsa('#rkList [data-rke]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); editRackShelves(b.dataset.rke); }; });
     qsa('#rkList .rkpic').forEach(function (pc) {   // tap a box in the front view
       var r = rackOn(m, pc.dataset.rkp), svg = pc.querySelector('svg'); if (!r || !svg) return;
-      svg.addEventListener('click', function (e) {
-        var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; var q2 = pt.matrixTransform(svg.getScreenCTM().inverse());
-        var hit = rackHit(r, q2.x, q2.y), box = hit && rackOcc(r.id)[hit.shelf + '/' + hit.slot];
-        if (box) whereBox(box);
-      });
+      rackDrag(svg, r, { onTap: function (box) { if (box) whereBox(box); }, after: function () { renderAll(); } });
     });
     qsa('#rkList [data-rkw]').forEach(function (b) { b.onclick = function () { whereBox(b.dataset.rkw); }; });
     qsa('#rkList [data-rkd]').forEach(function (b) { b.onclick = function () { askDeleteBox(b.dataset.rkd); }; });
@@ -1552,7 +1548,7 @@
       return words.every(function (w) { return h.indexOf(w) >= 0; });
     }).sort(function (a, b) { return a.st.site.localeCompare(b.st.site) || (a.st.pallet || 0) - (b.st.pallet || 0) || a.loc.localeCompare(b.loc); });
     $('shCartons').innerHTML = list.length ? list.map(function (c) {
-      return '<div class="ctcard' + (c.st.site === 'AUH' ? ' auh' : '') + '"><div class="cth"><b class="mono">' + esc(c.loc) + '</b><span class="ctsite">' + esc(siteText(c.st)) + '</span><span class="ctdoc">' + esc(c.doc) + ' · ' + c.pcs + ' pcs</span></div>' +
+      return '<div class="ctcard' + (c.st.site === 'AUH' ? ' auh' : '') + '"><div class="cth"><b class="mono">' + esc(c.loc) + '</b><span class="ctsite">' + esc(siteText(c.st)) + '</span><span class="ctdoc">' + esc(/OPENING-/.test(c.doc) ? '📋 Old stock' : c.doc) + ' · ' + c.pcs + ' pcs</span></div>' +
         '<div class="ctlines">' + c.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</div>' +
         '<div class="ctbtns"><button type="button" class="pvbtn" data-ctd="' + esc(c.loc) + '">⇄ Put into a box (restock)</button><button type="button" class="pvbtn" data-ctm="' + esc(c.loc) + '">🚚 Change where it is kept</button></div></div>';
     }).join('') : '<p class="hint">' + (all.length ? 'No carton matches.' : 'No cartons yet. Tap <b>＋ Receive a shipment</b> when a delivery arrives.') + '</p>';
@@ -3536,6 +3532,50 @@
   };
   /** One box's sticker, big, from the QR window. */
   /** Labels: where is this box?  The whole rack from the front, its spot highlighted in yellow. */
+  /** Rack picture you can work in: tap a box to pick it, drag a box onto another spot to swap the two positions
+   *  (or move it there when the spot is empty).  opts = {onTap(box, hit), after()} */
+  function rackDrag(svg, r, opts) {
+    if (!svg || !r) return;
+    svg.style.touchAction = 'none';
+    var NS = 'http://www.w3.org/2000/svg', st = null, ghost = null;
+    var at = function (e) { var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
+    var occAll = function () { return rackOcc(r.id); };
+    var put = function (box, place) {
+      enqueue('setPlace', { id: uid(), loc: box, place: place }, '📍 ' + box + ' → ' + (place || 'no place'));
+      (BOXES[box] || []).forEach(function (l2) { l2.place = place; });
+    };
+    svg.addEventListener('pointerdown', function (e) {
+      var q = at(e), hit = rackHit(r, q.x, q.y); if (!hit) return;
+      st = { x: e.clientX, y: e.clientY, hit: hit, box: occAll()[hit.shelf + '/' + hit.slot] || null, drag: false };
+      try { svg.setPointerCapture(e.pointerId); } catch (er) { }
+    });
+    svg.addEventListener('pointermove', function (e) {
+      if (!st || !st.box) return;
+      if (!st.drag && Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) < 10) return;
+      st.drag = true; var q = at(e);
+      if (!ghost) {
+        ghost = document.createElementNS(NS, 'g'); ghost.setAttribute('pointer-events', 'none');
+        ghost.innerHTML = '<rect x="-34" y="-13" width="68" height="26" rx="5" fill="#ffd400" stroke="#b07d00" stroke-width="2" opacity=".92"/><text x="0" y="4" text-anchor="middle" font-size="10" font-weight="800" fill="#14181f">' + esc(st.box) + '</text>';
+        svg.appendChild(ghost);
+      }
+      ghost.setAttribute('transform', 'translate(' + q.x + ',' + q.y + ')');
+    });
+    var end = function (e) {
+      if (!st) return; var s0 = st; st = null;
+      if (ghost) { ghost.remove(); ghost = null; }
+      if (!s0.drag) { if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
+      var q = at(e), to = rackHit(r, q.x, q.y);
+      if (!to || (to.shelf === s0.hit.shelf && to.slot === s0.hit.slot)) return;
+      var other = occAll()[to.shelf + '/' + to.slot];
+      put(s0.box, r.id + '/' + to.shelf + '/' + to.slot);
+      if (other) put(other, r.id + '/' + s0.hit.shelf + '/' + s0.hit.slot);
+      try { localStorage.setItem('inv.lastRack', r.id); } catch (er) { }
+      toast(other ? 'Swapped ' + s0.box + ' ⇄ ' + other : s0.box + ' moved to shelf ' + to.shelf + ', box ' + to.slot, 'good');
+      if (opts.after) opts.after(); else renderAll();
+    };
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', function () { st = null; if (ghost) { ghost.remove(); ghost = null; } });
+  }
   function whereBox(loc) {
     loc = normLoc_(loc);
     var pl = placeOf(loc), m = mapData(), r = pl && rackOn(m, pl.rack), rows = inBox(loc);
@@ -3553,7 +3593,7 @@
       '<div class="whbig">RACK <b>' + esc(rackNo(r)) + '</b> · SHELF <b>' + pl.shelf + '</b> · BOX <b>' + pl.slot + '</b></div>' +
       '<p class="hint">' + esc(placeText(pl)) + (mkTag(mk) ? ' · ' + esc(mkTag(mk)) : '') + (r.name ? ' · ' + esc(r.name) : '') + '</p>' +
       '<div id="whRack" class="whrack">' + rackSvg(r, pl, loc, rackOcc(r.id, loc)) + '</div>' +
-      '<p class="hint">Yellow = this box. Grey = other boxes on the rack.</p>' +
+      '<p class="hint">Yellow = this box. <b>Tap</b> another box to pick it · <b>drag</b> a box onto another spot to swap them.</p>' +
       '<div class="btns"><button type="button" class="big" data-x="close">Close</button>' + (rows.length ? '<button type="button" class="big go" data-x="stay" id="whWay">🧭 Show me the way</button>' : '') + '</div>' +
       '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="whMove">📍 Change place</button> <button type="button" class="pvbtn" id="whParts">⇄ Move some parts</button>' +
       (isSup() ? ' <button type="button" class="pvbtn" id="whFix">✏ Fix quantity</button> <button type="button" class="pvbtn" id="whDel">🗑 Delete box</button>' : '') + '</p>');
@@ -3562,6 +3602,7 @@
     if ($('whWay')) $('whWay').onclick = function () { closeModal(); showWay(rows[0].sku, loc); };
     if ($('whParts')) $('whParts').onclick = function () { askMoveParts(loc); };
     $('whMove').onclick = function () { askPlace(loc, function () { whereBox(loc); }); };
+    rackDrag(document.querySelector('#whRack svg'), r, { onTap: function (box) { if (box && box !== loc) whereBox(box); }, after: function () { renderAll(); whereBox(loc); } });
   }
   function previewOne(loc) {
     var b = labelBox(normLoc_(loc)); if (!b) return;
