@@ -778,3 +778,7 @@ html.dark .labelbar span { color: #8fbfff; }
 .rkbox .rkparts div { margin: 1px 0; }
 .rkbox .rkq { font-weight: 700; white-space: nowrap; }
 .rkfree { font-size: 12px; color: #9aa1ab; margin: 2px 0 4px; }
+.rkrow { display: flex; gap: 6px; align-items: stretch; }
+.rkrow .rkbox { flex: 1; min-width: 0; }
+.rkmv { margin: 4px 0; border: 1px solid #b9d3f5; background: #eef5ff; color: #0b4ea3; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.rkmv small { font-size: 11px; font-weight: 700; }

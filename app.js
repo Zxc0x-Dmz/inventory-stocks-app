@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.74 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.75 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1395,8 +1395,8 @@
     var racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
     var totB = 0, totP = 0, shown = 0;
     var boxRow = function (b) {
-      return '<button type="button" class="rkbox" data-rkw="' + esc(b.loc) + '"><span class="mono">' + (b.pl ? '<small style="color:#9aa1ab">' + b.pl.slot + '·</small> ' : '') + esc(b.loc) + '</span><span class="rkparts">' +
-        b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</span></button>';
+      return '<div class="rkrow"><button type="button" class="rkbox" data-rkw="' + esc(b.loc) + '"><span class="mono">' + (b.pl ? '<small style="color:#9aa1ab">' + b.pl.slot + '·</small> ' : '') + esc(b.loc) + '</span><span class="rkparts">' +
+        b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button></div>';
     };
     var html = racks.map(function (r) {
       var boxes = (byRack[r.id] || []).sort(function (a, b) { return b.pl.shelf - a.pl.shelf || a.pl.slot - b.pl.slot; });
@@ -1425,6 +1425,7 @@
     $('rkList').innerHTML = html || '<p class="hint">Nothing matches. Try a rack number, box code or part name.</p>';
     qsa('#rkList details[data-rk]').forEach(function (d) { d.addEventListener('toggle', function () { rkOpen[d.dataset.rk] = d.open; }); });
     qsa('#rkList [data-rkw]').forEach(function (b) { b.onclick = function () { whereBox(b.dataset.rkw); }; });
+    qsa('#rkList [data-rkm]').forEach(function (b) { b.onclick = function () { askPlace(b.dataset.rkm, renderRacks); }; });   // any rack, shelf, box; a taken spot swaps the two
   }
   $('rkSearch').addEventListener('input', renderRacks);
   function renderBoxes() {
