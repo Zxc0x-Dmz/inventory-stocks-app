@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.89 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.90 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1503,7 +1503,7 @@
       var open = rkOpen[r.id] || (words.length > 0);
       return '<details class="rkcard" data-rk="' + esc(r.id) + '" style="border-left-color:' + mkCol(rackModelOf(r)) + '"' + (open ? ' open' : '') + '><summary><span class="rkn">' + esc(rackNo(r)) + '</span>' +
         '<span class="rkm"><b>' + esc(r.name || (MAP_TAG[rackModelOf(r)] || mkTag(rackModelOf(r)) || 'Rack')) + '</b><br>' + L.length + ' shelves · ' + Object.keys(parts).length + ' different parts</span>' +
-        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button>' : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div><p class="hint"><b>Tap</b> a box to see what is in it · <b>drag</b> a box onto another spot to swap the two, then tap <b>💾 Save</b>.</p></div>' : '') + shelves + '</details>';
+        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button>' : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div><p class="hint"><b>Tap</b> a box to see what is in it · <b>drag</b> a box onto another spot to swap the two, then tap <b>💾 Save</b>. <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click picks a straight line.</p></div>' : '') + shelves + '</details>';
     }).join('');
     var np = words.length ? noPlace.filter(match) : noPlace;
     if (np.length) html += '<details class="rkcard"' + (rkOpen.__none || words.length ? ' open' : '') + ' data-rk="__none"><summary><span class="rkn">?</span><span class="rkm"><b>Boxes with no place on a rack</b><br>Tap one to set its place</span><span class="rkst"><b>' + np.length + '</b>boxes</span></summary><div class="rkshelf">' + np.map(boxRow).join('') + '</div></details>';
@@ -3554,6 +3554,90 @@
     };
   }
   var dragRedraw = null;   // redraws the open window after Undo / Save
+  /** Several boxes picked with Ctrl (one by one) or Shift (from the first to the last, in a straight line).  One rack at a time. */
+  var rkPick = { rack: '', boxes: [], anchor: '' };
+  function pickBox(r, box, how) {
+    if (rkPick.rack !== r.id) rkPick = { rack: r.id, boxes: [], anchor: '' };
+    if (how === 'range' && rkPick.anchor) {
+      var a = placeOf(rkPick.anchor), b = placeOf(box), key = function (p) { return p.shelf * 1000 + p.slot; };
+      if (a && b) {
+        var lo = Math.min(key(a), key(b)), hi = Math.max(key(a), key(b)), occ = rackOcc(r.id);
+        Object.keys(occ).forEach(function (k) { var x = k.split('/'), kk = Number(x[0]) * 1000 + Number(x[1]); if (kk >= lo && kk <= hi && rkPick.boxes.indexOf(occ[k]) < 0) rkPick.boxes.push(occ[k]); });
+      }
+    } else {
+      var i = rkPick.boxes.indexOf(box);
+      if (i >= 0) rkPick.boxes.splice(i, 1); else rkPick.boxes.push(box);
+      rkPick.anchor = box;
+    }
+    if (!rkPick.anchor) rkPick.anchor = box;
+    markPicked(); selBar();
+  }
+  function markPicked() {   // blue outline on every picked box, in every rack picture on screen
+    qsa('svg[data-rack]').forEach(function (svg) {
+      qsa('.pickmark', svg).forEach(function (x) { x.remove(); });
+      if (svg.dataset.rack !== rkPick.rack) return;
+      var m = mapData(), r = rackOn(m, rkPick.rack); if (!r) return;
+      rkPick.boxes.forEach(function (bx) {
+        var pl = placeOf(bx), c = pl && cellRect(r, pl.shelf, pl.slot); if (!c) return;
+        var e = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); e.setAttribute('class', 'pickmark'); e.setAttribute('pointer-events', 'none');
+        e.setAttribute('x', c.x + 1); e.setAttribute('y', c.y + 1); e.setAttribute('width', c.w - 2); e.setAttribute('height', c.h - 2); e.setAttribute('rx', 4);
+        e.setAttribute('fill', 'rgba(30,111,217,.28)'); e.setAttribute('stroke', '#1e6fd9'); e.setAttribute('stroke-width', 3); svg.appendChild(e);
+      });
+    });
+  }
+  function selBar() {
+    var n = rkPick.boxes.length, bar = $('selBar');
+    if (!n) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'selBar'; document.body.appendChild(bar); }
+    bar.innerHTML = '<span>☑ <b>' + n + '</b> box' + (n === 1 ? '' : 'es') + ' picked on rack ' + esc(rackNoOf(rkPick.rack)) + '</span><button type="button" id="spMove">⇄ Move</button>' + (isSup() ? '<button type="button" id="spDel">🗑 Delete</button>' : '') + '<button type="button" id="spClr">✕</button>';
+    $('spClr').onclick = function () { rkPick = { rack: '', boxes: [], anchor: '' }; selBar(); markPicked(); };
+    $('spMove').onclick = function () { askMovePicked(); };
+    if ($('spDel')) $('spDel').onclick = function () { askDeletePicked(); };
+  }
+  function askDeletePicked() {
+    var list = rkPick.boxes.slice(), pcs = 0;
+    list.forEach(function (b) { inBox(b).forEach(function (r) { pcs += num(r.qty); }); });
+    modal('<h3 class="formtitle">🗑 Delete ' + list.length + ' box' + (list.length === 1 ? '' : 'es') + '?</h3><p class="hint mono">' + list.map(esc).join(' · ') + '</p>' +
+      '<div class="warn">The boxes, their places and labels are removed.' + (pcs ? ' The <b>' + pcs + ' pcs</b> in them are taken off the stock (History shows "Box deleted").' : '') + '</div>' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big bad" data-x="stay" id="spDelGo">🗑 Delete ' + list.length + '</button></div>');
+    var armed = false;
+    $('spDelGo').onclick = function () {
+      if (!armed) { armed = true; $('spDelGo').textContent = 'Tap again to delete ' + list.length; return; }
+      $('spDelGo').disabled = true; var done = 0;
+      var next = function () {
+        if (done >= list.length) { closeModal(); rkPick = { rack: '', boxes: [], anchor: '' }; selBar(); toast(list.length + ' boxes deleted.', 'good'); return refresh(); }
+        $('spDelGo').textContent = 'Deleting ' + (done + 1) + ' of ' + list.length + '…';
+        api('deleteBox', { loc: list[done], device: cfg.device }).then(function () { done++; next(); })
+          .catch(function (e) { $('spDelGo').disabled = false; toast((e.business ? e.message : 'Deleting needs a connection.') + ' (' + done + ' deleted)', 'bad'); refresh(); });
+      };
+      next();
+    };
+  }
+  /** Move the picked boxes together: to a rack and shelf, filling the free places from the left (then the shelves above). Saved with 💾 Save. */
+  function askMovePicked() {
+    var m = mapData(), list = rkPick.boxes.slice(), rk = rkPick.rack, sh = 1;
+    var racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var draw = function () {
+      var r = rackOn(m, rk), L = layersOf(r); sh = Math.min(sh, L.length);
+      modal('<h3 class="formtitle">⇄ Move ' + list.length + ' box' + (list.length === 1 ? '' : 'es') + '</h3><p class="hint mono">' + list.map(esc).join(' · ') + '</p>' +
+        '<label class="lbl">To rack</label><div class="rsrow">' + racks.map(function (x) { return '<button type="button" class="rs' + (x.id === rk ? ' on' : '') + '" data-mpr="' + esc(x.id) + '" style="border-color:' + mkCol(rackModelOf(x)) + '">' + esc(rackNo(x)) + '</button>'; }).join('') + '</div>' +
+        '<label class="lbl">Starting on shelf</label><div class="chips">' + L.map(function (x, i) { return '<button type="button" class="chip' + (i + 1 === sh ? ' on' : '') + '" data-mps="' + (i + 1) + '">Shelf ' + (i + 1) + '</button>'; }).reverse().join('') + '</div>' +
+        '<p class="hint">They go into the free places from the left, then the shelves above. You can still drag them after, then tap 💾 Save.</p>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="mpGo2">Move here</button></div>');
+      qsa('#modalBody [data-mpr]').forEach(function (b) { b.onclick = function () { rk = b.dataset.mpr; sh = 1; draw(); }; });
+      qsa('#modalBody [data-mps]').forEach(function (b) { b.onclick = function () { sh = Number(b.dataset.mps); draw(); }; });
+      $('mpGo2').onclick = function () {
+        var occ = rackOcc(rk), free = [];
+        list.forEach(function (bx) { Object.keys(occ).forEach(function (k) { if (occ[k] === bx) delete occ[k]; }); });   // their own places count as free
+        for (var s2 = sh; s2 <= L.length; s2++) for (var c = 1; c <= L[s2 - 1].n; c++) if (!occ[s2 + '/' + c]) free.push(s2 + '/' + c);
+        if (free.length < list.length) return toast('Only ' + free.length + ' free places from shelf ' + sh + ' up on rack ' + rackNo(r) + '.', 'bad');
+        list.forEach(function (bx, i) { dragDraft[normLoc_(bx)] = rk + '/' + free[i]; });
+        closeModal(); rkPick = { rack: '', boxes: [], anchor: '' }; selBar(); dragBar(); renderAll();
+        toast(list.length + ' boxes placed on rack ' + rackNo(r) + '. Tap 💾 Save to keep it.', 'good');
+      };
+    };
+    draw();
+  }
   function cellRect(r, shelf, slot) {
     var q = rackRows(r).rows.filter(function (x) { return x.shelf === shelf; })[0]; if (!q) return null;
     if (q.top) { var cw = RK.iw / q.cols, lv = Math.floor((slot - 1) / q.cols); return { x: RK.ox + ((slot - 1) % q.cols) * cw, y: q.y + q.h - (lv + 1) * RK.hSMALL, w: cw, h: RK.hSMALL }; }
@@ -3590,15 +3674,17 @@
     var occAll = function () { return rackOcc(r.id); };
     var put = function (box, place) { dragDraft[normLoc_(box)] = place; };   // kept until Save
     dragRedraw = opts.after || null;
+    svg.dataset.rack = r.id; markPicked();
     svg.addEventListener('pointerdown', function (e) {
       var q = at(e), hit = rackHit(r, q.x, q.y); if (!hit) return;
       e.preventDefault();   // no text selection while dragging
       if (window.getSelection) window.getSelection().removeAllRanges();
-      st = { x: e.clientX, y: e.clientY, hit: hit, box: occAll()[hit.shelf + '/' + hit.slot] || null, drag: false };
+      st = { x: e.clientX, y: e.clientY, hit: hit, box: occAll()[hit.shelf + '/' + hit.slot] || null, drag: false, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
+      if (st.shift || st.ctrl) st.box = st.box ? st.box : null, st.pick = true;
       try { svg.setPointerCapture(e.pointerId); } catch (er) { }
     });
     svg.addEventListener('pointermove', function (e) {
-      if (!st || !st.box) return;
+      if (!st || !st.box || st.pick) return;
       if (!st.drag && Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) < 10) return;
       st.drag = true; var q = at(e), c0 = cellRect(r, st.hit.shelf, st.hit.slot);
       if (!ghost) { hole = box(c0, '#ffffff', '#9aa1ab', true); ghost = tile(c0, st.box, '#ffd400'); }
@@ -3609,7 +3695,8 @@
     });
     var end = function (e) {
       if (!st) return; var s0 = st; st = null;
-      if (!s0.drag) { clear(); if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
+      if (s0.pick) { clear(); if (s0.box) pickBox(r, s0.box, s0.shift ? 'range' : 'toggle'); return; }   // Shift / Ctrl: select
+      if (!s0.drag) { clear(); if (rkPick.boxes.length) { rkPick = { rack: '', boxes: [], anchor: '' }; selBar(); markPicked(); } if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
       var q = at(e), to = rackHit(r, q.x, q.y), from = cellRect(r, s0.hit.shelf, s0.hit.slot);
       if (mark) { mark.remove(); mark = null; }
       if (!to || (to.shelf === s0.hit.shelf && to.slot === s0.hit.slot)) {   // dropped outside or on itself: slide back
