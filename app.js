@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.90 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.91 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1513,7 +1513,7 @@
     qsa('#rkList [data-rke]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); editRackShelves(b.dataset.rke); }; });
     qsa('#rkList .rkpic').forEach(function (pc) {   // tap a box in the front view
       var r = rackOn(m, pc.dataset.rkp), svg = pc.querySelector('svg'); if (!r || !svg) return;
-      rackDrag(svg, r, { onTap: function (box) { showBoxInfo(pc.querySelector('.rkinfo'), box, true, renderRacks); }, after: function () { renderAll(); } });
+      rackDrag(svg, r, { onTap: function (box, hit) { if (box) showBoxInfo(pc.querySelector('.rkinfo'), box, true, renderRacks); else showSpotInfo(pc.querySelector('.rkinfo'), r, hit, renderRacks); }, after: function () { renderAll(); } });
     });
     qsa('#rkList [data-rkw]').forEach(function (b) { b.onclick = function () { whereBox(b.dataset.rkw); }; });
     qsa('#rkList [data-rkd]').forEach(function (b) { b.onclick = function () { askDeleteBox(b.dataset.rkd); }; });
@@ -1693,7 +1693,7 @@
           draw();
         };
       });
-      rackDrag(document.querySelector('#rePic svg'), r, { onTap: function (bx) { showBoxInfo($('reInfo'), bx, true, draw); }, after: function () { occ = rackOcc(id); renderAll(); draw(); } });
+      rackDrag(document.querySelector('#rePic svg'), r, { onTap: function (bx, hit) { if (bx) showBoxInfo($('reInfo'), bx, true, draw); else $('reInfo').innerHTML = '<p class="hint">Empty place: use <b>−</b> on shelf ' + hit.shelf + ' below, or remove it from the Racks tab picture.</p>'; }, after: function () { occ = rackOcc(id); renderAll(); draw(); } });
       $('reSave').onclick = function () {
         var apply = function (mm) { var rr = mm && rackOn(mm, id); if (rr) setLayers(rr, JSON.parse(JSON.stringify(L))); return mm; };
         var live = apply(mapData()), dr = mapDraft();
@@ -3733,6 +3733,46 @@
     qsa('[data-bxd]', el).forEach(function (b) { b.onclick = function () { askDeleteBox(b.dataset.bxd); }; });
     setTimeout(fillPhotos, 0);
   }
+  /** An empty place in a rack picture: say so, and let a supervisor remove that place from the shelf. */
+  function emptySpotHtml(r, hit) {
+    return '<div class="bxinfo" style="border-color:#9aa1ab;background:#f6f7f9"><div class="bxh"><b>Empty place</b><span class="hint" style="margin:0">Rack ' + esc(rackNo(r)) + ' · shelf ' + hit.shelf + ' · place ' + hit.slot + '</span></div>' +
+      '<p class="hint">No box here.</p>' + (isSup() ? '<div class="bxbtns"><button type="button" class="pvbtn" data-rms="' + esc(r.id) + '/' + hit.shelf + '/' + hit.slot + '">➖ Remove this empty place</button></div>' : '') + '</div>';
+  }
+  function showSpotInfo(el, r, hit, after) {
+    if (!el) return; el.innerHTML = emptySpotHtml(r, hit);
+    qsa('[data-rms]', el).forEach(function (b) { b.onclick = function () { var a = b.dataset.rms.split('/'); removeEmptySpot(a[0], Number(a[1]), Number(a[2]), after); }; });
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  /** Takes one empty place off a shelf.  On small bins stacked on top the whole column goes (both places must be empty).
+   *  Boxes to the right keep their real spot: their place numbers are moved down by one.  Live for everyone at once. */
+  function removeEmptySpot(rackId, shelf, slot, after) {
+    var m = mapData(), r = rackOn(m, rackId); if (!r) return;
+    var L = JSON.parse(JSON.stringify(layersOf(r))), i = shelf - 1, x = L[i], occ = rackOcc(rackId), remap = {};
+    if (!x) return;
+    var onShelf = Object.keys(occ).filter(function (k) { return Number(k.split('/')[0]) === shelf; }).map(function (k) { return { slot: Number(k.split('/')[1]), box: occ[k] }; });
+    if (isTopLayer(L, i) && x.n > 1) {
+      var c = Math.ceil(x.n / 2), col = (slot - 1) % c, other = col + 1 + (slot - 1 < c ? c : 0);
+      if (other <= x.n && occ[shelf + '/' + (slot - 1 < c ? col + 1 + c : col + 1)]) return toast('The other place in this column has a box. Move it first.', 'bad');
+      var hasTop = col + 1 + c <= x.n;
+      onShelf.forEach(function (o) { var cc = (o.slot - 1) % c, lv = Math.floor((o.slot - 1) / c); if (cc > col) cc--; var ns = lv * (c - 1) + cc + 1; if (ns !== o.slot) remap[o.box] = rackId + '/' + shelf + '/' + ns; });
+      x.n -= hasTop ? 2 : 1; x.top = true;   // stays stacked even under 12
+    } else {
+      if (x.n <= 1) return toast('This is the last place on the shelf. Remove the shelf in ✏ Edit shelves instead.', 'bad');
+      onShelf.forEach(function (o) { if (o.slot > slot) remap[o.box] = rackId + '/' + shelf + '/' + (o.slot - 1); });
+      x.n -= 1;
+    }
+    modal('<h3 class="formtitle">➖ Remove this empty place?</h3><p class="hint">Rack ' + esc(rackNo(r)) + ' · shelf ' + shelf + ' will have <b>' + x.n + '</b> places.' + (Object.keys(remap).length ? ' The boxes to the right keep their spot; their place numbers change.' : '') + '</p>' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="rmsGo">Remove it</button></div>');
+    $('rmsGo').onclick = function () {
+      var apply = function (mm) { var rr = mm && rackOn(mm, rackId); if (rr) setLayers(rr, JSON.parse(JSON.stringify(L))); return mm; };
+      var live = apply(mapData()), dr = mapDraft();
+      $('rmsGo').disabled = true;
+      storeMap(live, dr ? apply(dr.m) : null).then(function () {
+        Object.keys(remap).forEach(function (bx) { enqueue('setPlace', { id: uid(), loc: bx, place: remap[bx] }, '📍 ' + bx + ' → ' + remap[bx]); (BOXES[bx] || []).forEach(function (l2) { l2.place = remap[bx]; }); });
+        closeModal(); toast('Empty place removed. Shelf ' + shelf + ' now has ' + x.n + ' places.', 'good'); renderAll(); if (typeof after === 'function') after();
+      }).catch(function (er) { $('rmsGo').disabled = false; toast(er.business ? er.message : 'Saving needs a connection. Try again.', 'bad'); });
+    };
+  }
   function showBoxInfo(el, loc, open, after) { if (!el) return; el.innerHTML = loc ? boxInfoHtml(loc, open) : ''; bindBoxInfo(el, after); if (loc) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   function whereBox(loc) {
     loc = normLoc_(loc);
@@ -3761,7 +3801,7 @@
     if ($('whParts')) $('whParts').onclick = function () { askMoveParts(loc); };
     $('whMove').onclick = function () { askPlace(loc, function () { whereBox(loc); }); };
     bindBoxInfo($('whInfo'), function () { whereBox(loc); });
-    rackDrag(document.querySelector('#whRack svg'), r, { onTap: function (box) { if (box && box !== loc) whereBox(box); }, after: function () { renderAll(); whereBox(loc); } });
+    rackDrag(document.querySelector('#whRack svg'), r, { onTap: function (box, hit) { if (box && box !== loc) whereBox(box); else if (!box) showSpotInfo($('whInfo'), r, hit, function () { whereBox(loc); }); }, after: function () { renderAll(); whereBox(loc); } });
   }
   function previewOne(loc) {
     var b = labelBox(normLoc_(loc)); if (!b) return;
