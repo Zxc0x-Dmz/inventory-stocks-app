@@ -814,3 +814,12 @@ html.dark .labelbar span { color: #8fbfff; }
 #dragBar #dgUndo { background: #3a414d; color: #fff; }
 #dragBar #dgSave { background: #1f9d55; color: #fff; }
 .rkpic svg, .whrack svg, #placePick svg, #rsPic svg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.bxinfo { border: 2px solid #ffd400; background: #fffbe6; border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.bxinfo .bxh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.bxinfo .bxh b.mono { font-size: 18px; }
+.bxinfo .bxpcs { margin-left: auto; font-weight: 800; font-size: 16px; }
+.bxinfo .bxrow { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid #f1e6b8; }
+.bxinfo .bxrow .pc-ph { width: 44px; height: 44px; flex: none; }
+.bxinfo .bxn { flex: 1; min-width: 0; } .bxinfo .bxn small { display: block; color: #5f6672; }
+.bxinfo .bxq { font-size: 22px; font-weight: 800; text-align: right; } .bxinfo .bxq small { display: block; font-size: 11px; font-weight: 600; color: #5f6672; }
+.bxinfo .bxbtns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
