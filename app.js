@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.66 (2026-11-28)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.67 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -927,6 +927,28 @@
     };
     draw();
   }
+  /** Supervisor: change a part's name and the SKU people see (the NetSuite code).  The hidden app code (p.sku) stays,
+   *  so boxes, history and labels keep pointing at the same part. */
+  function askEditPart(sku) {
+    var p = P[sku]; if (!p) return;
+    modal('<h3 class="formtitle">✏ Edit part</h3><p class="hint">Model ' + esc(MODEL_TAG[p.model] || p.model) + ' · app code <span class="mono">' + esc(p.sku) + '</span> (stays the same)</p>' +
+      '<label class="lbl" for="epName">Name</label><input id="epName" type="text" value="' + esc(p.name) + '">' +
+      '<label class="lbl" for="epNs">SKU (NetSuite code)</label><input id="epNs" type="text" class="mono" value="' + esc(p.ns_sku || '') + '" placeholder="e.g. 4001234">' +
+      '<p class="hint">Old labels still scan. Reprint the labels if you want the new name or SKU on them.</p>' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="epGo">Save</button></div>');
+    $('epGo').onclick = function () {
+      var name = $('epName').value.trim(), ns = $('epNs').value.trim().toUpperCase();
+      if (!name) return toast('Enter the part name', 'bad');
+      if (name === p.name && ns === (p.ns_sku || '')) return toast('Nothing changed', 'bad');
+      var dup = ns && Object.keys(P).filter(function (k) { return k !== sku && String(P[k].ns_sku || '').toUpperCase() === ns; })[0];
+      if (dup) return toast('SKU ' + ns + ' is already used by ' + P[dup].name, 'bad');
+      $('epGo').disabled = true;
+      api('savePart', { sku: sku, name: name, ns_sku: ns }).then(function () {
+        p.name = name; p.ns_sku = ns; closeModal(); renderAll(); if (sel && sel.sku === sku) renderPart();
+        toast('Saved: ' + name + (ns ? ' · ' + ns : ''), 'good'); return refresh();
+      }).catch(function (e) { $('epGo').disabled = false; toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
+    };
+  }
   /** Supervisor: delete a box or bin made by mistake.  Tap twice to confirm. */
   function askDeleteBox(loc) {
     loc = normLoc_(loc);
@@ -1058,7 +1080,7 @@
       h += (st.locs.length ? '<label class="lbl">Where it is</label>' + boxChips(st) : '') +
         (st.locs.length ? '<div class="wayrow"><button type="button" class="photobtn wayBtn" id="doWay">🧭 Show me the way</button><button type="button" class="photobtn" id="doPlace">📍 Box place</button></div>' : '') +
         '<div class="bigacts"><button type="button" class="big go" id="doOut">− Take out</button><button type="button" class="big ok" id="doAdd">+ Add stock</button></div>' +
-        '<details class="more"><summary>More</summary><div class="moreacts"><button type="button" data-mode="RETURN">↩ Return</button><button type="button" data-mode="SCRAP">✕ Damaged</button><button type="button" data-mode="MOVE">⇄ Move to another box</button>' + (isSup() ? '<button type="button" id="doRemove" class="rmv">✏ Fix quantity (mistake)</button><button type="button" id="doDelBox" class="rmv">🗑 Delete this box</button>' : '') + '</div></details>';
+        '<details class="more"><summary>More</summary><div class="moreacts"><button type="button" data-mode="RETURN">↩ Return</button><button type="button" data-mode="SCRAP">✕ Damaged</button><button type="button" data-mode="MOVE">⇄ Move to another box</button>' + (isSup() ? '<button type="button" id="doRemove" class="rmv">✏ Fix quantity (mistake)</button><button type="button" id="doDelBox" class="rmv">🗑 Delete this box</button><button type="button" id="doEditPart">✏ Edit name / SKU</button>' : '') + '</div></details>';
     } else {
       var title = { OUT: 'Take out', ADD: 'Add stock', RETURN: 'Return unused parts', SCRAP: 'Write off damaged parts', MOVE: 'Move to another box' }[mode];
       h += '<h4 class="formtitle">' + title + '</h4>';
@@ -1115,6 +1137,7 @@
       };
       $('doAdd').onclick = function () { sel.mode = 'ADD'; sel.pick = null; sel.kind = sel.box ? kindOf(sel.box) : 'BIN'; renderPart(); };
       if ($('doRemove')) $('doRemove').onclick = function () { var sku = p.sku, box = sel.box; askRemove(sku, box); };
+      if ($('doEditPart')) $('doEditPart').onclick = function () { askEditPart(p.sku); };
       if ($('doDelBox')) $('doDelBox').onclick = function () { var box = sel.box || ((BY[p.sku] || [])[0] || {}).loc; if (!box) return toast('Tap a box first', 'bad'); askDeleteBox(box); };
       qsa('#modalBody [data-mode]').forEach(function (b) {
         b.onclick = function () {
