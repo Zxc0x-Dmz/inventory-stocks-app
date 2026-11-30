@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.78 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.79 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1495,19 +1495,20 @@
       for (var s = L.length; s >= 1; s--) {
         var on = list.filter(function (b) { return b.pl.shelf === s; });
         if (words.length && !nameHit && !on.length) continue;
-        shelves += '<div class="rkshelf"><h4>Shelf ' + s + (s === 1 ? ' (bottom)' : '') + ' · ' + (L[s - 1].t === 'TOTE' ? 'white boxes' : 'blue bins') + ' · ' + on.length + ' of ' + L[s - 1].n + ' used</h4>' +
+        shelves += '<div class="rkshelf"><h4>Shelf ' + s + (s === 1 ? ' (bottom)' : '') + ' · ' + (isTopLayer(L, s - 1) ? 'small bins (stacked)' : L[s - 1].t === 'TOTE' ? 'white boxes' : 'blue bins') + ' · ' + on.length + ' of ' + L[s - 1].n + ' used</h4>' +
           on.map(boxRow).join('') + '</div>';
       }
       var open = rkOpen[r.id] || (words.length > 0);
       return '<details class="rkcard" data-rk="' + esc(r.id) + '" style="border-left-color:' + mkCol(rackModelOf(r)) + '"' + (open ? ' open' : '') + '><summary><span class="rkn">' + esc(rackNo(r)) + '</span>' +
         '<span class="rkm"><b>' + esc(r.name || (MAP_TAG[rackModelOf(r)] || mkTag(rackModelOf(r)) || 'Rack')) + '</b><br>' + L.length + ' shelves · ' + Object.keys(parts).length + ' different parts</span>' +
-        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<p class="hint">Tap a box to open it.</p></div>' : '') + shelves + '</details>';
+        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button>' : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<p class="hint">Tap a box to open it.</p></div>' : '') + shelves + '</details>';
     }).join('');
     var np = words.length ? noPlace.filter(match) : noPlace;
     if (np.length) html += '<details class="rkcard"' + (rkOpen.__none || words.length ? ' open' : '') + ' data-rk="__none"><summary><span class="rkn">?</span><span class="rkm"><b>Boxes with no place on a rack</b><br>Tap one to set its place</span><span class="rkst"><b>' + np.length + '</b>boxes</span></summary><div class="rkshelf">' + np.map(boxRow).join('') + '</div></details>';
     $('rkSummary').innerHTML = '<b>' + m.racks.length + '</b> racks · <b>' + totB + '</b> boxes on racks · <b>' + totP + '</b> pcs' + (noPlace.length ? ' · ' + noPlace.length + ' boxes with no place' : '');
     $('rkList').innerHTML = html || '<p class="hint">Nothing matches. Try a rack number, box code or part name.</p>';
     qsa('#rkList details[data-rk]').forEach(function (d) { d.addEventListener('toggle', function () { var was = !!rkOpen[d.dataset.rk]; rkOpen[d.dataset.rk] = d.open; if (d.open && !was && !d.querySelector('.rkpic') && d.dataset.rk !== '__none') renderRacks(); }); });
+    qsa('#rkList [data-rke]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); editRackShelves(b.dataset.rke); }; });
     qsa('#rkList .rkpic').forEach(function (pc) {   // tap a box in the front view
       var r = rackOn(m, pc.dataset.rkp), svg = pc.querySelector('svg'); if (!r || !svg) return;
       svg.addEventListener('click', function (e) {
@@ -1520,6 +1521,55 @@
     qsa('#rkList [data-rkm]').forEach(function (b) { b.onclick = function () { askMove(b.dataset.rkm, renderRacks); }; });   // any rack, shelf, box; a taken spot swaps the two
   }
   $('rkSearch').addEventListener('input', renderRacks);
+  /** Supervisor: change one rack's shelves (how many boxes per shelf, kind, small bins stacked on top) and make it live at once.
+   *  Shelves with boxes on them cannot be removed or made smaller than the boxes on them, so no box loses its place. */
+  function editRackShelves(id) {
+    var m0 = mapData(), r0 = rackOn(m0, id); if (!r0) return;
+    var L = JSON.parse(JSON.stringify(layersOf(r0))), occ = rackOcc(id);
+    var used = function (sh) { var mx = 0; Object.keys(occ).forEach(function (k) { var a = k.split('/'); if (Number(a[0]) === sh) mx = Math.max(mx, Number(a[1])); }); return mx; };
+    var anyAbove = function (sh) { return Object.keys(occ).some(function (k) { return Number(k.split('/')[0]) >= sh; }); };
+    var draw = function () {
+      var r = JSON.parse(JSON.stringify(r0)); setLayers(r, L);
+      modal('<h3 class="formtitle">✏ Shelves of rack ' + esc(rackNo(r0)) + '</h3>' +
+        '<div id="rePic" class="rkpic" style="border:0;padding:0">' + rackSvg(r, null, '', occ) + '</div>' +
+        '<div class="shelfed"><div class="shelfhead"><button type="button" data-re="add">+ Shelf on top</button><button type="button" data-re="small">+ Small bins on top (8 × 2 stacked)</button></div>' +
+        L.map(function (x, i) { return { x: x, i: i }; }).reverse().map(function (o) {
+          var top = isTopLayer(L, o.i), u = used(o.i + 1);
+          return '<div class="shelfrow"><span class="snum">Shelf ' + (o.i + 1) + (o.i === 0 ? ' (bottom)' : '') + (u ? '<br><small style="color:#9aa1ab">boxes up to ' + u + '</small>' : '') + '</span>' +
+            '<select data-re="t:' + o.i + '"><option value="TOP"' + (top ? ' selected' : '') + '>Small bins on top</option><option value="BIN"' + (o.x.t === 'BIN' && !top ? ' selected' : '') + '>Blue bins</option><option value="TOTE"' + (o.x.t === 'TOTE' ? ' selected' : '') + '>White boxes</option></select>' +
+            '<span class="grp"><button type="button" data-re="n-:' + o.i + '">−</button><b>' + o.x.n + '</b><button type="button" data-re="n+:' + o.i + '">+</button></span>' +
+            (L.length > 1 ? '<button type="button" data-re="del:' + o.i + '" title="Remove this shelf">✕</button>' : '') + '</div>';
+        }).join('') + '</div>' +
+        '<p class="hint">Saving makes it live for everyone: Map, Racks, Restock, 3D, place picker and rack signs.</p>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="reSave">Save rack</button></div>');
+      qsa('#modalBody [data-re]').forEach(function (b) {
+        var ev = b.tagName === 'SELECT' ? 'onchange' : 'onclick';
+        b[ev] = function () {
+          var a = b.dataset.re.split(':'), i = Number(a[1]);
+          if (a[0] === 'add') L.push({ t: L.length ? L[L.length - 1].t : 'BIN', n: L.length ? L[L.length - 1].n : 6, top: false });
+          else if (a[0] === 'small') L.push({ t: 'BIN', n: 16, top: true });
+          else if (a[0] === 't') { if (b.value === 'TOP') { L[i].t = 'BIN'; L[i].top = true; } else { L[i].t = b.value; L[i].top = false; } }
+          else if (a[0] === 'n+') L[i].n = Math.min(30, L[i].n + 1);
+          else if (a[0] === 'n-') { if (L[i].n - 1 < used(i + 1)) return toast('Shelf ' + (i + 1) + ' has a box in place ' + used(i + 1) + '. Move that box first.', 'bad'); L[i].n = Math.max(1, L[i].n - 1); }
+          else if (a[0] === 'del') {
+            if (used(i + 1)) return toast('Shelf ' + (i + 1) + ' still has boxes. Move them first.', 'bad');
+            if (i < L.length - 1 && anyAbove(i + 2)) return toast('Boxes on the shelves above would change shelf number. Remove the top shelf instead, or move those boxes first.', 'bad');
+            L.splice(i, 1);
+          }
+          draw();
+        };
+      });
+      $('reSave').onclick = function () {
+        var apply = function (mm) { var rr = mm && rackOn(mm, id); if (rr) setLayers(rr, JSON.parse(JSON.stringify(L))); return mm; };
+        var live = apply(mapData()), dr = mapDraft();
+        $('reSave').disabled = true;
+        storeMap(live, dr ? apply(dr.m) : null).then(function () {
+          closeModal(); toast('Rack ' + rackNo(r0) + ' saved: ' + L.length + ' shelves, ' + L.reduce(function (a, x) { return a + x.n; }, 0) + ' places. Live for everyone.', 'good'); renderAll();
+        }).catch(function (er) { $('reSave').disabled = false; toast(er.business ? er.message : 'Saving needs a connection. Try again.', 'bad'); });
+      };
+    };
+    draw();
+  }
   function renderBoxes() {
     $('boxKindChips').innerHTML = [['', 'All boxes'], ['BIN', 'Blue bins'], ['TOTE', 'White boxes']].map(function (x) {
       return '<button class="chip' + (boxKind === x[0] ? ' on' : '') + '" data-bk="' + x[0] + '">' + x[1] + '</button>'; }).join('');
