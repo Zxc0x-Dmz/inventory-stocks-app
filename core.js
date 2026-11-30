@@ -11,8 +11,12 @@ var TABLES = {
   Movements: ['id', 'ts', 'type', 'sku', 'from_loc', 'to_loc', 'qty', 'mechanic', 'vehicle', 'note', 'device'],
   Counts:    ['id', 'ts', 'loc', 'sku', 'expected', 'counted', 'variance', 'counter', 'status', 'resolved_by', 'resolved_ts'],
   Staff:     ['name', 'pin_hash', 'role', 'active'],
-  Settings:  ['key', 'value', 'updated', 'by']   // shared settings, e.g. the workshop map
+  Settings:  ['key', 'value', 'updated', 'by'],   // shared settings, e.g. the workshop map
+  // one row per received shipment (the stock itself goes into cartons CT-0001 ... in Locations)
+  Shipments: ['id', 'ts', 'doc_type', 'doc_no', 'doc_date', 'received_date', 'supplier', 'site', 'pallet', 'cartons', 'lines', 'pcs', 'received_by', 'notes']
 };
+/** Where cartons are kept: WS = in the workshop, set aside until restock;  AUH = the Abu Dhabi warehouse (on pallets). */
+var SITES = { WS: 'Workshop (set aside)', AUH: 'Abu Dhabi warehouse' };
 
 /** Sign-in.  Each person has their own PIN.  The Staff tab stores SHA-256(name + ':' + PIN), never the PIN.
  *  'Admin' + the admin PIN from setup() always works, so the first supervisor can be created. */
@@ -66,6 +70,7 @@ Core.prototype.snapshot = function () {
     }),
     counts: this.s.rows('Counts').filter(function (c) { return c.status === 'REVIEW'; }),
     settings: this.settingsRows_().map(function (r) { return { key: r.key, value: r.value, updated: r.updated }; }),
+    shipments: this.shipmentRows_().slice(-300),
     version: this.s.version()
   };
 };
@@ -214,7 +219,7 @@ Core.prototype.resolveCount = function (p) {
  */
 Core.prototype.saveLocation = function (p) {
   var id = normLoc_(p.loc);
-  if (!LOC_RE.test(id)) fail_('Box must look like C1-B014, A200-T003, R1-S3-B04 or T-0001');
+  if (!LOC_RE.test(id)) fail_('Box must look like C1-B014, A200-T003, R1-S3-B04, T-0001 or carton CT-0001');
   if (p.sku && !this.findPart_(p.sku)) fail_('Unknown SKU ' + p.sku);
   var type = isTote_(id) ? 'TOTE' : 'BIN';
   var ex = p.sku ? this.findLoc_(id, p.sku) : this.findLoc_(id), now = this.nowIso();
@@ -301,7 +306,9 @@ Core.prototype.savePart = function (p, who) {
   return { ok: true, version: this.s.version() };
 };
 
-var LOC_RE = /^(R\d+-S\d+-B\d+(-[A-Z])?|T-?\d+|(A200|C1|OK|UNI)-[BT]\d{3,})$/;
+var LOC_RE = /^(R\d+-S\d+-B\d+(-[A-Z])?|T-?\d+|(A200|C1|OK|UNI)-[BT]\d{3,}|CT-\d{4,})$/;
+/** Shipment cartons: CT-0001, CT-0002 ...  Kept aside in the workshop or at the Abu Dhabi warehouse until they are spread into boxes. */
+function isCarton_(id) { return /^CT-/.test(String(id || '').toUpperCase()); }
 /** Box codes made by the app say which vehicle the parts are for: C1-B014 = C1 blue bin 14, A200-T003 = A200 white box 3.
  *  Older codes R1-S3-B04 (blue bin) and T-0001 (white box) still work. */
 function isTote_(id) { return /^T|^(A200|C1|OK|UNI)-T/.test(String(id || '').toUpperCase()); }
@@ -313,6 +320,8 @@ function normLoc_(v) {
   if (m) return 'R' + pad2_(m[1]) + '-S' + Number(m[2]) + '-B' + pad2_(m[3]) + (m[4] || '');
   var mc = /^(A200|C1|OK|UNI)-?([BT])-?0*(\d+)$/.exec(s);
   if (mc) return mc[1] + '-' + mc[2] + ('00' + Number(mc[3])).slice(-Math.max(3, String(Number(mc[3])).length));
+  var ct = /^CT-?0*(\d+)$/.exec(s);
+  if (ct) return 'CT-' + ('000' + Number(ct[1])).slice(-Math.max(4, String(Number(ct[1])).length));
   var t = /^T-?0*(\d+)$/.exec(s);
   if (t) return 'T-' + ('000' + Number(t[1])).slice(-4);
   return s;
@@ -322,7 +331,7 @@ function normLoc_(v) {
  *  A box may hold several parts (mixed box); each part has its own row and count.  Returns the part's row. */
 Core.prototype.ensureBox_ = function (id, sku, min) {
   id = normLoc_(id);
-  if (!LOC_RE.test(id)) fail_('Box must look like C1-B014, A200-T003, R1-S3-B04 or T-0001');
+  if (!LOC_RE.test(id)) fail_('Box must look like C1-B014, A200-T003, R1-S3-B04, T-0001 or carton CT-0001');
   var ex = this.findLoc_(id, sku);
   if (ex) return ex;
   var empty = this.boxRows_(id).filter(function (r) { return !r.sku; })[0];
@@ -331,7 +340,7 @@ Core.prototype.ensureBox_ = function (id, sku, min) {
     this.labelOutdated_(id);
     return this.findLoc_(id, sku);
   }
-  this.s.append('Locations', { loc: id, type: isTote_(id) ? 'TOTE' : 'BIN', sku: sku, qty: 0, min: num_(min), sealed_date: '', last_count: '', notes: '', label_printed: '' });
+  this.s.append('Locations', { loc: id, type: isCarton_(id) ? 'CARTON' : isTote_(id) ? 'TOTE' : 'BIN', sku: sku, qty: 0, min: num_(min), sealed_date: '', last_count: '', notes: '', label_printed: '' });
   this.labelOutdated_(id);
   return this.findLoc_(id, sku);
 };
@@ -383,7 +392,7 @@ Core.prototype.saveSetting = function (p) {
 /** Where a box sits: "R01/3/2" = rack R01, shelf 3 from the bottom, 2nd box from the left.  p = {loc, place}  ('' clears it) */
 Core.prototype.setPlace = function (p) {
   var place = String(p.place || '').trim().toUpperCase();
-  if (place && !/^R\d{2}\/\d{1,2}\/\d{1,2}$/.test(place)) fail_('Place must look like R01/3/2');
+  if (place && !/^R\d{2}\/\d{1,2}\/\d{1,2}$/.test(place) && !/^(WS|AUH)(\/P\d{1,3})?$/.test(place)) fail_('Place must look like R01/3/2, WS or AUH/P3');
   var rows = this.boxRows_(p.loc);
   if (!rows.length) fail_('Box ' + p.loc + ' is not set up');
   var self = this;
@@ -423,6 +432,44 @@ Core.prototype.moveStock = function (p) {
   if (normLoc_(p.to) === src.loc) fail_('Choose a different box to move to');
   var dst = this.ensureBox_(p.to, src.sku);
   return this.move({ id: p.id, type: src.type === 'TOTE' ? 'RESTOCK' : 'TRANSFER', loc: src.loc, sku: src.sku, to_loc: dst.loc, qty: p.qty, force: p.force, mechanic: p.mechanic, note: p.note, device: p.device });
+};
+
+Core.prototype.shipmentRows_ = function () { try { return this.s.rows('Shipments') || []; } catch (e) { return []; } };
+
+/** Receive a shipment into cartons.  Every line is logged as RECEIVE with the order number, so History shows where stock came from.
+ *  p = {id, doc_type: 'PO'|'TO'|'OTHER', doc_no, doc_date, received_date, supplier, site: 'WS'|'AUH', pallet, notes,
+ *       cartons: [{loc: 'CT-0001', lines: [{sku, qty}]}]} */
+Core.prototype.receiveShipment = function (p) {
+  if (!p.id) fail_('Missing shipment id');
+  if (this.shipmentRows_().some(function (r) { return r.id === p.id; })) return { ok: true, duplicate: true };
+  var docType = { PO: 'PO', TO: 'TO', OTHER: 'OTHER' }[String(p.doc_type || '').toUpperCase()] || fail_('Choose Purchase order or Transfer order');
+  var docNo = String(p.doc_no || '').trim(); if (!docNo) fail_('Enter the ' + (docType === 'TO' ? 'Transfer order' : docType === 'PO' ? 'Purchase order' : 'document') + ' number');
+  var site = SITES[p.site] ? p.site : fail_('Choose where the cartons are kept');
+  var pallet = String(p.pallet || '').replace(/\D/g, '');
+  var place = site === 'AUH' && pallet ? 'AUH/P' + Number(pallet) : site;
+  var cartons = (p.cartons || []).filter(function (c) { return c && (c.lines || []).some(function (l) { return Math.round(num_(l.qty)) > 0; }); });
+  if (!cartons.length) fail_('Add at least one carton with a part and a quantity');
+  var self = this, n = 0, pcs = 0, note = docType + ' ' + docNo, codes = [];
+  // check everything first, so a shipment is saved completely or not at all
+  cartons.forEach(function (c) {
+    var loc = normLoc_(c.loc);
+    if (!isCarton_(loc) || !LOC_RE.test(loc)) fail_('Carton code must look like CT-0001');
+    c.lines.forEach(function (l) { if (Math.round(num_(l.qty)) > 0 && !self.findPart_(String(l.sku || '').toUpperCase())) fail_('Unknown SKU ' + l.sku); });
+  });
+  cartons.forEach(function (c, ci) {
+    var loc = normLoc_(c.loc); codes.push(loc);
+    c.lines.forEach(function (l, li) {
+      var q = Math.round(num_(l.qty)); if (q <= 0) return;
+      var sku = String(l.sku).toUpperCase(), box = self.ensureBox_(loc, sku, 0);
+      self.move({ id: p.id + '-' + ci + '-' + li, type: 'RECEIVE', loc: box.loc, sku: sku, qty: q, mechanic: p.mechanic, note: note + (p.supplier ? ' from ' + p.supplier : ''), device: p.device });
+      n++; pcs += q;
+    });
+    self.boxRows_(loc).forEach(function (r) { self.s.update('Locations', r, { place: place, notes: note }); });
+  });
+  this.s.append('Shipments', { id: p.id, ts: this.nowIso(), doc_type: docType, doc_no: docNo, doc_date: p.doc_date || '', received_date: p.received_date || this.nowIso().slice(0, 10),
+    supplier: p.supplier || '', site: site, pallet: pallet, cartons: codes.join(' '), lines: n, pcs: pcs, received_by: p.mechanic || '', notes: p.notes || '' });
+  this.s.bump();
+  return { ok: true, cartons: codes, lines: n, pcs: pcs, version: this.s.version() };
 };
 
 /** Pieces from a scale reading.  Returns null when the part has no weight per piece. */
@@ -502,6 +549,7 @@ Core.prototype.handle = function (op, p, who) {
     case 'move': return this.move(p);
     case 'putAway': return this.putAway(p);
     case 'moveStock': return this.moveStock(p);
+    case 'receiveShipment': return this.receiveShipment(p);
     case 'count': return this.count(p);
     case 'resolveCount': return this.resolveCount(p);
     case 'saveLocation': return this.saveLocation(p);
@@ -520,4 +568,4 @@ Core.prototype.handle = function (op, p, who) {
   fail_('Unknown request ' + op);
 };
 
-if (typeof module !== 'undefined') module.exports = { piecesFromGrams_: piecesFromGrams_, Core: Core, TABLES: TABLES, MOVE_TYPES: MOVE_TYPES, ADMIN_NAME: ADMIN_NAME, ROLES: ROLES, SUPERVISOR_OPS: SUPERVISOR_OPS, PUBLIC_OPS: PUBLIC_OPS, pinOk_: pinOk_, staffKey_: staffKey_, matchStaff_: matchStaff_, isActive_: isActive_ };
+if (typeof module !== 'undefined') module.exports = { isCarton_: isCarton_, SITES: SITES, piecesFromGrams_: piecesFromGrams_, Core: Core, TABLES: TABLES, MOVE_TYPES: MOVE_TYPES, ADMIN_NAME: ADMIN_NAME, ROLES: ROLES, SUPERVISOR_OPS: SUPERVISOR_OPS, PUBLIC_OPS: PUBLIC_OPS, pinOk_: pinOk_, staffKey_: staffKey_, matchStaff_: matchStaff_, isActive_: isActive_ };

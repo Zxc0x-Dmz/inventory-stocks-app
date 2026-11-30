@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.79 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.80 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -374,7 +374,7 @@
   /* ---------------- tabs ---------------- */
   var current = 'take';
   /** Mechanics get Parts and Settings. */
-  function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'setup' || (t === 'count' && countOpen()); }
+  function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'ship' || t === 'setup' || (t === 'count' && countOpen()); }
   var tabTrail = [];   // tabs visited before this one, for the phone's Back button
   function showTab(t, fromBack) {
     if (!tabAllowed(t)) t = 'take';
@@ -399,6 +399,7 @@
     if (current === 'boxes') renderBoxes();
     if (current === 'map') renderMap();
     if (current === 'racks') renderRacks();
+    if (current === 'ship') renderShip();
     if (current === 'setup') renderSetup();
     fillPhotos();
   }
@@ -688,7 +689,8 @@
   /** Two kinds of container: blue picking bins on the racks (R1-S1-B02) and white storage boxes (T-0001). */
   var KIND = { BIN: { name: 'Blue bin', cls: 'kb', eg: 'C1-B001', re: /^((A200|C1|OK|UNI)-B\d{3,}|R\d+-S\d+-B\d+(-[A-Z])?)$/ },
                TOTE: { name: 'White box', cls: 'kw', eg: 'C1-T001', re: /^((A200|C1|OK|UNI)-T\d{3,}|T-?\d+)$/ } };
-  function kindOf(loc) { return isTote_(loc) ? 'TOTE' : 'BIN'; }
+  function kindOf(loc) { return isCarton_(loc) ? 'CARTON' : isTote_(loc) ? 'TOTE' : 'BIN'; }
+  KIND.CARTON = { name: 'Carton', cls: 'kc', eg: 'CT-0001', re: /^CT-\d{4,}$/ };
   var CODE_MODEL = { NB2: 'A200', NB3: 'C1', OK4: 'OK', UNI: 'UNI' };   // first part of a box code
   function kindTag(k) { return '<span class="ktag ' + KIND[k].cls + '"><i></i>' + KIND[k].name + '</span>'; }
 
@@ -1470,7 +1472,7 @@
     var m = mapData(), q = $('rkSearch').value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
     var byRack = {}, noPlace = [];
     Object.keys(BOXES).forEach(function (k) {
-      var rows = inBox(k); if (!rows.length) return;
+      var rows = inBox(k); if (!rows.length || isCarton_(k)) return;   // cartons are in the Shipments tab
       var pl = placeOf(k), b = { loc: k, rows: rows, pl: pl, pcs: rows.reduce(function (a, r) { return a + num(r.qty); }, 0) };
       if (pl && rackOn(m, pl.rack)) (byRack[pl.rack] = byRack[pl.rack] || []).push(b); else noPlace.push(b);
     });
@@ -1521,6 +1523,137 @@
     qsa('#rkList [data-rkm]').forEach(function (b) { b.onclick = function () { askMove(b.dataset.rkm, renderRacks); }; });   // any rack, shelf, box; a taken spot swaps the two
   }
   $('rkSearch').addEventListener('input', renderRacks);
+
+  /* ---- Shipments: receive a PO / TO into cartons, keep them aside (workshop) or at the Abu Dhabi warehouse, then spread them into boxes ---- */
+  var shSite = 'ALL';
+  function cartonsNow() {
+    return Object.keys(BOXES).filter(function (k) { return isCarton_(k); }).map(function (k) {
+      var rows = inBox(k), st = siteOf(k), doc = ((BOXES[k] || [])[0] || {}).notes || '';
+      return { loc: k, rows: rows, st: st, doc: doc, pcs: rows.reduce(function (a, r) { return a + num(r.qty); }, 0) };
+    });
+  }
+  function nextCarton(extra) {
+    var mx = 0; Object.keys(BOXES).concat(extra || []).forEach(function (k) { var m = /^CT-(\d+)$/.exec(k); if (m) mx = Math.max(mx, Number(m[1])); });
+    return 'CT-' + ('000' + (mx + 1)).slice(-4);
+  }
+  function renderShip() {
+    var all = cartonsNow(), q = $('shSearch').value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
+    var full = all.filter(function (c) { return c.pcs > 0; });
+    var ws = full.filter(function (c) { return c.st.site === 'WS'; }), auh = full.filter(function (c) { return c.st.site === 'AUH'; });
+    var sum = function (a) { return a.reduce(function (x, c) { return x + c.pcs; }, 0); };
+    $('shSummary').innerHTML = '📦 <b>' + full.length + '</b> cartons with stock · Workshop <b>' + ws.length + '</b> (' + sum(ws) + ' pcs) · Abu Dhabi <b>' + auh.length + '</b> (' + sum(auh) + ' pcs)<br><small>All of it counts in Stock and in the full count.</small>';
+    $('shSiteChips').innerHTML = [['ALL', 'All'], ['WS', '🔧 Workshop'], ['AUH', '🏭 Abu Dhabi WH']].map(function (x) { return '<button type="button" class="chip' + (shSite === x[0] ? ' on' : '') + '" data-shs="' + x[0] + '">' + x[1] + '</button>'; }).join('');
+    qsa('#shSiteChips [data-shs]').forEach(function (b) { b.onclick = function () { shSite = b.dataset.shs; renderShip(); }; });
+    var list = full.filter(function (c) {
+      if (shSite !== 'ALL' && c.st.site !== shSite) return false;
+      if (!words.length) return true;
+      var h = (c.loc + ' ' + c.doc + ' ' + siteText(c.st) + ' ' + c.rows.map(function (r) { var p = P[r.sku]; return p.name + ' ' + codeOf(p) + ' ' + p.sku; }).join(' ')).toLowerCase();
+      return words.every(function (w) { return h.indexOf(w) >= 0; });
+    }).sort(function (a, b) { return a.st.site.localeCompare(b.st.site) || (a.st.pallet || 0) - (b.st.pallet || 0) || a.loc.localeCompare(b.loc); });
+    $('shCartons').innerHTML = list.length ? list.map(function (c) {
+      return '<div class="ctcard' + (c.st.site === 'AUH' ? ' auh' : '') + '"><div class="cth"><b class="mono">' + esc(c.loc) + '</b><span class="ctsite">' + esc(siteText(c.st)) + '</span><span class="ctdoc">' + esc(c.doc) + ' · ' + c.pcs + ' pcs</span></div>' +
+        '<div class="ctlines">' + c.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</div>' +
+        '<div class="ctbtns"><button type="button" class="pvbtn" data-ctd="' + esc(c.loc) + '">⇄ Put into a box (restock)</button><button type="button" class="pvbtn" data-ctm="' + esc(c.loc) + '">🚚 Change where it is kept</button></div></div>';
+    }).join('') : '<p class="hint">' + (all.length ? 'No carton matches.' : 'No cartons yet. Tap <b>＋ Receive a shipment</b> when a delivery arrives.') + '</p>';
+    qsa('#shCartons [data-ctd]').forEach(function (b) { b.onclick = function () { askMoveParts(b.dataset.ctd, renderShip); }; });
+    qsa('#shCartons [data-ctm]').forEach(function (b) { b.onclick = function () { askCartonSite(b.dataset.ctm); }; });
+    var sh = (snap.shipments || []).slice().reverse();
+    $('shList').innerHTML = sh.length ? sh.slice(0, 60).map(function (r) {
+      return '<div class="shrow"><b>' + esc({ PO: 'Purchase order', TO: 'Transfer order', OTHER: 'Document' }[r.doc_type] || r.doc_type) + ' ' + esc(r.doc_no) + '</b>' + (r.supplier ? ' · from ' + esc(r.supplier) : '') +
+        '<br><small>Received ' + esc(r.received_date) + (r.doc_date ? ' · order date ' + esc(r.doc_date) : '') + ' · ' + esc(r.site === 'AUH' ? 'Abu Dhabi WH' + (r.pallet ? ' pallet ' + r.pallet : '') : 'Workshop') + ' · by ' + esc(r.received_by) + '</small>' +
+        '<br><small class="mono">' + esc(r.cartons) + '</small> <small>· ' + esc(r.lines) + ' lines · ' + esc(r.pcs) + ' pcs</small>' + (r.notes ? '<br><small>' + esc(r.notes) + '</small>' : '') + '</div>';
+    }).join('') : '<p class="hint">No shipments received yet.</p>';
+  }
+  $('shSearch').addEventListener('input', renderShip);
+  /** Move a carton between the workshop and the Abu Dhabi warehouse, or to another pallet. */
+  function askCartonSite(loc) {
+    var st = siteOf(loc), site = st.site;
+    var draw = function () {
+      modal('<h3 class="formtitle">🚚 Where is ' + esc(loc) + ' kept?</h3><div class="rcv"><div class="seg2"><button type="button" data-cs="WS" class="' + (site === 'WS' ? 'on' : '') + '">🔧 Workshop (set aside)</button><button type="button" data-cs="AUH" class="' + (site === 'AUH' ? 'on' : '') + '">🏭 Abu Dhabi WH</button></div>' +
+        (site === 'AUH' ? '<label class="lbl" for="csPal">Pallet number</label><input id="csPal" type="number" inputmode="numeric" min="1" value="' + esc(st.pallet || '') + '">' : '') + '</div>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="csGo">Save</button></div>');
+      qsa('#modalBody [data-cs]').forEach(function (b) { b.onclick = function () { site = b.dataset.cs; draw(); }; });
+      $('csGo').onclick = function () {
+        var pal = site === 'AUH' && $('csPal') ? Math.round(num($('csPal').value)) : 0, place = site === 'AUH' && pal > 0 ? 'AUH/P' + pal : site;
+        enqueue('setPlace', { id: uid(), loc: loc, place: place }, '🚚 ' + loc + ' → ' + place);
+        (BOXES[loc] || []).forEach(function (l2) { l2.place = place; });
+        closeModal(); toast(loc + ' is now at ' + siteText(siteOf(loc)) + '.', 'good'); renderAll();
+      };
+    };
+    draw();
+  }
+  /** The receiving form: order details, where the cartons are kept, and what is in each carton. */
+  function partFromText(t) {
+    t = String(t || '').trim(); if (!t) return null;
+    var code = t.split(' · ')[0].trim().toUpperCase();
+    var hit = Object.keys(P).filter(function (k) { var p = P[k]; return String(codeOf(p)).toUpperCase() === code || p.sku === code || String(p.ns_sku || '').toUpperCase() === code; })[0];
+    if (hit) return P[hit];
+    var m = matchParts(t); return m.length === 1 ? m[0] : null;
+  }
+  $('shRecv').onclick = function () { openReceive(); };
+  function openReceive() {
+    var f = { doc_type: 'PO', doc_no: '', doc_date: '', received_date: today(), supplier: '', site: 'WS', pallet: '', notes: '', cartons: [] };
+    f.cartons.push({ loc: nextCarton(), lines: [{ t: '', q: '' }] });
+    var keep = function () {   // read the form back before redrawing
+      if (!$('rcNo')) return;
+      f.doc_no = $('rcNo').value; f.doc_date = $('rcDate').value; f.received_date = $('rcRecv').value; f.supplier = $('rcFrom').value; f.notes = $('rcNotes').value;
+      if ($('rcPal')) f.pallet = $('rcPal').value;
+      qsa('#modalBody [data-ct]').forEach(function (inp) { var c = f.cartons[Number(inp.dataset.ct)]; if (c) c.loc = normLoc_(inp.value); });
+      qsa('#modalBody [data-lp]').forEach(function (inp) { var a = inp.dataset.lp.split(':'); f.cartons[a[0]].lines[a[1]].t = inp.value; });
+      qsa('#modalBody [data-lq]').forEach(function (inp) { var a = inp.dataset.lq.split(':'); f.cartons[a[0]].lines[a[1]].q = inp.value; });
+    };
+    var opts = Object.keys(P).map(function (k) { var p = P[k]; return '<option value="' + esc(codeOf(p) + ' · ' + p.name + ' · ' + (MODEL_TAG[p.model] || p.model)) + '">'; }).join('');
+    var draw = function () {
+      modal('<h3 class="formtitle">📦 Receive a shipment</h3><div class="rcv">' +
+        '<label class="lbl">Document</label><div class="seg2">' + [['PO', 'Purchase order'], ['TO', 'Transfer order'], ['OTHER', 'Other']].map(function (x) { return '<button type="button" data-rt="' + x[0] + '" class="' + (f.doc_type === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        '<label class="lbl" for="rcNo">' + (f.doc_type === 'TO' ? 'Transfer order #' : f.doc_type === 'PO' ? 'Purchase order #' : 'Document #') + '</label><input id="rcNo" type="text" class="mono" autocapitalize="characters" value="' + esc(f.doc_no) + '" placeholder="e.g. ' + (f.doc_type === 'TO' ? 'TO-12345' : 'PO-12345') + '">' +
+        '<div class="two"><div><label class="lbl" for="rcDate">Order date</label><input id="rcDate" type="date" value="' + esc(f.doc_date) + '"></div><div><label class="lbl" for="rcRecv">Date received</label><input id="rcRecv" type="date" value="' + esc(f.received_date) + '"></div></div>' +
+        '<label class="lbl" for="rcFrom">From (supplier or warehouse)</label><input id="rcFrom" type="text" value="' + esc(f.supplier) + '" placeholder="e.g. Ninebot, Dubai WH">' +
+        '<label class="lbl">Kept where?</label><div class="seg2"><button type="button" data-rs2="WS" class="' + (f.site === 'WS' ? 'on' : '') + '">🔧 Workshop (set aside)</button><button type="button" data-rs2="AUH" class="' + (f.site === 'AUH' ? 'on' : '') + '">🏭 Abu Dhabi WH</button></div>' +
+        (f.site === 'AUH' ? '<label class="lbl" for="rcPal">Pallet number</label><input id="rcPal" type="number" inputmode="numeric" min="1" value="' + esc(f.pallet) + '">' : '') +
+        '<datalist id="rcParts">' + opts + '</datalist>' +
+        f.cartons.map(function (c, ci) {
+          return '<div class="rcvct"><h4><span>Carton <input data-ct="' + ci + '" class="mono" style="width:110px" value="' + esc(c.loc) + '"></span>' + (f.cartons.length > 1 ? '<button type="button" class="pvbtn" data-rdc="' + ci + '">✕ Remove</button>' : '') + '</h4>' +
+            c.lines.map(function (l, li) { var p = partFromText(l.t);
+              return '<div class="rcvln"><input data-lp="' + ci + ':' + li + '" list="rcParts" placeholder="Part name or SKU" value="' + esc(l.t) + '"><input data-lq="' + ci + ':' + li + '" type="number" inputmode="numeric" min="1" placeholder="Qty" value="' + esc(l.q) + '">' + (c.lines.length > 1 ? '<button type="button" class="pvbtn" data-rdl="' + ci + ':' + li + '">✕</button>' : '') + '</div>' +
+                (l.t && !p ? '<small style="color:var(--bad)">Pick the part from the list</small>' : ''); }).join('') +
+            '<button type="button" class="pvbtn" data-ral="' + ci + '">＋ Add a part to this carton</button></div>';
+        }).join('') +
+        '<button type="button" class="pvbtn" id="rcAddCt">＋ Add another carton</button>' +
+        '<label class="lbl" for="rcNotes">Notes</label><input id="rcNotes" type="text" value="' + esc(f.notes) + '" placeholder="e.g. 2 cartons damaged">' +
+        '<p class="hint">Write each carton code (CT-…) on its carton with a marker. Later, use <b>⇄ Put into a box</b> to restock from it.</p></div>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="rcGo">Save shipment</button></div>');
+      qsa('#modalBody [data-rt]').forEach(function (b) { b.onclick = function () { keep(); f.doc_type = b.dataset.rt; draw(); }; });
+      qsa('#modalBody [data-rs2]').forEach(function (b) { b.onclick = function () { keep(); f.site = b.dataset.rs2; draw(); }; });
+      qsa('#modalBody [data-ral]').forEach(function (b) { b.onclick = function () { keep(); f.cartons[Number(b.dataset.ral)].lines.push({ t: '', q: '' }); draw(); }; });
+      qsa('#modalBody [data-rdl]').forEach(function (b) { b.onclick = function () { keep(); var a = b.dataset.rdl.split(':'); f.cartons[a[0]].lines.splice(Number(a[1]), 1); draw(); }; });
+      qsa('#modalBody [data-rdc]').forEach(function (b) { b.onclick = function () { keep(); f.cartons.splice(Number(b.dataset.rdc), 1); draw(); }; });
+      qsa('#modalBody [data-lp]').forEach(function (inp) { inp.addEventListener('change', function () { keep(); draw(); }); });
+      $('rcAddCt').onclick = function () { keep(); f.cartons.push({ loc: nextCarton(f.cartons.map(function (c) { return c.loc; })), lines: [{ t: '', q: '' }] }); draw(); };
+      $('rcGo').onclick = function () {
+        keep();
+        if (!signedIn()) return showSignIn();
+        if (!f.doc_no.trim()) { $('rcNo').focus(); return toast('Enter the order number', 'bad'); }
+        var bad = null, seen = {}, cartons = f.cartons.map(function (c) {
+          if (!/^CT-\d{4,}$/.test(c.loc)) bad = bad || 'Carton code must look like CT-0001';
+          if (seen[c.loc]) bad = bad || c.loc + ' is used twice'; seen[c.loc] = 1;
+          var lines = c.lines.filter(function (l) { return l.t || l.q; }).map(function (l) {
+            var p = partFromText(l.t), q = Math.round(num(l.q));
+            if (!p) bad = bad || 'Pick "' + l.t + '" from the parts list'; else if (q < 1) bad = bad || 'Enter the quantity for ' + p.name;
+            return { sku: p ? p.sku : '', qty: q };
+          });
+          if (!lines.length) bad = bad || c.loc + ' has no parts';
+          return { loc: c.loc, lines: lines };
+        });
+        if (bad) return toast(bad, 'bad');
+        $('rcGo').disabled = true;
+        api('receiveShipment', { id: 'SH' + uid(), doc_type: f.doc_type, doc_no: f.doc_no.trim().toUpperCase(), doc_date: f.doc_date, received_date: f.received_date, supplier: f.supplier.trim(), site: f.site, pallet: f.pallet, notes: f.notes.trim(), cartons: cartons, device: cfg.device })
+          .then(function (r) { closeModal(); toast('Received ' + f.doc_type + ' ' + f.doc_no.trim().toUpperCase() + ': ' + (r.cartons || []).length + ' cartons, ' + (r.pcs || 0) + ' pcs. Counted in stock.', 'good'); return refresh(); })
+          .catch(function (e) { $('rcGo').disabled = false; toast(/Unknown request/.test(e.message || '') ? 'The server needs the new backend files first (paste and deploy).' : (e.business ? e.message : 'Saving needs a connection. Try again.'), 'bad'); });
+      };
+    };
+    draw();
+  }
   /** Supervisor: change one rack's shelves (how many boxes per shelf, kind, small bins stacked on top) and make it live at once.
    *  Shelves with boxes on them cannot be removed or made smaller than the boxes on them, so no box loses its place. */
   function editRackShelves(id) {
@@ -1783,12 +1916,19 @@
     return q ? q.p.place : null;
   }
   function placeOf(loc) {
+    if (isCarton_(normLoc_(loc))) return null;   // cartons are not on a rack: see siteOf()
     var rows = BOXES[normLoc_(loc)] || [], pp = pendingPlace(loc), pl = pp != null ? pp : rows.map(function (r) { return r.place; }).filter(Boolean)[0];
     if (pp === '') return null;
     if (pl) { var a = pl.split('/'); return { rack: a[0], shelf: Number(a[1]), slot: Number(a[2]) }; }
     var m = /^(R\d{2})-S(\d+)-B(\d+)/.exec(normLoc_(loc));
     return m ? { rack: m[1], shelf: Number(m[2]), slot: Number(m[3]) } : null;
   }
+  /** Where a carton is kept: {site: 'WS'|'AUH', pallet} */
+  function siteOf(loc) {
+    var pl = ((BOXES[normLoc_(loc)] || []).map(function (r) { return r.place; }).filter(Boolean)[0] || 'WS').split('/');
+    return { site: pl[0] === 'AUH' ? 'AUH' : 'WS', pallet: pl[1] ? Number(String(pl[1]).replace(/\D/g, '')) : '' };
+  }
+  function siteText(st) { return st.site === 'AUH' ? 'Abu Dhabi WH' + (st.pallet ? ' · pallet ' + st.pallet : '') : 'Workshop · set aside'; }
   function placeText(pl) { return 'Rack ' + rackNoOf(pl.rack) + ' · shelf ' + pl.shelf + ' from the bottom · box ' + pl.slot + ' from the left'; }
   function ordinal(n) { return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'); }
 
@@ -2862,11 +3002,11 @@
     var k = 0, date = start;
     while (k < 2000) { var nd = isoAdd(start, (k + 1) * ev[0], ev[1]); if (dayDiff(t, nd) > warn) break; k++; date = nd; }
     var open = isoAdd(date, -warn, 'd'), opened = dayDiff(t, open) <= 0;
-    var boxes = (snap.locations || []).filter(function (l) { return l.sku && P[l.sku] && (l.type === 'BIN' || (full && l.type === 'TOTE')); });
+    var boxes = (snap.locations || []).filter(function (l) { return l.sku && P[l.sku] && (l.type === 'BIN' || (full && (l.type === 'TOTE' || l.type === 'CARTON'))); });
     var left = boxes.filter(function (l) { return !((l.last_count || '') >= open); });
     var until = dayDiff(t, date);
     var r = {
-      key: key, name: full ? 'Full count (blue bins + white boxes)' : 'Blue bin cycle count', unit: full ? 'boxes' : 'blue bins',
+      key: key, name: full ? 'Full count (blue bins + white boxes + cartons)' : 'Blue bin cycle count', unit: full ? 'boxes' : 'blue bins',
       every: full ? FULL_EVERY[pl.fullEvery] : CYCLE_EVERY[pl.cycleEvery][2], date: date, open: open, warn: warn,
       next: opened ? isoAdd(start, (k + 1) * ev[0], ev[1]) : date, boxes: boxes, left: left,
       state: !opened ? 'idle' : boxes.length && !left.length ? 'done' : !boxes.length ? 'idle' : until > 0 ? 'soon' : until === 0 ? 'today' : 'late'

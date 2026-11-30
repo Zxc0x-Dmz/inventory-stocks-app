@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=2.79">
+<link rel="stylesheet" href="style.css?v=2.80">
 </head>
 <body>
 <header class="top">
@@ -27,6 +27,7 @@
   <button data-tab="map"><span>🧭</span>Map</button>
   <button data-tab="racks"><span>🗄</span>Racks</button>
   <button data-tab="restock"><span>⇪</span>Restock</button>
+  <button data-tab="ship"><span>📦</span>Shipments</button>
   <button data-tab="stock"><span>☰</span>Stock</button>
   <button data-tab="count"><span>✓</span>Count<i class="tbadge" id="countBadge" hidden></i></button>
   <button data-tab="labels"><span>▤</span>Labels</button>
@@ -53,6 +54,15 @@
   </section>
 
   <!-- BOXES: what is inside every blue bin and white box -->
+  <section id="tab-ship" class="tab">
+    <button type="button" class="big go" id="shRecv" style="width:100%">＋ Receive a shipment (PO / TO)</button>
+    <div id="shSummary" class="summary"></div>
+    <div class="chips" id="shSiteChips"></div>
+    <div class="filters"><input id="shSearch" type="search" placeholder="Search carton, PO / TO number, part name or SKU" autocomplete="off"></div>
+    <div id="shCartons"></div>
+    <h3 style="margin:18px 0 6px">Shipments received</h3>
+    <div id="shList"></div>
+  </section>
   <section id="tab-racks" class="tab">
     <div class="filters"><input id="rkSearch" type="search" placeholder="Search a rack, box code, part name or SKU" autocomplete="off"></div>
     <div id="rkSummary" class="summary"></div>
@@ -337,9 +347,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=2.79"></script>
-<script src="demo-seed.js?v=2.79"></script>
-<script src="walk3d.js?v=2.79"></script>
-<script src="app.js?v=2.79"></script>
+<script src="core.js?v=2.80"></script>
+<script src="demo-seed.js?v=2.80"></script>
+<script src="walk3d.js?v=2.80"></script>
+<script src="app.js?v=2.80"></script>
 </body>
 </html>
