@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.96 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.97 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -3667,7 +3667,23 @@
         var occA = rackOcc(A.id), occB = rackOcc(rk), n = 0;
         if (how === 'swap') {
           var bad = spots.filter(function (k) { var a = k.split('/').map(Number); return !(a[0] <= L.length && a[1] <= L[a[0] - 1].n); });
-          if (bad.length) return toast('Rack ' + rackNo(r) + ' has no place ' + bad.map(function (k) { return 'shelf ' + k.replace('/', ' · place '); }).join(', ') + '. Pick other places or use "Put into free places".', 'bad');
+          if (bad.length) {   // the other shelf is smaller: offer to give it the same number of places first
+            var need = {}, noShelf = [];
+            bad.forEach(function (k) { var a = k.split('/').map(Number); if (a[0] > L.length) noShelf.push(a[0]); else need[a[0]] = Math.max(need[a[0]] || 0, a[1]); });
+            if (noShelf.length) return toast('Rack ' + rackNo(r) + ' has no shelf ' + noShelf.join(', ') + '. Add it in ✏ Edit shelves first.', 'bad');
+            var LA = layersOf(A), txt = Object.keys(need).map(function (k) { return 'shelf ' + k + ': ' + L[k - 1].n + ' → ' + need[k] + ' places'; }).join(', ');
+            modal('<h3 class="formtitle">Rack ' + esc(rackNo(r)) + ' has fewer places</h3><p class="hint">Rack ' + esc(rackNo(A)) + ' has more places on this shelf than rack ' + esc(rackNo(r)) + ' (' + esc(txt) + ').</p>' +
+              '<p class="hint">Give rack ' + esc(rackNo(r)) + ' the same number of places (like rack ' + esc(rackNo(A)) + '), then exchange?</p>' +
+              '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="grGo">➕ Add the places and exchange</button></div>');
+            $('grGo').onclick = function () {
+              var grow = function (mm) { var rr = mm && rackOn(mm, rk); if (!rr) return mm; var L2 = JSON.parse(JSON.stringify(layersOf(rr))); Object.keys(need).forEach(function (k) { var x = L2[k - 1], src = LA[k - 1]; x.n = need[k]; if (src && isTopLayer(LA, k - 1)) x.top = true; }); setLayers(rr, L2); return mm; };
+              var live = grow(mapData()), dr = mapDraft();
+              $('grGo').disabled = true;
+              storeMap(live, dr ? grow(dr.m) : null).then(function () { m = mapData(); draw(); setTimeout(function () { $('mpGo2').onclick(); }, 50); })
+                .catch(function (er) { $('grGo').disabled = false; toast(er.business ? er.message : 'Saving needs a connection. Try again.', 'bad'); });
+            };
+            return;
+          }
           spots.forEach(function (k) {
             if (occA[k]) { dragDraft[normLoc_(occA[k])] = rk + '/' + k; n++; }
             if (occB[k]) { dragDraft[normLoc_(occB[k])] = A.id + '/' + k; n++; }
