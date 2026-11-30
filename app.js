@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.98 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.99 (2026-11-30)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -1515,7 +1515,7 @@
     qsa('#rkList [data-rke]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); editRackShelves(b.dataset.rke); }; });
     qsa('#rkList .rkpic').forEach(function (pc) {   // tap a box in the front view
       var r = rackOn(m, pc.dataset.rkp), svg = pc.querySelector('svg'); if (!r || !svg) return;
-      rackDrag(svg, r, { onTap: function (box, hit) { rkShown[r.id] = box ? { box: box } : { hit: hit }; if (box) showBoxInfo(pc.querySelector('.rkinfo'), box, true, renderRacks); else showSpotInfo(pc.querySelector('.rkinfo'), r, hit, renderRacks); }, after: function () { renderAll(); } });
+      rackDrag(svg, r, { onTap: function (box, hit) { rkShown[r.id] = box ? { box: box } : { hit: hit }; markTapped(); if (box) showBoxInfo(pc.querySelector('.rkinfo'), box, true, renderRacks); else showSpotInfo(pc.querySelector('.rkinfo'), r, hit, renderRacks); }, after: function () { renderAll(); } });
       var was = rkShown[r.id];   // keep what was tapped open after a refresh
       if (was && was.box && BOXES[was.box]) showBoxInfo(pc.querySelector('.rkinfo'), was.box, true, renderRacks, true);
       else if (was && was.hit && !rackOcc(r.id)[was.hit.shelf + '/' + was.hit.slot]) { var el0 = pc.querySelector('.rkinfo'); el0.innerHTML = emptySpotHtml(r, was.hit); qsa('[data-rms]', el0).forEach(function (b) { b.onclick = function () { var a = b.dataset.rms.split('/'); removeEmptySpot(a[0], Number(a[1]), Number(a[2]), renderRacks); }; }); }
@@ -1698,7 +1698,7 @@
           draw();
         };
       });
-      rackDrag(document.querySelector('#rePic svg'), r, { onTap: function (bx, hit) { if (bx) showBoxInfo($('reInfo'), bx, true, draw); else $('reInfo').innerHTML = '<p class="hint">Empty place: use <b>−</b> on shelf ' + hit.shelf + ' below, or remove it from the Racks tab picture.</p>'; }, after: function () { occ = rackOcc(id); renderAll(); draw(); } });
+      rackDrag(document.querySelector('#rePic svg'), r, { onTap: function (bx, hit) { rkShown[id] = bx ? { box: bx } : { hit: hit }; markTapped(); if (bx) showBoxInfo($('reInfo'), bx, true, draw); else $('reInfo').innerHTML = '<p class="hint">Empty place: use <b>−</b> on shelf ' + hit.shelf + ' below, or remove it from the Racks tab picture.</p>'; }, after: function () { occ = rackOcc(id); renderAll(); draw(); } });
       $('reSave').onclick = function () {
         var apply = function (mm) { var rr = mm && rackOn(mm, id); if (rr) setLayers(rr, JSON.parse(JSON.stringify(L))); return mm; };
         var live = apply(mapData()), dr = mapDraft();
@@ -3603,8 +3603,22 @@
       });
     });
   }
+  function markTapped() {   // the box (or empty place) tapped last glows yellow, so you can see which one is shown below
+    var m = mapData();
+    qsa('svg[data-rack]').forEach(function (svg) {
+      qsa('.tapmark', svg).forEach(function (x) { x.remove(); });
+      var r = rackOn(m, svg.dataset.rack), t = rkShown[svg.dataset.rack]; if (!r || !t) return;
+      var pl = t.box ? placeOf(t.box) : t.hit; if (!pl || (t.box && pl.rack !== r.id)) return;
+      var c = cellRect(r, pl.shelf, pl.slot); if (!c) return;
+      var e = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); e.setAttribute('class', 'tapmark'); e.setAttribute('pointer-events', 'none');
+      e.setAttribute('x', c.x); e.setAttribute('y', c.y); e.setAttribute('width', c.w); e.setAttribute('height', c.h); e.setAttribute('rx', 5);
+      e.setAttribute('fill', 'rgba(255,212,0,.45)'); e.setAttribute('stroke', '#e0a800'); e.setAttribute('stroke-width', 4);
+      e.innerHTML = '<animate attributeName="stroke-opacity" values="1;.4;1" dur="1.2s" repeatCount="indefinite"/>';
+      svg.appendChild(e);
+    });
+  }
   function markPicked() {   // blue outline on every picked place, in every rack picture on screen
-    markMoved();
+    markMoved(); markTapped();
     qsa('svg[data-rack]').forEach(function (svg) {
       qsa('.pickmark', svg).forEach(function (x) { x.remove(); });
       if (svg.dataset.rack !== rkPick.rack) return;
