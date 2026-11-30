@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.91 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.92 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1503,13 +1503,14 @@
       var open = rkOpen[r.id] || (words.length > 0);
       return '<details class="rkcard" data-rk="' + esc(r.id) + '" style="border-left-color:' + mkCol(rackModelOf(r)) + '"' + (open ? ' open' : '') + '><summary><span class="rkn">' + esc(rackNo(r)) + '</span>' +
         '<span class="rkm"><b>' + esc(r.name || (MAP_TAG[rackModelOf(r)] || mkTag(rackModelOf(r)) || 'Rack')) + '</b><br>' + L.length + ' shelves · ' + Object.keys(parts).length + ' different parts</span>' +
-        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button>' : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div><p class="hint"><b>Tap</b> a box to see what is in it · <b>drag</b> a box onto another spot to swap the two, then tap <b>💾 Save</b>. <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click picks a straight line.</p></div>' : '') + shelves + '</details>';
+        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button><button type="button" class="pvbtn" style="float:right;margin-right:6px" data-rksw="' + esc(r.id) + '">⇄ Swap all boxes with…</button>' : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div><p class="hint"><b>Tap</b> a box to see what is in it · <b>drag</b> a box onto another spot to swap the two, then tap <b>💾 Save</b>. <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click picks a straight line.</p></div>' : '') + shelves + '</details>';
     }).join('');
     var np = words.length ? noPlace.filter(match) : noPlace;
     if (np.length) html += '<details class="rkcard"' + (rkOpen.__none || words.length ? ' open' : '') + ' data-rk="__none"><summary><span class="rkn">?</span><span class="rkm"><b>Boxes with no place on a rack</b><br>Tap one to set its place</span><span class="rkst"><b>' + np.length + '</b>boxes</span></summary><div class="rkshelf">' + np.map(boxRow).join('') + '</div></details>';
     $('rkSummary').innerHTML = '<b>' + m.racks.length + '</b> racks · <b>' + totB + '</b> boxes on racks · <b>' + totP + '</b> pcs' + (noPlace.length ? ' · ' + noPlace.length + ' boxes with no place' : '');
     $('rkList').innerHTML = html || '<p class="hint">Nothing matches. Try a rack number, box code or part name.</p>';
     qsa('#rkList details[data-rk]').forEach(function (d) { d.addEventListener('toggle', function () { var was = !!rkOpen[d.dataset.rk]; rkOpen[d.dataset.rk] = d.open; if (d.open && !was && !d.querySelector('.rkpic') && d.dataset.rk !== '__none') renderRacks(); }); });
+    qsa('#rkList [data-rksw]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); askSwapRacks(b.dataset.rksw); }; });
     qsa('#rkList [data-rke]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); editRackShelves(b.dataset.rke); }; });
     qsa('#rkList .rkpic').forEach(function (pc) {   // tap a box in the front view
       var r = rackOn(m, pc.dataset.rkp), svg = pc.querySelector('svg'); if (!r || !svg) return;
@@ -3772,6 +3773,39 @@
         closeModal(); toast('Empty place removed. Shelf ' + shelf + ' now has ' + x.n + ' places.', 'good'); renderAll(); if (typeof after === 'function') after();
       }).catch(function (er) { $('rmsGo').disabled = false; toast(er.business ? er.message : 'Saving needs a connection. Try again.', 'bad'); });
     };
+  }
+  /** Fix a mix-up: every box on rack A goes to the same shelf and place on rack B, and B's boxes go to A.
+   *  A box whose shelf / place does not exist on the other rack goes to the first free place there.  Waits for 💾 Save. */
+  function askSwapRacks(aId) {
+    var m = mapData(), racks = m.racks.filter(function (x) { return x.id !== aId; }).sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var A = rackOn(m, aId), bId = '';
+    var boxesOn = function (id) { var o = rackOcc(id); return Object.keys(o).map(function (k) { var x = k.split('/'); return { box: o[k], shelf: Number(x[0]), slot: Number(x[1]) }; }); };
+    var draw = function () {
+      var nA = boxesOn(aId).length, nB = bId ? boxesOn(bId).length : 0;
+      modal('<h3 class="formtitle">⇄ Swap all boxes of rack ' + esc(rackNo(A)) + '</h3><p class="hint">For a mix-up: the ' + nA + ' boxes on rack ' + esc(rackNo(A)) + ' go to the other rack (same shelf and place), and its boxes come here.</p>' +
+        '<label class="lbl">With rack</label><div class="rsrow">' + racks.map(function (x) { return '<button type="button" class="rs' + (x.id === bId ? ' on' : '') + '" data-swr="' + esc(x.id) + '" style="border-color:' + mkCol(rackModelOf(x)) + '">' + esc(rackNo(x)) + '</button>'; }).join('') + '</div>' +
+        (bId ? '<p class="hint"><b>' + nA + '</b> boxes R' + '' + esc(rackNo(A)).replace(/^R/, '') + ' → ' + esc(rackNoOf(bId)) + ' · <b>' + nB + '</b> boxes ' + esc(rackNoOf(bId)) + ' → ' + esc(rackNo(A)) + '</p>' : '') +
+        '<p class="hint">Nothing is saved until you tap <b>💾 Save</b> (or <b>↶ Undo</b>) at the bottom.</p>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="swGo"' + (bId ? '' : ' disabled') + '>⇄ Swap them</button></div>');
+      qsa('#modalBody [data-swr]').forEach(function (b) { b.onclick = function () { bId = b.dataset.swr; draw(); }; });
+      $('swGo').onclick = function () {
+        var B = rackOn(m, bId), fromA = boxesOn(aId), fromB = boxesOn(bId), taken = { a: {}, b: {} }, odd = [];
+        var fits = function (r, sh, sl) { var L = layersOf(r); return sh >= 1 && sh <= L.length && sl >= 1 && sl <= L[sh - 1].n; };
+        var plan = [];
+        fromA.forEach(function (o) { plan.push({ box: o.box, to: B, tk: taken.b, shelf: o.shelf, slot: o.slot }); });
+        fromB.forEach(function (o) { plan.push({ box: o.box, to: A, tk: taken.a, shelf: o.shelf, slot: o.slot }); });
+        plan.forEach(function (p) { if (fits(p.to, p.shelf, p.slot)) { p.tk[p.shelf + '/' + p.slot] = 1; p.ok = true; } });
+        plan.forEach(function (p) {
+          if (p.ok) { dragDraft[normLoc_(p.box)] = p.to.id + '/' + p.shelf + '/' + p.slot; return; }
+          var L = layersOf(p.to), spot = null;
+          for (var s2 = 1; s2 <= L.length && !spot; s2++) for (var c = 1; c <= L[s2 - 1].n && !spot; c++) if (!p.tk[s2 + '/' + c]) spot = s2 + '/' + c;
+          if (spot) { p.tk[spot] = 1; dragDraft[normLoc_(p.box)] = p.to.id + '/' + spot; odd.push(p.box); } else odd.push(p.box + ' (no room)');
+        });
+        closeModal(); dragBar(); renderAll();
+        toast('Swapped: ' + fromA.length + ' boxes → ' + rackNo(B) + ', ' + fromB.length + ' boxes → ' + rackNo(A) + '. Check, then tap 💾 Save.' + (odd.length ? ' Placed in a free spot (place did not exist): ' + odd.join(', ') : ''), odd.length ? 'bad' : 'good');
+      };
+    };
+    draw();
   }
   function showBoxInfo(el, loc, open, after) { if (!el) return; el.innerHTML = loc ? boxInfoHtml(loc, open) : ''; bindBoxInfo(el, after); if (loc) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   function whereBox(loc) {
