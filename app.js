@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.67 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.68 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1940,7 +1940,8 @@
   /* ---- Where a box sits ---- */
   function askPlace(loc, after) {
     var m = mapData(), cur = placeOf(loc) || {}, racks = m.racks.length ? m.racks.map(function (r) { return r.id; }) : RACKS.map(function (r) { return r.loc; });
-    var rk = cur.rack && racks.indexOf(cur.rack) >= 0 ? cur.rack : racks[0];
+    var last = localStorage.getItem('inv.lastRack');   // a new box starts on the rack you used last time
+    var rk = cur.rack && racks.indexOf(cur.rack) >= 0 ? cur.rack : (last && racks.indexOf(last) >= 0 ? last : racks[0]);
     var me = normLoc_(loc), was = placeOf(loc);
     var firstFree = function (id) {   // a box without a place starts on the first empty spot (bottom shelf first)
       var r0 = rackOn(m, id); if (!r0) return null; var occ0 = rackOcc(id, me), LL0 = layersOf(r0);
@@ -1960,6 +1961,7 @@
         '<div class="btns"><button type="button" class="big" data-x="close">' + (after && after.later ? 'Later' : 'Cancel') + '</button><button type="button" class="big ok" data-x="stay" id="placeSave">' + (there ? '⇄ Swap and save' : 'Save place') + '</button></div>' +
         (was ? '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="placeClear">Remove its place (box taken off the rack)</button></p>' : ''));
       cur.shelf = sh; cur.slot = sl;
+      var onRk = document.querySelector('#modalBody .rs.on'); if (onRk) onRk.scrollIntoView({ block: 'nearest', inline: 'center' });
       qsa('#modalBody [data-prk]').forEach(function (b) { b.onclick = function () { rk = b.dataset.prk; if (!was) { var f2 = firstFree(rk); if (f2) { cur.shelf = f2.shelf; cur.slot = f2.slot; } } draw(); }; });
       $('placePick').innerHTML = rackSvg(r, { shelf: sh, slot: sl }, me, occ);
       var svg = document.querySelector('#placePick svg');
@@ -1975,7 +1977,7 @@
       $('placeSave').onclick = function () {
         var place = rk + '/' + cur.shelf + '/' + cur.slot, other = rackOcc(rk, me)[cur.shelf + '/' + cur.slot];
         if (other) put(other, was ? was.rack + '/' + was.shelf + '/' + was.slot : '');
-        put(me, place);
+        put(me, place); try { localStorage.setItem('inv.lastRack', rk); } catch (e2) { }
         closeModal(); toast(me + ': ' + placeText({ rack: rk, shelf: cur.shelf, slot: cur.slot }) + (other ? '. ' + other + (was ? ' moved to its old spot.' : ' has no place now.') : ''), 'good');
         renderAll(); if (typeof after === 'function') after();
       };
