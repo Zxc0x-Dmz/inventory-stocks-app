@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.94 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.95 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -3558,31 +3558,32 @@
     };
   }
   var dragRedraw = null;   // redraws the open window after Undo / Save
-  /** Several boxes picked with Ctrl (one by one) or Shift (from the first to the last, in a straight line).  One rack at a time. */
-  var rkPick = { rack: '', boxes: [], anchor: '' };
-  function pickBox(r, box, how) {
-    if (rkPick.rack !== r.id) rkPick = { rack: r.id, boxes: [], anchor: '' };
+  /** Places picked with Ctrl (one by one) or Shift (from the first to the last, in a straight line), boxes and empty places alike.
+   *  One rack at a time.  spots = ["shelf/place", ...] */
+  var rkPick = { rack: '', spots: [], anchor: '' };
+  function resetPick() { rkPick = { rack: '', spots: [], anchor: '' }; selBar(); markPicked(); }
+  function pickedBoxes() { var occ = rackOcc(rkPick.rack); return rkPick.spots.map(function (k) { return occ[k]; }).filter(Boolean); }
+  function pickSpot(r, hit, how) {
+    if (rkPick.rack !== r.id) rkPick = { rack: r.id, spots: [], anchor: '' };
+    var key = hit.shelf + '/' + hit.slot;
     if (how === 'range' && rkPick.anchor) {
-      var a = placeOf(rkPick.anchor), b = placeOf(box), key = function (p) { return p.shelf * 1000 + p.slot; };
-      if (a && b) {
-        var lo = Math.min(key(a), key(b)), hi = Math.max(key(a), key(b)), occ = rackOcc(r.id);
-        Object.keys(occ).forEach(function (k) { var x = k.split('/'), kk = Number(x[0]) * 1000 + Number(x[1]); if (kk >= lo && kk <= hi && rkPick.boxes.indexOf(occ[k]) < 0) rkPick.boxes.push(occ[k]); });
-      }
+      var a = rkPick.anchor.split('/').map(Number), k0 = a[0] * 1000 + a[1], k1 = hit.shelf * 1000 + hit.slot, lo = Math.min(k0, k1), hi = Math.max(k0, k1), L = layersOf(r);
+      for (var sh = 1; sh <= L.length; sh++) for (var sl = 1; sl <= L[sh - 1].n; sl++) { var kk = sh * 1000 + sl, kk2 = sh + '/' + sl; if (kk >= lo && kk <= hi && rkPick.spots.indexOf(kk2) < 0) rkPick.spots.push(kk2); }
     } else {
-      var i = rkPick.boxes.indexOf(box);
-      if (i >= 0) rkPick.boxes.splice(i, 1); else rkPick.boxes.push(box);
-      rkPick.anchor = box;
+      var i = rkPick.spots.indexOf(key);
+      if (i >= 0) rkPick.spots.splice(i, 1); else rkPick.spots.push(key);
+      rkPick.anchor = key;
     }
-    if (!rkPick.anchor) rkPick.anchor = box;
+    if (!rkPick.anchor) rkPick.anchor = key;
     markPicked(); selBar();
   }
-  function markPicked() {   // blue outline on every picked box, in every rack picture on screen
+  function markPicked() {   // blue outline on every picked place, in every rack picture on screen
     qsa('svg[data-rack]').forEach(function (svg) {
       qsa('.pickmark', svg).forEach(function (x) { x.remove(); });
       if (svg.dataset.rack !== rkPick.rack) return;
-      var m = mapData(), r = rackOn(m, rkPick.rack); if (!r) return;
-      rkPick.boxes.forEach(function (bx) {
-        var pl = placeOf(bx), c = pl && cellRect(r, pl.shelf, pl.slot); if (!c) return;
+      var r = rackOn(mapData(), rkPick.rack); if (!r) return;
+      rkPick.spots.forEach(function (k) {
+        var a = k.split('/').map(Number), c = cellRect(r, a[0], a[1]); if (!c) return;
         var e = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); e.setAttribute('class', 'pickmark'); e.setAttribute('pointer-events', 'none');
         e.setAttribute('x', c.x + 1); e.setAttribute('y', c.y + 1); e.setAttribute('width', c.w - 2); e.setAttribute('height', c.h - 2); e.setAttribute('rx', 4);
         e.setAttribute('fill', 'rgba(30,111,217,.28)'); e.setAttribute('stroke', '#1e6fd9'); e.setAttribute('stroke-width', 3); svg.appendChild(e);
@@ -3590,16 +3591,16 @@
     });
   }
   function selBar() {
-    var n = rkPick.boxes.length, bar = $('selBar');
+    var n = rkPick.spots.length, nb = n ? pickedBoxes().length : 0, bar = $('selBar');
     if (!n) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement('div'); bar.id = 'selBar'; document.body.appendChild(bar); }
-    bar.innerHTML = '<span>☑ <b>' + n + '</b> box' + (n === 1 ? '' : 'es') + ' picked on rack ' + esc(rackNoOf(rkPick.rack)) + '</span><button type="button" id="spMove">⇄ Move</button>' + (isSup() ? '<button type="button" id="spDel">🗑 Delete</button>' : '') + '<button type="button" id="spClr">✕</button>';
-    $('spClr').onclick = function () { rkPick = { rack: '', boxes: [], anchor: '' }; selBar(); markPicked(); };
+    bar.innerHTML = '<span>☑ <b>' + n + '</b> place' + (n === 1 ? '' : 's') + ' picked on rack ' + esc(rackNoOf(rkPick.rack)) + (nb !== n ? ' (' + nb + ' with a box)' : '') + '</span><button type="button" id="spMove">⇄ Move / exchange</button>' + (isSup() && nb ? '<button type="button" id="spDel">🗑 Delete ' + nb + '</button>' : '') + '<button type="button" id="spClr">✕</button>';
+    $('spClr').onclick = resetPick;
     $('spMove').onclick = function () { askMovePicked(); };
     if ($('spDel')) $('spDel').onclick = function () { askDeletePicked(); };
   }
   function askDeletePicked() {
-    var list = rkPick.boxes.slice(), pcs = 0;
+    var list = pickedBoxes(), pcs = 0;
     list.forEach(function (b) { inBox(b).forEach(function (r) { pcs += num(r.qty); }); });
     modal('<h3 class="formtitle">🗑 Delete ' + list.length + ' box' + (list.length === 1 ? '' : 'es') + '?</h3><p class="hint mono">' + list.map(esc).join(' · ') + '</p>' +
       '<div class="warn">The boxes, their places and labels are removed.' + (pcs ? ' The <b>' + pcs + ' pcs</b> in them are taken off the stock (History shows "Box deleted").' : '') + '</div>' +
@@ -3609,7 +3610,7 @@
       if (!armed) { armed = true; $('spDelGo').textContent = 'Tap again to delete ' + list.length; return; }
       $('spDelGo').disabled = true; var done = 0;
       var next = function () {
-        if (done >= list.length) { closeModal(); rkPick = { rack: '', boxes: [], anchor: '' }; selBar(); toast(list.length + ' boxes deleted.', 'good'); return refresh(); }
+        if (done >= list.length) { closeModal(); resetPick(); toast(list.length + ' boxes deleted.', 'good'); return refresh(); }
         $('spDelGo').textContent = 'Deleting ' + (done + 1) + ' of ' + list.length + '…';
         api('deleteBox', { loc: list[done], device: cfg.device }).then(function () { done++; next(); })
           .catch(function (e) { $('spDelGo').disabled = false; toast((e.business ? e.message : 'Deleting needs a connection.') + ' (' + done + ' deleted)', 'bad'); refresh(); });
@@ -3617,27 +3618,44 @@
       next();
     };
   }
-  /** Move the picked boxes together: to a rack and shelf, filling the free places from the left (then the shelves above). Saved with 💾 Save. */
+  /** Picked places to another rack.  Exchange: each picked place swaps with the SAME shelf and place on the other rack
+   *  (boxes keep their parts and quantities, empty places bring the other rack's box over).  Fill: the boxes go into free places.
+   *  Waits for 💾 Save. */
   function askMovePicked() {
-    var m = mapData(), list = rkPick.boxes.slice(), rk = rkPick.rack, sh = 1;
-    var racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var m = mapData(), A = rackOn(m, rkPick.rack), spots = rkPick.spots.slice(), how = 'swap', sh = 1;
+    var racks = m.racks.filter(function (x) { return x.id !== A.id; }).sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var rk = racks[0] ? racks[0].id : A.id;
     var draw = function () {
       var r = rackOn(m, rk), L = layersOf(r); sh = Math.min(sh, L.length);
-      modal('<h3 class="formtitle">⇄ Move ' + list.length + ' box' + (list.length === 1 ? '' : 'es') + '</h3><p class="hint mono">' + list.map(esc).join(' · ') + '</p>' +
-        '<label class="lbl">To rack</label><div class="rsrow">' + racks.map(function (x) { return '<button type="button" class="rs' + (x.id === rk ? ' on' : '') + '" data-mpr="' + esc(x.id) + '" style="border-color:' + mkCol(rackModelOf(x)) + '">' + esc(rackNo(x)) + '</button>'; }).join('') + '</div>' +
-        '<label class="lbl">Starting on shelf</label><div class="chips">' + L.map(function (x, i) { return '<button type="button" class="chip' + (i + 1 === sh ? ' on' : '') + '" data-mps="' + (i + 1) + '">Shelf ' + (i + 1) + '</button>'; }).reverse().join('') + '</div>' +
-        '<p class="hint">They go into the free places from the left, then the shelves above. You can still drag them after, then tap 💾 Save.</p>' +
-        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="mpGo2">Move here</button></div>');
-      qsa('#modalBody [data-mpr]').forEach(function (b) { b.onclick = function () { rk = b.dataset.mpr; sh = 1; draw(); }; });
+      modal('<h3 class="formtitle">⇄ ' + spots.length + ' place' + (spots.length === 1 ? '' : 's') + ' of rack ' + esc(rackNo(A)) + '</h3>' +
+        '<label class="lbl">With rack</label><div class="rsrow">' + racks.map(function (x) { return '<button type="button" class="rs' + (x.id === rk ? ' on' : '') + '" data-mpr="' + esc(x.id) + '" style="border-color:' + mkCol(rackModelOf(x)) + '">' + esc(rackNo(x)) + '</button>'; }).join('') + '</div>' +
+        '<div class="rcv"><div class="seg2" style="margin-top:8px"><button type="button" data-mph="swap" class="' + (how === 'swap' ? 'on' : '') + '">⇄ Exchange · same shelf and place</button><button type="button" data-mph="fill" class="' + (how === 'fill' ? 'on' : '') + '">➜ Put into free places</button></div></div>' +
+        (how === 'swap' ? '<p class="hint">Each picked place on rack ' + esc(rackNo(A)) + ' swaps with the same shelf and place on rack ' + esc(rackNo(r)) + '. The boxes keep their parts and pieces.</p>'
+          : '<label class="lbl">Starting on shelf</label><div class="chips">' + L.map(function (x, i) { return '<button type="button" class="chip' + (i + 1 === sh ? ' on' : '') + '" data-mps="' + (i + 1) + '">Shelf ' + (i + 1) + '</button>'; }).reverse().join('') + '</div><p class="hint">The boxes go into the free places from the left, then the shelves above.</p>') +
+        '<p class="hint">Nothing is saved until you tap <b>💾 Save</b> at the bottom (or <b>↶ Undo</b>).</p>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="mpGo2">' + (how === 'swap' ? '⇄ Exchange' : 'Move here') + '</button></div>');
+      qsa('#modalBody [data-mpr]').forEach(function (b) { b.onclick = function () { rk = b.dataset.mpr; draw(); }; });
+      qsa('#modalBody [data-mph]').forEach(function (b) { b.onclick = function () { how = b.dataset.mph; draw(); }; });
       qsa('#modalBody [data-mps]').forEach(function (b) { b.onclick = function () { sh = Number(b.dataset.mps); draw(); }; });
       $('mpGo2').onclick = function () {
-        var occ = rackOcc(rk), free = [];
-        list.forEach(function (bx) { Object.keys(occ).forEach(function (k) { if (occ[k] === bx) delete occ[k]; }); });   // their own places count as free
-        for (var s2 = sh; s2 <= L.length; s2++) for (var c = 1; c <= L[s2 - 1].n; c++) if (!occ[s2 + '/' + c]) free.push(s2 + '/' + c);
-        if (free.length < list.length) return toast('Only ' + free.length + ' free places from shelf ' + sh + ' up on rack ' + rackNo(r) + '.', 'bad');
-        list.forEach(function (bx, i) { dragDraft[normLoc_(bx)] = rk + '/' + free[i]; });
-        closeModal(); rkPick = { rack: '', boxes: [], anchor: '' }; selBar(); dragBar(); renderAll();
-        toast(list.length + ' boxes placed on rack ' + rackNo(r) + '. Tap 💾 Save to keep it.', 'good');
+        var occA = rackOcc(A.id), occB = rackOcc(rk), n = 0;
+        if (how === 'swap') {
+          var bad = spots.filter(function (k) { var a = k.split('/').map(Number); return !(a[0] <= L.length && a[1] <= L[a[0] - 1].n); });
+          if (bad.length) return toast('Rack ' + rackNo(r) + ' has no place ' + bad.map(function (k) { return 'shelf ' + k.replace('/', ' · place '); }).join(', ') + '. Pick other places or use "Put into free places".', 'bad');
+          spots.forEach(function (k) {
+            if (occA[k]) { dragDraft[normLoc_(occA[k])] = rk + '/' + k; n++; }
+            if (occB[k]) { dragDraft[normLoc_(occB[k])] = A.id + '/' + k; n++; }
+          });
+          if (!n) return toast('All these places are empty on both racks.', 'bad');
+        } else {
+          var list = spots.map(function (k) { return occA[k]; }).filter(Boolean), free = [];
+          if (!list.length) return toast('The picked places have no boxes.', 'bad');
+          for (var s2 = sh; s2 <= L.length; s2++) for (var c = 1; c <= L[s2 - 1].n; c++) if (!occB[s2 + '/' + c]) free.push(s2 + '/' + c);
+          if (free.length < list.length) return toast('Only ' + free.length + ' free places from shelf ' + sh + ' up on rack ' + rackNo(r) + '.', 'bad');
+          list.forEach(function (bx, i) { dragDraft[normLoc_(bx)] = rk + '/' + free[i]; }); n = list.length;
+        }
+        closeModal(); resetPick(); dragBar(); renderAll();
+        toast(n + ' boxes moved between rack ' + rackNo(A) + ' and ' + rackNo(r) + '. Check, then tap 💾 Save.', 'good');
       };
     };
     draw();
@@ -3699,8 +3717,8 @@
     });
     var end = function (e) {
       if (!st) return; var s0 = st; st = null;
-      if (s0.pick) { clear(); if (s0.box) pickBox(r, s0.box, s0.shift ? 'range' : 'toggle'); return; }   // Shift / Ctrl: select
-      if (!s0.drag) { clear(); if (rkPick.boxes.length) { rkPick = { rack: '', boxes: [], anchor: '' }; selBar(); markPicked(); } if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
+      if (s0.pick) { clear(); pickSpot(r, s0.hit, s0.shift ? 'range' : 'toggle'); return; }   // Shift / Ctrl: pick places (boxes or empty)
+      if (!s0.drag) { clear(); if (rkPick.spots.length) resetPick(); if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
       var q = at(e), to = rackHit(r, q.x, q.y), from = cellRect(r, s0.hit.shelf, s0.hit.slot);
       if (mark) { mark.remove(); mark = null; }
       if (!to || (to.shelf === s0.hit.shelf && to.slot === s0.hit.slot)) {   // dropped outside or on itself: slide back
