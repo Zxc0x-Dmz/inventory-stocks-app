@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.01 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.02 (2026-11-30)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -3384,8 +3384,11 @@
       labelPool();   // picks the rack
       return '<label class="lbl">Rack · all its box labels on one print</label><div class="rsrow">' + racks.map(function (x) { return '<button type="button" class="rs' + (x.id === lbRack ? ' on' : '') + '" data-lbr="' + esc(x.id) + '" style="border-color:' + mkCol(rackModelOf(x)) + '">' + esc(rackNo(x)) + '</button>'; }).join('') + '</div>';
     })() : '';
-    qsa('#lbRackPick [data-lbr]').forEach(function (b) { b.onclick = function () { lbRack = b.dataset.lbr; lbSel = {}; rkboxPool().forEach(function (x) { lbSel[x.loc] = true; }); renderLabels(); }; });
-    if (rkb && !Object.keys(lbSel).length) rkboxPool().forEach(function (x) { lbSel[x.loc] = true; });   // all ticked
+    // nothing is ticked for you, and ticks stay when you switch racks: tick 1 on R01, 2 on R05 ... and print them together
+    qsa('#lbRackPick [data-lbr]').forEach(function (b) { b.onclick = function () { lbRack = b.dataset.lbr; renderLabels(); }; });
+    if (rkb) { var tk = Object.keys(lbSel).filter(function (k) { return lbSel[k] && BOXES[k]; }), here = rkboxPool().map(function (x) { return x.loc; }), other = tk.filter(function (k) { return here.indexOf(k) < 0; });
+      if (other.length) $('lbRackPick').insertAdjacentHTML('beforeend', '<p class="hint">☑ Also ticked on other racks: <b class="mono">' + other.map(esc).join(', ') + '</b> <button type="button" class="pvbtn" id="lbClrAll">Untick all</button></p>');
+      if ($('lbClrAll')) $('lbClrAll').onclick = function () { lbSel = {}; renderLabels(); }; }
     $('labelNewTxt').textContent = lbMode === 'PART' ? 'Only parts in stock' : 'Only labels not printed yet';
     $('labelNew').parentNode.style.display = lbMode === 'RACK' || rkb ? 'none' : '';
     $('labelLayout').style.display = lbMode === 'BIN' || lbMode === 'PART' || rkb ? '' : 'none';
@@ -3564,6 +3567,7 @@
   function selectedForPrint() {
     if (lbMode === 'RACK') { var out = []; RACKS.filter(function (r) { return lbSel[r.loc]; }).forEach(function (r) { for (var i = 0; i < rackCopies(r.loc); i++) out.push(r); }); return out; }
     if (lbMode === 'PART') return snap.parts.filter(function (p) { return lbSel[p.sku]; }).map(function (p) { return { loc: p.sku, part: p }; });
+    if (lbMode === 'RKBOX') return Object.keys(lbSel).filter(function (k) { return lbSel[k] && BOXES[k]; }).map(function (k) { return labelBox(k); }).filter(Boolean);   // from every rack
     return labelPool().filter(function (b) { return lbSel[b.loc]; });
   }
 
