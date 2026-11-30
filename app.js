@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.86 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.87 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1503,7 +1503,7 @@
       var open = rkOpen[r.id] || (words.length > 0);
       return '<details class="rkcard" data-rk="' + esc(r.id) + '" style="border-left-color:' + mkCol(rackModelOf(r)) + '"' + (open ? ' open' : '') + '><summary><span class="rkn">' + esc(rackNo(r)) + '</span>' +
         '<span class="rkm"><b>' + esc(r.name || (MAP_TAG[rackModelOf(r)] || mkTag(rackModelOf(r)) || 'Rack')) + '</b><br>' + L.length + ' shelves · ' + Object.keys(parts).length + ' different parts</span>' +
-        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button>' : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<p class="hint"><b>Tap</b> a box to open it · <b>drag</b> a box onto another spot to swap the two.</p></div>' : '') + shelves + '</details>';
+        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button>' : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<p class="hint"><b>Tap</b> a box to open it · <b>drag</b> a box onto another spot to swap the two, then tap <b>💾 Save</b>.</p></div>' : '') + shelves + '</details>';
     }).join('');
     var np = words.length ? noPlace.filter(match) : noPlace;
     if (np.length) html += '<details class="rkcard"' + (rkOpen.__none || words.length ? ' open' : '') + ' data-rk="__none"><summary><span class="rkn">?</span><span class="rkm"><b>Boxes with no place on a rack</b><br>Tap one to set its place</span><span class="rkst"><b>' + np.length + '</b>boxes</span></summary><div class="rkshelf">' + np.map(boxRow).join('') + '</div></details>';
@@ -1674,7 +1674,7 @@
             '<span class="grp"><button type="button" data-re="n-:' + o.i + '">−</button><b>' + o.x.n + '</b><button type="button" data-re="n+:' + o.i + '">+</button></span>' +
             (L.length > 1 ? '<button type="button" data-re="del:' + o.i + '" title="Remove this shelf">✕</button>' : '') + '</div>';
         }).join('') + '</div>' +
-        '<p class="hint"><b>Drag</b> a box onto another spot in the picture to swap the two (saved right away). Saving the shelves makes them live for everyone: Map, Racks, Restock, 3D, place picker and rack signs.</p>' +
+        '<p class="hint"><b>Drag</b> a box onto another spot in the picture to swap the two, then tap <b>💾 Save</b> at the bottom (or <b>↶ Undo</b>). Saving the shelves makes them live for everyone: Map, Racks, Restock, 3D, place picker and rack signs.</p>' +
         '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="reSave">Save rack</button></div>');
       qsa('#modalBody [data-re]').forEach(function (b) {
         var ev = b.tagName === 'SELECT' ? 'onchange' : 'onclick';
@@ -1932,7 +1932,8 @@
   }
   function placeOf(loc) {
     if (isCarton_(normLoc_(loc))) return null;   // cartons are not on a rack: see siteOf()
-    var rows = BOXES[normLoc_(loc)] || [], pp = pendingPlace(loc), pl = pp != null ? pp : rows.map(function (r) { return r.place; }).filter(Boolean)[0];
+    var dp = dragDraft[normLoc_(loc)];
+    var rows = BOXES[normLoc_(loc)] || [], pp = dp !== undefined ? dp : pendingPlace(loc), pl = pp != null ? pp : rows.map(function (r) { return r.place; }).filter(Boolean)[0];
     if (pp === '') return null;
     if (pl) { var a = pl.split('/'); return { rack: a[0], shelf: Number(a[1]), slot: Number(a[2]) }; }
     var m = /^(R\d{2})-S(\d+)-B(\d+)/.exec(normLoc_(loc));
@@ -3535,6 +3536,24 @@
   /** Labels: where is this box?  The whole rack from the front, its spot highlighted in yellow. */
   /** Rack picture you can work in: tap a box to pick it, drag a box onto another spot to swap the two positions
    *  (or move it there when the spot is empty).  opts = {onTap(box, hit), after()} */
+  /** Boxes dragged in a rack picture are not saved at once: box -> new place, until Save (or Undo). */
+  var dragDraft = {};
+  function dragBar() {
+    var n = Object.keys(dragDraft).length, bar = $('dragBar');
+    if (!n) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'dragBar'; document.body.appendChild(bar); }
+    bar.innerHTML = '<span>✋ <b>' + n + '</b> box' + (n === 1 ? '' : 'es') + ' moved · <b>not saved yet</b></span><button type="button" id="dgUndo">↶ Undo</button><button type="button" id="dgSave">💾 Save</button>';
+    $('dgUndo').onclick = function () { dragDraft = {}; dragBar(); toast('Moves undone. Nothing was saved.', 'good'); renderAll(); if (dragRedraw && !$('modal').classList.contains('hidden')) dragRedraw(); };
+    $('dgSave').onclick = function () {
+      Object.keys(dragDraft).forEach(function (box) {
+        var place = dragDraft[box];
+        enqueue('setPlace', { id: uid(), loc: box, place: place }, '📍 ' + box + ' → ' + (place || 'no place'));
+        (BOXES[box] || []).forEach(function (l2) { l2.place = place; });
+      });
+      var k = Object.keys(dragDraft).length; dragDraft = {}; dragBar(); toast('Saved: ' + k + ' box' + (k === 1 ? '' : 'es') + ' in their new places.', 'good'); renderAll(); if (dragRedraw && !$('modal').classList.contains('hidden')) dragRedraw();
+    };
+  }
+  var dragRedraw = null;   // redraws the open window after Undo / Save
   function cellRect(r, shelf, slot) {
     var q = rackRows(r).rows.filter(function (x) { return x.shelf === shelf; })[0]; if (!q) return null;
     if (q.top) { var cw = RK.iw / q.cols, lv = Math.floor((slot - 1) / q.cols); return { x: RK.ox + ((slot - 1) % q.cols) * cw, y: q.y + q.h - (lv + 1) * RK.hSMALL, w: cw, h: RK.hSMALL }; }
@@ -3569,10 +3588,8 @@
     };
     var at = function (e) { var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
     var occAll = function () { return rackOcc(r.id); };
-    var put = function (box, place) {
-      enqueue('setPlace', { id: uid(), loc: box, place: place }, '📍 ' + box + ' → ' + (place || 'no place'));
-      (BOXES[box] || []).forEach(function (l2) { l2.place = place; });
-    };
+    var put = function (box, place) { dragDraft[normLoc_(box)] = place; };   // kept until Save
+    dragRedraw = opts.after || null;
     svg.addEventListener('pointerdown', function (e) {
       var q = at(e), hit = rackHit(r, q.x, q.y); if (!hit) return;
       st = { x: e.clientX, y: e.clientY, hit: hit, box: occAll()[hit.shelf + '/' + hit.slot] || null, drag: false };
@@ -3604,8 +3621,8 @@
         put(s0.box, r.id + '/' + to.shelf + '/' + to.slot);
         if (other) put(other, r.id + '/' + s0.hit.shelf + '/' + s0.hit.slot);
         try { localStorage.setItem('inv.lastRack', r.id); } catch (er) { }
-        toast(other ? 'Swapped ' + s0.box + ' ⇄ ' + other : s0.box + ' moved to shelf ' + to.shelf + ', box ' + to.slot, 'good');
-        if (opts.after) opts.after(); else renderAll();
+        toast((other ? 'Swapped ' + s0.box + ' ⇄ ' + other : s0.box + ' moved to shelf ' + to.shelf + ', box ' + to.slot) + '. Tap 💾 Save to keep it.', 'good');
+        dragBar(); if (opts.after) opts.after(); else renderAll();
       });
     };
     svg.addEventListener('pointerup', end);
@@ -3628,7 +3645,7 @@
       '<div class="whbig">RACK <b>' + esc(rackNo(r)) + '</b> · SHELF <b>' + pl.shelf + '</b> · BOX <b>' + pl.slot + '</b></div>' +
       '<p class="hint">' + esc(placeText(pl)) + (mkTag(mk) ? ' · ' + esc(mkTag(mk)) : '') + (r.name ? ' · ' + esc(r.name) : '') + '</p>' +
       '<div id="whRack" class="whrack">' + rackSvg(r, pl, loc, rackOcc(r.id, loc)) + '</div>' +
-      '<p class="hint">Yellow = this box. <b>Tap</b> another box to pick it · <b>drag</b> a box onto another spot to swap them.</p>' +
+      '<p class="hint">Yellow = this box. <b>Tap</b> another box to pick it · <b>drag</b> a box onto another spot to swap them, then <b>💾 Save</b>.</p>' +
       '<div class="btns"><button type="button" class="big" data-x="close">Close</button>' + (rows.length ? '<button type="button" class="big go" data-x="stay" id="whWay">🧭 Show me the way</button>' : '') + '</div>' +
       '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="whMove">📍 Change place</button> <button type="button" class="pvbtn" id="whParts">⇄ Move some parts</button>' +
       (isSup() ? ' <button type="button" class="pvbtn" id="whFix">✏ Fix quantity</button> <button type="button" class="pvbtn" id="whDel">🗑 Delete box</button>' : '') + '</p>');

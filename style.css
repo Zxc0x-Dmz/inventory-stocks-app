@@ -809,3 +809,7 @@ html.dark .labelbar span { color: #8fbfff; }
 .rcv .seg2 button.on { background: #1e6fd9; color: #fff; border-color: #1e6fd9; }
 .rcv .two { display: flex; gap: 8px; } .rcv .two > div { flex: 1; min-width: 0; }
 .rkmv.rkdel { border-color: #f3b4ad; background: #fff3f1; color: var(--bad, #c62828); }
+#dragBar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 9999; display: flex; gap: 8px; align-items: center; background: #14181f; color: #fff; padding: 10px 12px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.35); max-width: calc(100vw - 20px); flex-wrap: wrap; justify-content: center; }
+#dragBar button { border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-weight: 800; cursor: pointer; }
+#dragBar #dgUndo { background: #3a414d; color: #fff; }
+#dragBar #dgSave { background: #1f9d55; color: #fff; }
