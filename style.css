@@ -833,3 +833,8 @@ body:has(#modal:not(.hidden)) #selBar, body:has(#modal:not(.hidden)) #dragBar { 
 #doneBanner b { display: block; font-size: 20px; } #doneBanner span { display: block; margin-top: 4px; font-size: 14px; opacity: .92; }
 @keyframes dbin { from { opacity: 0; transform: translate(-50%, -40%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 .topver { font-size: 12px; font-weight: 700; opacity: .7; margin-left: 6px; letter-spacing: .3px; }
+
+/* bin / part sticker sheets: the outer columns keep clear of the paper edge (printers cannot print the last few mm) */
+:root { --edge: 4mm; }
+.page .lab.edgeL { margin-left: calc(1.2mm + var(--edge)); }
+.page .lab.edgeR { margin-right: calc(1.2mm + var(--edge)); }

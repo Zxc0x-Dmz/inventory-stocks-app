@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.02 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.03 (2026-11-30)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -3278,6 +3278,7 @@
 
   /* ---------------- LABELS ---------------- */
   var lbMode = 'BIN', lbSel = {};
+  if ($('labelEdge')) { $('labelEdge').value = localStorage.getItem('inv.labelEdge') || '4'; $('labelEdge').onchange = function () { localStorage.setItem('inv.labelEdge', this.value); }; }
   var LAYOUTS = { '3x8': [3, 8, 70, 37], '3x7': [3, 7, 70, 42.3], '2x7': [2, 7, 99.1, 38.1], '2x4': [2, 4, 99.1, 67.7] };
   qsa('#labelSeg button').forEach(function (b) {
     b.onclick = function () { lbMode = b.dataset.lb; lbSel = {}; $('labelSearch').value = ''; $('labelNew').checked = false; $('labelAll').checked = false; qsa('#labelSeg button').forEach(function (x) { x.classList.toggle('on', x === b); }); renderLabels(); };
@@ -3392,6 +3393,7 @@
     $('labelNewTxt').textContent = lbMode === 'PART' ? 'Only parts in stock' : 'Only labels not printed yet';
     $('labelNew').parentNode.style.display = lbMode === 'RACK' || rkb ? 'none' : '';
     $('labelLayout').style.display = lbMode === 'BIN' || lbMode === 'PART' || rkb ? '' : 'none';
+    $('labelEdge').style.display = $('labelLayout').style.display;
     var pool = labelPool();
     var n = Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length;
     if (lbMode === 'PART') {
@@ -3540,13 +3542,17 @@
   }
   function labelPages(kind, chosen) {
     var html = '';
+    document.documentElement.style.setProperty('--edge', (Number(localStorage.getItem('inv.labelEdge') || 4)) + 'mm');
     if (kind === 'RKBOX') return labelPages('BIN', chosen.filter(function (b) { return b.type !== 'TOTE'; })) + labelPages('TOTE', chosen.filter(function (b) { return b.type === 'TOTE'; }));
     if (kind === 'BIN' || kind === 'PART') {
       var L4 = LAYOUTS[$('labelLayout').value], cols = L4[0], rows = L4[1], w = L4[2], h = L4[3], per = cols * rows;
       var padT = Math.max(0, (297 - rows * h) / 2), padL = Math.max(0, (210 - cols * w) / 2);
       for (var i = 0; i < chosen.length; i += per) {
         html += '<div class="page" style="padding:' + padT + 'mm ' + padL + 'mm;grid-template-columns:repeat(' + cols + ',' + w + 'mm);grid-template-rows:repeat(' + rows + ',' + h + 'mm)">' +
-          chosen.slice(i, i + per).map(kind === 'PART' ? function (r) { return partLabel(r.part); } : binLabel).join('') + gridCuts(padT, padL, cols, rows, w, h, 210, 297) + '</div>';
+          chosen.slice(i, i + per).map(function (r, k) {   // outer columns: stay clear of the paper edge the printer cannot reach
+            var h0 = kind === 'PART' ? partLabel(r.part) : binLabel(r), c = k % cols;
+            return c === 0 ? h0.replace('class="lab', 'class="lab edgeL') : c === cols - 1 ? h0.replace('class="lab', 'class="lab edgeR') : h0;
+          }).join('') + gridCuts(padT, padL, cols, rows, w, h, 210, 297) + '</div>';
       }
     } else {
       // white box labels: A4 landscape, 2 x 2 stickers of 148.5 x 105 mm
