@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.92 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.93 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1514,7 +1514,10 @@
     qsa('#rkList [data-rke]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); editRackShelves(b.dataset.rke); }; });
     qsa('#rkList .rkpic').forEach(function (pc) {   // tap a box in the front view
       var r = rackOn(m, pc.dataset.rkp), svg = pc.querySelector('svg'); if (!r || !svg) return;
-      rackDrag(svg, r, { onTap: function (box, hit) { if (box) showBoxInfo(pc.querySelector('.rkinfo'), box, true, renderRacks); else showSpotInfo(pc.querySelector('.rkinfo'), r, hit, renderRacks); }, after: function () { renderAll(); } });
+      rackDrag(svg, r, { onTap: function (box, hit) { rkShown[r.id] = box ? { box: box } : { hit: hit }; if (box) showBoxInfo(pc.querySelector('.rkinfo'), box, true, renderRacks); else showSpotInfo(pc.querySelector('.rkinfo'), r, hit, renderRacks); }, after: function () { renderAll(); } });
+      var was = rkShown[r.id];   // keep what was tapped open after a refresh
+      if (was && was.box && BOXES[was.box]) showBoxInfo(pc.querySelector('.rkinfo'), was.box, true, renderRacks, true);
+      else if (was && was.hit && !rackOcc(r.id)[was.hit.shelf + '/' + was.hit.slot]) { var el0 = pc.querySelector('.rkinfo'); el0.innerHTML = emptySpotHtml(r, was.hit); qsa('[data-rms]', el0).forEach(function (b) { b.onclick = function () { var a = b.dataset.rms.split('/'); removeEmptySpot(a[0], Number(a[1]), Number(a[2]), renderRacks); }; }); }
     });
     qsa('#rkList [data-rkw]').forEach(function (b) { b.onclick = function () { whereBox(b.dataset.rkw); }; });
     qsa('#rkList [data-rkd]').forEach(function (b) { b.onclick = function () { askDeleteBox(b.dataset.rkd); }; });
@@ -3807,7 +3810,8 @@
     };
     draw();
   }
-  function showBoxInfo(el, loc, open, after) { if (!el) return; el.innerHTML = loc ? boxInfoHtml(loc, open) : ''; bindBoxInfo(el, after); if (loc) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  function showBoxInfo(el, loc, open, after, quiet) { if (!el) return; el.innerHTML = loc ? boxInfoHtml(loc, open) : ''; bindBoxInfo(el, after); if (loc && !quiet) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  var rkShown = {};   // Racks tab: rack id -> {box} or {hit} tapped last, shown again after the list is redrawn (background refresh)
   function whereBox(loc) {
     loc = normLoc_(loc);
     var pl = placeOf(loc), m = mapData(), r = pl && rackOn(m, pl.rack), rows = inBox(loc);
