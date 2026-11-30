@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.99 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.00 (2026-11-30)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -3316,8 +3316,16 @@
       '<div class="lb"><div class="lq">' + qrSvg(b.loc) + '</div><div class="lt"><div><div class="lname">Empty box</div><div class="lsku">' + esc(b.loc) + '</div>' + labelPlace(b.loc) + '</div>' +
       (tote ? '<div><div class="tmeta">EXACT QUANTITY</div><div class="tq">____</div></div><div class="sealbox">Seal broken on ____/____/______ by __________</div>' : '') + '</div></div></div>';
   }
+  var lbRack = '';   // "Rack + parts": the rack whose box labels are printed together
+  function rkboxPool() {
+    var m = mapData(); if (!lbRack || !rackOn(m, lbRack)) { var lr = localStorage.getItem('inv.lastRack'); lbRack = lr && rackOn(m, lr) ? lr : (m.racks[0] || {}).id || ''; }
+    var occ = rackOcc(lbRack), out = [];
+    Object.keys(occ).sort(function (a, b) { var x = a.split('/').map(Number), y = b.split('/').map(Number); return y[0] - x[0] || x[1] - y[1]; }).forEach(function (k) { var b = labelBox(occ[k]); if (b) { b.spot = k; out.push(b); } });
+    return out;
+  }
   function labelPool() {
     var q = $('labelSearch').value.trim().toLowerCase();
+    if (lbMode === 'RKBOX') return rkboxPool();
     if (lbMode === 'RACK') return RACKS.filter(function (r) { return !q || r.loc.toLowerCase().indexOf(q) >= 0; });
     if (lbMode === 'PART') {
       var words = q ? q.split(/\s+/) : [], stockOnly = $('labelNew').checked, order = { OK4: 0, NB3: 1, NB2: 2, UNI: 3 };
@@ -3338,9 +3346,17 @@
       }).sort(function (a, b) { return a.loc.localeCompare(b.loc, undefined, { numeric: true }); });
   }
   function renderLabels() {
+    var rkb = lbMode === 'RKBOX';
+    $('lbRackPick').innerHTML = rkb ? (function () {
+      var m = mapData(), racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+      labelPool();   // picks the rack
+      return '<label class="lbl">Rack · all its box labels on one print</label><div class="rsrow">' + racks.map(function (x) { return '<button type="button" class="rs' + (x.id === lbRack ? ' on' : '') + '" data-lbr="' + esc(x.id) + '" style="border-color:' + mkCol(rackModelOf(x)) + '">' + esc(rackNo(x)) + '</button>'; }).join('') + '</div>';
+    })() : '';
+    qsa('#lbRackPick [data-lbr]').forEach(function (b) { b.onclick = function () { lbRack = b.dataset.lbr; lbSel = {}; rkboxPool().forEach(function (x) { lbSel[x.loc] = true; }); renderLabels(); }; });
+    if (rkb && !Object.keys(lbSel).length) rkboxPool().forEach(function (x) { lbSel[x.loc] = true; });   // all ticked
     $('labelNewTxt').textContent = lbMode === 'PART' ? 'Only parts in stock' : 'Only labels not printed yet';
-    $('labelNew').parentNode.style.display = lbMode === 'RACK' ? 'none' : '';
-    $('labelLayout').style.display = lbMode === 'BIN' || lbMode === 'PART' ? '' : 'none';
+    $('labelNew').parentNode.style.display = lbMode === 'RACK' || rkb ? 'none' : '';
+    $('labelLayout').style.display = lbMode === 'BIN' || lbMode === 'PART' || rkb ? '' : 'none';
     var pool = labelPool();
     var n = Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length;
     if (lbMode === 'PART') {
@@ -3377,7 +3393,7 @@
     var nb = needLabel(), segN = { BIN: 0, TOTE: 0 };
     nb.forEach(function (k) { segN[kindOf(k)]++; });
     qsa('#labelSeg button').forEach(function (x) {
-      var base = { BIN: 'Bin labels', TOTE: 'White box labels', PART: 'Parts labels', RACK: 'Rack signs' }[x.dataset.lb];
+      var base = { BIN: 'Bin labels', TOTE: 'White box labels', PART: 'Parts labels', RACK: 'Rack signs', RKBOX: 'Rack + parts' }[x.dataset.lb];
       x.textContent = base + (segN[x.dataset.lb] ? ' (' + segN[x.dataset.lb] + ' new)' : '');
     });
     $('labelList').innerHTML = pool.length ? pool.map(function (b) {
@@ -3389,7 +3405,7 @@
         (mixed ? esc(b.rows.map(function (l) { return P[l.sku].name + ' (' + num(l.qty) + ')'; }).join(', ')) : 'SKU ' + esc(codeOf(p)) + (b.type === 'TOTE' ? ' · qty ' + num(b.rows[0].qty) : '')) + '</div></div>' +
         '<button type="button" class="pvbtn" data-pv="' + esc(b.loc) + '">👁 Preview</button><button type="button" class="pvbtn" data-wh="' + esc(b.loc) + '">📍 Where</button>' +
         (b.rows.some(function (r) { return !r.label_printed; }) ? '<span class="pill err">Not printed yet</span>' : '<span class="pill done">Printed ' + esc(b.rows[0].label_printed) + ' · reprint</span>') + '</label>';
-    }).join('') : '<p class="hint">' + ($('labelNew').checked ? 'All ' + (lbMode === 'BIN' ? 'blue bin' : 'white box') + ' labels are printed. Untick "Only labels not printed yet" to print one again.' : 'No ' + (lbMode === 'BIN' ? 'blue bins' : 'white boxes') + ' set up yet. They appear here after Add stock.') + '</p>';
+    }).join('') : lbMode === 'RKBOX' ? '<p class="hint">No boxes on this rack yet.</p>' : '<p class="hint">' + ($('labelNew').checked ? 'All ' + (lbMode === 'BIN' ? 'blue bin' : 'white box') + ' labels are printed. Untick "Only labels not printed yet" to print one again.' : 'No ' + (lbMode === 'BIN' ? 'blue bins' : 'white boxes') + ' set up yet. They appear here after Add stock.') + '</p>';
     qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected labels (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
     $('labelPrint').textContent = 'Print selected labels (' + n + ')';
     fillQrs();
@@ -3489,6 +3505,7 @@
   }
   function labelPages(kind, chosen) {
     var html = '';
+    if (kind === 'RKBOX') return labelPages('BIN', chosen.filter(function (b) { return b.type !== 'TOTE'; })) + labelPages('TOTE', chosen.filter(function (b) { return b.type === 'TOTE'; }));
     if (kind === 'BIN' || kind === 'PART') {
       var L4 = LAYOUTS[$('labelLayout').value], cols = L4[0], rows = L4[1], w = L4[2], h = L4[3], per = cols * rows;
       var padT = Math.max(0, (297 - rows * h) / 2), padL = Math.max(0, (210 - cols * w) / 2);

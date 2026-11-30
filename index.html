@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=2.99">
+<link rel="stylesheet" href="style.css?v=3.00">
 </head>
 <body>
 <header class="top">
@@ -179,6 +179,7 @@
       <button data-lb="TOTE">White box labels</button>
       <button data-lb="PART">Parts labels</button>
       <button data-lb="RACK">Rack signs</button>
+      <button data-lb="RKBOX">Rack + parts</button>
     </div>
     <div class="filters">
       <input id="labelSearch" placeholder="Filter: rack (R1), model (OK4), SKU, name" autocomplete="off">
@@ -191,6 +192,7 @@
       <label class="tog"><input type="checkbox" id="labelNew"> <span id="labelNewTxt">Only labels not printed yet</span></label>
       <label class="tog"><input type="checkbox" id="labelAll"> Select all shown</label>
     </div>
+    <div id="lbRackPick"></div>
     <div id="labelList" class="list compact"></div>
     <div class="btns"><button id="labelPreview" class="big">👁 Preview stickers</button><button id="labelPrint" class="big go">Print selected labels</button></div>
     <p class="hint">Print on A4 sticker paper. In the print window choose the Brother printer, Colour: <b>Colour</b> (not black and white), Scale 100% / Actual size, Margins: none, and tick Background graphics.</p>
@@ -347,9 +349,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=2.99"></script>
-<script src="demo-seed.js?v=2.99"></script>
-<script src="walk3d.js?v=2.99"></script>
-<script src="app.js?v=2.99"></script>
+<script src="core.js?v=3.00"></script>
+<script src="demo-seed.js?v=3.00"></script>
+<script src="walk3d.js?v=3.00"></script>
+<script src="app.js?v=3.00"></script>
 </body>
 </html>
