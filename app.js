@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.82 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.83 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -1560,7 +1560,7 @@
     qsa('#shCartons [data-ctm]').forEach(function (b) { b.onclick = function () { askCartonSite(b.dataset.ctm); }; });
     var sh = (snap.shipments || []).slice().reverse();
     $('shList').innerHTML = sh.length ? sh.slice(0, 60).map(function (r) {
-      return '<div class="shrow"><b>' + esc({ PO: 'Purchase order', TO: 'Transfer order', OTHER: 'Document' }[r.doc_type] || r.doc_type) + ' ' + esc(r.doc_no) + '</b>' + (r.supplier ? ' · from ' + esc(r.supplier) : '') +
+      return '<div class="shrow"><b>' + (/^OPENING-/.test(r.doc_no) ? '📋 Old stock registered' : esc({ PO: 'Purchase order', TO: 'Transfer order', OTHER: 'Document' }[r.doc_type] || r.doc_type) + ' ' + esc(r.doc_no)) + '</b>' + (r.supplier ? ' · from ' + esc(r.supplier) : '') +
         '<br><small>Received ' + esc(r.received_date) + (r.doc_date ? ' · order date ' + esc(r.doc_date) : '') + ' · ' + esc(r.site === 'AUH' ? 'Abu Dhabi WH' + (r.pallet ? ' pallet ' + r.pallet : '') : 'Workshop') + ' · by ' + esc(r.received_by) + '</small>' +
         '<br><small class="mono">' + esc(r.cartons) + '</small> <small>· ' + esc(r.lines) + ' lines · ' + esc(r.pcs) + ' pcs</small>' + (r.notes ? '<br><small>' + esc(r.notes) + '</small>' : '') + '</div>';
     }).join('') : '<p class="hint">No shipments received yet.</p>';
@@ -1606,10 +1606,12 @@
     var opts = Object.keys(P).map(function (k) { var p = P[k]; return '<option value="' + esc(codeOf(p) + ' · ' + p.name + ' · ' + (MODEL_TAG[p.model] || p.model)) + '">'; }).join('');
     var draw = function () {
       modal('<h3 class="formtitle">📦 Receive a shipment</h3><div class="rcv">' +
-        '<label class="lbl">Document</label><div class="seg2">' + [['PO', 'Purchase order'], ['TO', 'Transfer order'], ['OTHER', 'Other']].map(function (x) { return '<button type="button" data-rt="' + x[0] + '" class="' + (f.doc_type === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        '<label class="lbl">Document</label><div class="seg2">' + [['PO', 'Purchase order'], ['TO', 'Transfer order'], ['OTHER', 'Other'], ['OPEN', '📋 Already there (old stock)']].map(function (x) { return '<button type="button" data-rt="' + x[0] + '" class="' + (f.doc_type === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        (f.doc_type === 'OPEN' ? '<p class="hint">For stock that has been there a long time and was never registered (no order number). Count each carton and enter what is in it. It is saved as opening stock.</p>' +
+          '<label class="lbl" for="rcRecv">Date counted</label><input id="rcRecv" type="date" value="' + esc(f.received_date) + '"><input id="rcNo" type="hidden" value="' + esc(f.doc_no) + '"><input id="rcDate" type="hidden" value=""><input id="rcFrom" type="hidden" value="">' :
         '<label class="lbl" for="rcNo">' + (f.doc_type === 'TO' ? 'Transfer order #' : f.doc_type === 'PO' ? 'Purchase order #' : 'Document #') + '</label><input id="rcNo" type="text" class="mono" autocapitalize="characters" value="' + esc(f.doc_no) + '" placeholder="e.g. ' + (f.doc_type === 'TO' ? 'TO-12345' : 'PO-12345') + '">' +
         '<div class="two"><div><label class="lbl" for="rcDate">Order date</label><input id="rcDate" type="date" value="' + esc(f.doc_date) + '"></div><div><label class="lbl" for="rcRecv">Date received</label><input id="rcRecv" type="date" value="' + esc(f.received_date) + '"></div></div>' +
-        '<label class="lbl" for="rcFrom">From (supplier or warehouse)</label><input id="rcFrom" type="text" value="' + esc(f.supplier) + '" placeholder="e.g. Ninebot, Dubai WH">' +
+        '<label class="lbl" for="rcFrom">From (supplier or warehouse)</label><input id="rcFrom" type="text" value="' + esc(f.supplier) + '" placeholder="e.g. Ninebot, Dubai WH">') +
         '<label class="lbl">Kept where?</label><div class="seg2"><button type="button" data-rs2="WS" class="' + (f.site === 'WS' ? 'on' : '') + '">🔧 Workshop (set aside)</button><button type="button" data-rs2="AUH" class="' + (f.site === 'AUH' ? 'on' : '') + '">🏭 Abu Dhabi WH</button></div>' +
         (f.site === 'AUH' ? '<label class="lbl" for="rcPal">Pallet number</label><input id="rcPal" type="number" inputmode="numeric" min="1" value="' + esc(f.pallet) + '">' : '') +
         '<datalist id="rcParts">' + opts + '</datalist>' +
@@ -1634,6 +1636,8 @@
       $('rcGo').onclick = function () {
         keep();
         if (!signedIn()) return showSignIn();
+        var opening = f.doc_type === 'OPEN';
+        if (opening) f.doc_no = 'OPENING-' + (f.received_date || today());
         if (!f.doc_no.trim()) { $('rcNo').focus(); return toast('Enter the order number', 'bad'); }
         var bad = null, seen = {}, cartons = f.cartons.map(function (c) {
           if (!/^CT-\d{4,}$/.test(c.loc)) bad = bad || 'Carton code must look like CT-0001';
@@ -1648,8 +1652,8 @@
         });
         if (bad) return toast(bad, 'bad');
         $('rcGo').disabled = true;
-        api('receiveShipment', { id: 'SH' + uid(), doc_type: f.doc_type, doc_no: f.doc_no.trim().toUpperCase(), doc_date: f.doc_date, received_date: f.received_date, supplier: f.supplier.trim(), site: f.site, pallet: f.pallet, notes: f.notes.trim(), cartons: cartons, device: cfg.device })
-          .then(function (r) { closeModal(); toast('Received ' + f.doc_type + ' ' + f.doc_no.trim().toUpperCase() + ': ' + (r.cartons || []).length + ' cartons, ' + (r.pcs || 0) + ' pcs. Counted in stock.', 'good'); return refresh(); })
+        api('receiveShipment', { id: 'SH' + uid(), doc_type: opening ? 'OTHER' : f.doc_type, doc_no: f.doc_no.trim().toUpperCase(), doc_date: f.doc_date, received_date: f.received_date, supplier: f.supplier.trim(), site: f.site, pallet: f.pallet, notes: (opening ? 'Opening stock (already there, registered ' + today() + ')' + (f.notes.trim() ? ' · ' : '') : '') + f.notes.trim(), cartons: cartons, device: cfg.device })
+          .then(function (r) { closeModal(); toast((opening ? 'Registered old stock' : 'Received ' + f.doc_type + ' ' + f.doc_no.trim().toUpperCase()) + ': ' + (r.cartons || []).length + ' cartons, ' + (r.pcs || 0) + ' pcs. Counted in stock.', 'good'); return refresh(); })
           .catch(function (e) { $('rcGo').disabled = false; toast(/Unknown request/.test(e.message || '') ? 'The server needs the new backend files first (paste and deploy).' : (e.business ? e.message : 'Saving needs a connection. Try again.'), 'bad'); });
       };
     };
