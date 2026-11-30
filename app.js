@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '2.87 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '2.88 (2026-11-30)';   // shown on the sign-in and Setup screens
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
   function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
@@ -3561,7 +3561,7 @@
   }
   function rackDrag(svg, r, opts) {
     if (!svg || !r) return;
-    svg.style.touchAction = 'none';
+    svg.style.touchAction = 'none'; svg.style.userSelect = 'none'; svg.style.webkitUserSelect = 'none';
     var NS = 'http://www.w3.org/2000/svg', st = null, ghost = null, hole = null, mark = null;
     var tile = function (c, code, fill) {   // a box drawn on top of the picture, for the drag and the swap animation
       var g = document.createElementNS(NS, 'g'); g.setAttribute('pointer-events', 'none');
@@ -3592,6 +3592,8 @@
     dragRedraw = opts.after || null;
     svg.addEventListener('pointerdown', function (e) {
       var q = at(e), hit = rackHit(r, q.x, q.y); if (!hit) return;
+      e.preventDefault();   // no text selection while dragging
+      if (window.getSelection) window.getSelection().removeAllRanges();
       st = { x: e.clientX, y: e.clientY, hit: hit, box: occAll()[hit.shelf + '/' + hit.slot] || null, drag: false };
       try { svg.setPointerCapture(e.pointerId); } catch (er) { }
     });
