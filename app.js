@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.18 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.19 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -1883,6 +1883,56 @@
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Racks ' + today() + '.csv';
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast('Racks exported: ' + data.length + ' racks, ' + tb + ' boxes', 'good');
+  };
+  /** Excel file: an "All racks" tab, then one tab per rack (rack01, rack02 …), then "No place". */
+  function rackSheetName(no, used) {
+    var m = /^R0*(\d+)$/i.exec(String(no)), n = m ? 'rack' + ('0' + m[1]).slice(-2) : String(no || 'rack');
+    n = n.replace(/[\\\/\?\*\[\]:]/g, '-').slice(0, 31); var b = n, k = 2; while (used[n]) n = (b + ' (' + (k++) + ')').slice(0, 31); used[n] = 1; return n;
+  }
+  $('rkXlsx').onclick = function () {
+    var data = rackExportData(); if (!data.length) return toast('No racks on the map yet', 'bad');
+    var btn = this; btn.disabled = true;
+    loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js').then(function () {
+      var X = window.XLSX, wb = X.utils.book_new(), used = { 'All racks': 1, 'No place': 1 };
+      var tb = data.reduce(function (a, d) { return a + d.boxes; }, 0), tp = data.reduce(function (a, d) { return a + d.pcs; }, 0);
+      var names = data.map(function (d) { return rackSheetName(d.no, used); });
+      // first tab: every rack in one line
+      var sum = [['Racks · ' + today()], [], ['Rack', 'Tab', 'Model', 'Shelves', 'Places', 'Boxes', 'Pieces']];
+      data.forEach(function (d, i) { sum.push([d.no, names[i], d.model, d.shelves.length, d.shelves.reduce(function (a, sh) { return a + sh.size; }, 0), d.boxes, d.pcs]); });
+      sum.push([]); sum.push(['ALL RACKS', '', '', '', '', tb, tp]); sum.push([]); sum.push(['Made by', cfg.user || '', '', 'Date', today()]);
+      var ws0 = X.utils.aoa_to_sheet(sum); ws0['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 10 }];
+      X.utils.book_append_sheet(wb, ws0, 'All racks');
+      // one tab per rack
+      data.forEach(function (d, i) {
+        var rows = [['Rack ' + d.no + (d.model ? ' · ' + d.model : '') + ' · ' + d.shelves.length + ' shelves · ' + d.boxes + ' boxes · ' + d.pcs + ' pcs'], [],
+          ['Shelf (1 = bottom)', 'Shelf type', 'Place (from left)', 'Box', 'Box kind', 'Part', 'SKU', 'Model', 'Pieces']];
+        d.shelves.slice().reverse().forEach(function (sh) {   // top shelf first, like standing in front of the rack
+          sh.places.forEach(function (pl) {
+            if (!pl.loc) return rows.push([sh.n, sh.kind, pl.n, '', 'empty place', '', '', '', '']);
+            if (!pl.rows.length) return rows.push([sh.n, sh.kind, pl.n, pl.loc, pl.kind, '(empty box)', '', '', 0]);
+            pl.rows.forEach(function (l) { var pt = P[l.sku] || { name: '⚠ Unknown part ' + l.sku, model: '' };
+              rows.push([sh.n, sh.kind, pl.n, pl.loc, pl.kind, pt.name, P[l.sku] ? codeOf(pt) : l.sku, MODEL_TAG[pt.model] || pt.model || '', num(l.qty)]); });
+          });
+          rows.push(['Shelf ' + sh.n + ' total', '', sh.used + ' of ' + sh.size + ' used', '', '', '', '', '', sh.places.reduce(function (a, pl) { return a + pl.rows.reduce(function (b, l) { return b + num(l.qty); }, 0); }, 0)]);
+          rows.push([]);
+        });
+        rows.push(['RACK TOTAL', '', '', d.boxes + ' boxes', '', '', '', '', d.pcs]);
+        var ws = X.utils.aoa_to_sheet(rows);
+        ws['!cols'] = [{ wch: 16 }, { wch: 20 }, { wch: 15 }, { wch: 14 }, { wch: 11 }, { wch: 42 }, { wch: 14 }, { wch: 10 }, { wch: 8 }];
+        X.utils.book_append_sheet(wb, ws, names[i]);
+      });
+      var np = rackNoPlaceBoxes();
+      if (np.length) {
+        var nr = [['Boxes with no place on a rack'], [], ['Box', 'Box kind', 'Part', 'SKU', 'Model', 'Pieces']];
+        np.forEach(function (k) { inBox(k).filter(function (l) { return num(l.qty) > 0; }).forEach(function (l) { var pt = P[l.sku];
+          nr.push([k, KIND[kindOf(k)].name, pt.name, codeOf(pt), MODEL_TAG[pt.model] || pt.model, num(l.qty)]); }); });
+        var wn = X.utils.aoa_to_sheet(nr); wn['!cols'] = [{ wch: 14 }, { wch: 11 }, { wch: 42 }, { wch: 14 }, { wch: 10 }, { wch: 8 }];
+        X.utils.book_append_sheet(wb, wn, 'No place');
+      }
+      X.writeFile(wb, 'Racks ' + today() + '.xlsx');
+      toast('Excel saved: ' + data.length + ' racks, one tab each', 'good');
+    }).catch(function () { toast('The Excel export needs internet the first time. Try again, or use CSV.', 'bad'); })
+      .then(function () { btn.disabled = false; });
   };
   $('rkPdf').onclick = function () {
     var data = rackExportData(); if (!data.length) return toast('No racks on the map yet', 'bad');
