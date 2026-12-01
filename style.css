@@ -838,3 +838,75 @@ body:has(#modal:not(.hidden)) #selBar, body:has(#modal:not(.hidden)) #dragBar { 
 :root { --edge: 4mm; }
 .page .lab.edgeL { margin-left: calc(1.2mm + var(--edge)); }
 .page .lab.edgeR { margin-right: calc(1.2mm + var(--edge)); }
+
+/* ===== Phone layout (3.06): nothing squeezed; tabs swipe sideways, buttons get room ===== */
+@media (max-width: 600px) {
+  /* top bar: brand left, status as a small pill, account button never crushed */
+  .top { gap: 8px; padding: 8px 12px; min-height: 48px; }
+  .brand { flex: 0 0 auto; font-size: 16px; }
+  .status { margin-left: auto; }
+  .topver { font-size: 11px; margin-left: 4px; }
+  .status { flex: 0 1 auto; min-width: 0; font-size: 12px; background: rgba(255,255,255,.08); border-radius: 20px; padding: 4px 9px; }
+  #statusText { overflow: hidden; text-overflow: ellipsis; max-width: 22vw; }
+  .me { flex: none; max-width: 30vw; padding: 6px 11px; font-size: 13px; }
+
+  /* tabs: one swipeable row, every tab the same comfortable width, labels never touch */
+  .tabs { top: 48px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 0 4px;
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: 0 0 auto; min-width: 68px; padding: 8px 8px 6px; font-size: 12px; white-space: nowrap; gap: 3px; scroll-snap-align: start; }
+  .tabs button span { font-size: 19px; }
+  .tabs button:last-child { margin-right: 28px; }
+
+  main { padding: 12px 12px 90px; }
+
+  /* search + scan */
+  .findbar { gap: 8px; }
+  .search { padding: 0 12px; border-radius: 14px; min-width: 0; }
+  .search input { font-size: 16px; padding: 13px 0; min-width: 0; }
+  .scanbtn { padding: 0 14px; font-size: 15px; min-height: 50px; border-radius: 14px; gap: 6px; }
+  .scanbtn span { font-size: 18px; }
+
+  /* banners */
+  .orderbar, .packbtn { padding: 12px; font-size: 15px; }
+
+  /* small action buttons: real tap size and space between them */
+  .pvbtn { min-height: 38px; padding: 7px 12px; margin: 0 6px 6px 0; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+  .btns { gap: 10px; }
+
+  /* racks list */
+  .rkcard > summary { padding: 12px; gap: 10px; }
+  .rkcard .rkn { font-size: 20px; min-width: 46px; }
+  .rkcard .rkst b { font-size: 17px; }
+  .rkpic { padding: 8px 12px 4px; }
+  .rkpic h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 15px; }
+  .rkpic h4 .pvbtn { float: none !important; margin: 0 !important; order: 2; flex: 1 1 auto; }
+  .rkpic h4 > :not(.pvbtn) { order: 1; }
+  .rkshelf { padding: 6px 12px 10px; }
+  .rkrow { gap: 6px; }
+  .rkbox { flex-direction: column; gap: 3px; padding: 9px 10px; }
+  .rkbox .mono { min-width: 0; font-size: 14px; }
+  .rkbox .rkparts { font-size: 13.5px; width: 100%; }
+  .rkmv { flex: none; width: 54px; padding: 4px; font-size: 17px; border-radius: 10px; }
+  .rkmv small { font-size: 10.5px; }
+
+  /* floating bars stay above the phone's home bar */
+  #dragBar { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  #selBar { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  #selBar button, #dragBar button { padding: 10px 12px; }
+}
+@media (max-width: 600px) {
+  /* mode bars with many choices (Labels): one swipeable row, words never broken */
+  #labelSeg { overflow-x: auto; scrollbar-width: none; }
+  #labelSeg::-webkit-scrollbar { display: none; }
+  #labelSeg button { flex: 0 0 auto; white-space: nowrap; padding: 10px 12px; }
+  /* label rows: the buttons sit side by side under the text */
+  #labelList .item .pvbtn { margin-left: 0; }
+  #labelList .item .grow { flex-basis: calc(100% - 90px); }
+  #labelList .item > input[type=checkbox] + * + .pvbtn, #labelList .item .grow + .pvbtn { margin-left: 74px; }
+}
+@media (max-width: 600px) {
+  /* number tiles (Stock, Boxes): an even 2-column grid instead of ragged sizes */
+  :is(.summary, .facts, #stockSummary):has(> .fact) { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
+  :is(.summary, .facts, #stockSummary) > .fact { min-width: 0; padding: 9px 11px; }
+}

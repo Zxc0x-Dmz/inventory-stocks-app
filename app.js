@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.05 (2026-12-01)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.06 (2026-12-01)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -299,15 +299,17 @@
   var EFFECT_OPS = { move: 1, putAway: 1, moveStock: 1 };
   function applyPending() {
     index();
-    queue.forEach(function (q) { if (q.status === 'wait' && EFFECT_OPS[q.op]) effect(q.p, 1); });
+    queue.forEach(function (q) { if (q.status === 'wait' && EFFECT_OPS[q.op]) effect(q.p, 1); if (q.status === 'wait' && q.p._setQty) setQtyNow(q.p._setQty); });
   }
 
+  function setQtyNow(f) { var r = lk(f.loc, f.sku); if (r) r.qty = f.qty; }
   function enqueue(op, p, label) {
     // the item keeps the sign-in of the person who did it, so it is logged under them even if
     // someone else signs in on this device before it is sent
     var item = { id: p.id, op: op, p: p, label: label, status: 'wait', ts: new Date().toISOString(), by: cfg.user, auth: { user: cfg.user, pin: cfg.pin } };
     queue.push(item); saveQueue();
     if (EFFECT_OPS[op]) effect(p, 1);
+    if (p._setQty) setQtyNow(p._setQty);
     renderAll(); flush();
     return item;
   }
@@ -326,11 +328,13 @@
       if (r.version) snap.version = r.version;
       if (next.op === 'setPlace') (BOXES[normLoc_(next.p.loc)] || []).forEach(function (l2) { l2.place = next.p.place; });
       flushing = false; renderAll(); flush();
+      if (next.op === 'resolveCount' && next.p._setQty) refresh();
       if (next.op === 'putAway' || next.op === 'moveStock' || r.released || (next.op === 'setPlace' && !queue.some(function (q2) { return q2.status === 'wait'; }))) refresh();   // a box was set up, or let go of a part
     }).catch(function (e) {
       flushing = false;
       if (!e.business) { online = false; setStatus(); setTimeout(flush, 8000); return; }
       // rejected by the rules: undo the local effect and tell the user
+      if (next.p._setQty) { var r0 = lk(next.p._setQty.loc, next.p._setQty.sku); if (r0) r0.qty = next.p._setQty.was; queue.forEach(function (q3) { if (q3 !== next && q3.status === 'wait' && q3.p.id === next.p.id) q3.status = 'err'; }); }
       if (EFFECT_OPS[next.op]) { if (next.p.type === 'SEAL' && next.p._was != null && lk(next.p.loc, next.p.sku)) lk(next.p.loc, next.p.sku).qty = next.p._was; else effect(next.p, -1); }
       if (e.extra && e.extra.code === 'SHORT' && !next.p.force) {
         next.status = 'held'; saveQueue(); renderAll();
@@ -382,6 +386,7 @@
     if (!fromBack && t !== current && current) { tabTrail.push(current); if (tabTrail.length > 20) tabTrail.shift(); }
     current = t;
     qsa('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
+    var tOn = document.querySelector('#tabs button.on'); if (tOn && tOn.scrollIntoView) try { tOn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: fromBack ? 'auto' : 'smooth' }); } catch (e) {}   // phone: the tab row swipes, keep the open tab in view
     qsa('.tab').forEach(function (s) { s.classList.toggle('on', s.id === 'tab-' + t); });
     renderAll();
     var f = { take: 'scanInput', restock: 'restockInput', count: 'countInput' }[t];
@@ -920,13 +925,12 @@
         var have = num(cur.qty), target = Math.round(num($('rmQty').value)), id = 'RM' + uid();
         if ($('rmQty').value === '' || target < 0) return toast('Enter the right quantity', 'bad');
         if (target === have) return toast('Same as now, nothing to change', 'bad');
-        $('rmGo').disabled = true;
-        api('count', { id: id, loc: cur.loc, sku: sku, counted: target, attempt: 2, counter: 'Quantity fixed (' + cfg.user + ')' }).then(function () {
-          return api('resolveCount', { id: id, accept: true, counted: target, device: cfg.device });
-        }).then(function () {
-          cur.qty = String(target); closeModal(); renderAll(); if (sel && sel.sku === sku) renderPart();
-          toast(cur.loc + ' fixed: ' + have + ' → ' + target + '. Logged as a correction, not as used.', 'good');
-        }).catch(function (e) { $('rmGo').disabled = false; toast(e.business ? e.message : 'Removing needs a connection. Try again.', 'bad'); });
+        // instant: the new number shows now; the two server steps (count, then accept it) are sent in order in the background
+        var fix = { loc: cur.loc, sku: sku, qty: String(target), was: String(have) };
+        enqueue('count', { id: id, loc: cur.loc, sku: sku, counted: target, attempt: 2, counter: 'Quantity fixed (' + cfg.user + ')', _setQty: fix }, '✏ ' + p.name + ' ' + cur.loc + ' ' + have + ' → ' + target);
+        enqueue('resolveCount', { id: id, accept: true, counted: target, device: cfg.device, _setQty: fix }, '✏ ' + cur.loc + ' fixed');
+        closeModal(); if (sel && sel.sku === sku) renderPart();
+        toast(cur.loc + ' fixed: ' + have + ' → ' + target + '. Logged as a correction, not as used.', 'good');
       };
     };
     draw();
