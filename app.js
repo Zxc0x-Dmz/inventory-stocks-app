@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.10 (2026-12-01)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.11 (2026-12-01)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -210,11 +210,51 @@
   }
 
   /** auth = {user, pin}; defaults to the person signed in on this device. */
+  /* ---- "working on it" feedback for every server request ----
+   * The button that was just tapped gets a spinning circle (and cannot be tapped twice) until the server answers;
+   * a thin moving bar at the top shows while anything the user asked for is on its way.
+   * Background work (polling, photo sync, the offline queue) shows neither. */
+  var NET_BG = { version: 1, photoList: 1, photos: 1, photo: 1, staffNames: 1 };
+  var clickBtn = null, clickT = 0, lastBusy = null, lastBusyEnd = 0, netN = 0, netBarT = 0;
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('button') : null;
+    clickBtn = b; clearTimeout(clickT); clickT = setTimeout(function () { clickBtn = null; }, 1500);
+  }, true);
+  function netBar(on) {
+    var el = document.getElementById('netBar');
+    if (!el) { el = document.createElement('div'); el.id = 'netBar'; el.innerHTML = '<i></i>'; document.body.appendChild(el); }
+    el.classList.toggle('on', on);
+  }
+  function netStart(op) {
+    var bg = NET_BG[op] || flushing, btn = null;
+    if (!bg) {
+      if (clickBtn && clickBtn.isConnected) btn = clickBtn;
+      else if (lastBusy && lastBusy.isConnected && Date.now() - lastBusyEnd < 150) btn = lastBusy;   // the next step of the same action
+      netN++; clearTimeout(netBarT); netBarT = setTimeout(function () { if (netN > 0) netBar(true); }, 200);
+    }
+    if (btn) { btn._busy = (btn._busy || 0) + 1; btn.classList.add('busy'); btn.classList.toggle('busytxt', /…\s*$/.test(btn.textContent)); btn.setAttribute('aria-busy', 'true'); }   // a progress text ("Deleting 3 of 9…") stays readable
+    return { btn: btn, fg: !bg };
+  }
+  function netEnd(tk) {
+    if (tk.fg && --netN <= 0) { netN = 0; clearTimeout(netBarT); netBar(false); }
+    var b = tk.btn; if (!b) return;
+    if (--b._busy <= 0) {
+      b._busy = 0; lastBusy = b; lastBusyEnd = Date.now();
+      setTimeout(function () { if (!b._busy) { b.classList.remove('busy', 'busytxt'); b.removeAttribute('aria-busy'); } }, 120);
+    }
+  }
   function api(op, p, auth) {
+    var tk = netStart(op);
+    return apiRaw(op, p, auth).then(function (r) { netEnd(tk); return r; }, function (e) { netEnd(tk); throw e; });
+  }
+  function apiRaw(op, p, auth) {
     var m = mode();
     auth = auth || { user: cfg.user || '', pin: cfg.pin || '' };
     p = JSON.parse(JSON.stringify(p || {}));
-    if (m === 'DEMO') return demoCall(op, p, auth);
+    if (m === 'DEMO') {   // inv.demoDelay (ms): makes the demo answer as slowly as the real server, for testing
+      var dl = Number(localStorage.getItem('inv.demoDelay') || 0);
+      return dl ? new Promise(function (ok) { setTimeout(ok, dl); }).then(function () { return demoCall(op, p, auth); }) : demoCall(op, p, auth);
+    }
     var call = m === 'EMBED'
       ? new Promise(function (ok, bad) { google.script.run.withSuccessHandler(ok).withFailureHandler(bad).api(op, p, auth); })
       : fetch(cfg.url, { method: 'POST', body: JSON.stringify({ op: op, p: p, user: auth.user, pin: auth.pin }) }).then(function (r) {
