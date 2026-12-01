@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.12 (2026-12-01)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.13 (2026-12-01)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -762,9 +762,15 @@
       var hay = (p.sku + ' ' + p.name + ' ' + (p.ns_sku || '') + ' ' + (p.notes || '') + ' ' + (p.tier_code || '') + ' ' + MODEL_TAG[p.model] + ' ' +
         String(p.fits || '').split(/[\s,]+/).map(function (f) { return MODEL_TAG[f] || f; }).join(' ') + ' ' +
         (BY[p.sku] || []).map(function (l) { return l.loc; }).join(' ')).toLowerCase();
-      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+      if (p.model === 'NB2') hay += ' ebike e-bike bike'; else if (p.model === 'OK4') hay += ' okai 400c'; else if (p.model === 'NB3') hay += ' ninebot scooter';
+      return words.every(function (w) { return (SEARCH_SAME[w] || [w]).some(function (x) { return hay.indexOf(x) >= 0; }); });
     });
   }
+  /** Words people use for the same thing: "brake lever" also finds "Brake handle-left". */
+  var SEARCH_SAME = (function () {
+    var groups = [['lever', 'handle'], ['tire', 'tyre'], ['screw', 'bolt'], ['light', 'lamp'], ['cable', 'wire'], ['left', 'lhs'], ['right', 'rhs'], ['cover', 'lid', 'cap'], ['mudguard', 'fender'], ['iot', 'tracker']];
+    var m = {}; groups.forEach(function (g) { g.forEach(function (w) { m[w] = g; }); }); return m;
+  })();
 
   /* ---------------- TO ORDER ----------------
    * A part is on the list when it has been put in a box before and its stock (all boxes together) is at or below
