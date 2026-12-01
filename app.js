@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.20 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.21 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -1471,6 +1471,7 @@
       h += (st.locs.length ? '<label class="lbl">Where it is</label>' + boxChips(st) : '') +
         (st.locs.length ? '<div class="wayrow"><button type="button" class="photobtn wayBtn" id="doWay">🧭 Show me the way</button><button type="button" class="photobtn" id="doPlace">📍 Box place</button>' + (sel.box && !isCarton_(sel.box) ? '<button type="button" class="photobtn" id="doKind">⇄ ' + (kindOf(sel.box) === 'TOTE' ? 'Make it a blue bin' : 'Make it a white box') + '</button>' : '') + '</div>' : '') +
         '<div class="bigacts"><button type="button" class="big go" id="doOut">− Take out</button><button type="button" class="big ok" id="doAdd">+ Add stock</button></div>' +
+        '<button type="button" class="big auhbtn" id="doAuh">🏭 Add to Abu Dhabi warehouse' + (function () { var a = (BY[p.sku] || []).filter(function (l) { return isCarton_(l.loc) && siteOf(l.loc).site === 'AUH'; }).reduce(function (x, l) { return x + num(l.qty); }, 0); return a ? ' <small>(' + a + ' there now)</small>' : ''; })() + '</button>' +
         '<details class="more"><summary>More</summary><div class="moreacts"><button type="button" data-mode="RETURN">↩ Return</button><button type="button" data-mode="SCRAP">✕ Damaged</button><button type="button" data-mode="MOVE">⇄ Move to another box</button>' + (isSup() ? '<button type="button" id="doRemove" class="rmv">✏ Fix quantity (mistake)</button><button type="button" id="doDelBox" class="rmv">🗑 Delete this box</button><button type="button" id="doEditPart">✏ Edit name / SKU</button>' : '') + '</div></details>';
     } else {
       var title = { OUT: 'Take out', ADD: 'Add stock', RETURN: 'Return unused parts', SCRAP: 'Write off damaged parts', MOVE: 'Move to another box' }[mode];
@@ -1527,6 +1528,7 @@
         if (!box) return toast('Tap a box first', 'bad');
         askPlace(box, function () { openPart(sku, box); });
       };
+      $('doAuh').onclick = function () { askAddAuh(p.sku); };
       $('doAdd').onclick = function () { sel.mode = 'ADD'; sel.pick = null; sel.kind = sel.box ? kindOf(sel.box) : 'BIN'; renderPart(); };
       if ($('doRemove')) $('doRemove').onclick = function () { var sku = p.sku, box = sel.box; askRemove(sku, box); };
       if ($('doEditPart')) $('doEditPart').onclick = function () { askEditPart(p.sku); };
@@ -1551,6 +1553,47 @@
     var inp = b.parentNode.querySelector('input'); inp.value = Math.max(inp.id === 'ordLevel' ? 0 : 1, num(inp.value) + num(b.dataset.step));
   });
 
+  /** Straight into the Abu Dhabi warehouse list: this part, how many, which pallet, a new carton or one already there.
+   *  Saved like a received shipment (document number, or "old stock" when there is none). */
+  function askAddAuh(sku) {
+    var p = P[sku]; if (!p) return;
+    var auh = cartonsNow().filter(function (c) { return c.st.site === 'AUH'; }).sort(function (a, b) { return (a.st.pallet || 0) - (b.st.pallet || 0) || a.loc.localeCompare(b.loc); });
+    var f = { qty: '', pallet: '', carton: 'NEW', doc: '', date: today() };
+    var mine = auh.filter(function (c) { return c.rows.some(function (r) { return r.sku === sku; }); })[0];
+    if (mine) { f.carton = mine.loc; f.pallet = mine.st.pallet || ''; }
+    var draw = function () {
+      var newCode = nextCarton(), sel2 = f.carton === 'NEW' ? null : auh.filter(function (c) { return c.loc === f.carton; })[0];
+      modal('<h3 class="formtitle">🏭 Add to Abu Dhabi warehouse</h3><p class="hint"><b>' + esc(p.name) + '</b> · ' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + '<br>Goes on the Abu Dhabi list in a carton, not in a bin. It counts in Stock.</p>' +
+        '<label class="lbl" for="auQty">How many pieces</label><div class="stepper"><button type="button" data-step="-1">−</button><input id="auQty" type="number" inputmode="numeric" min="1" value="' + esc(f.qty) + '" placeholder="0"><button type="button" data-step="1">+</button></div>' +
+        '<label class="lbl">Carton</label><div class="chips" id="auCts"><button type="button" class="chip' + (f.carton === 'NEW' ? ' on' : '') + '" data-auct="NEW">＋ New carton ' + esc(newCode) + '</button>' +
+          auh.map(function (c) { var has = c.rows.filter(function (r) { return r.sku === sku; })[0];
+            return '<button type="button" class="chip' + (f.carton === c.loc ? ' on' : '') + '" data-auct="' + esc(c.loc) + '">' + esc(c.loc) + ' · ' + (c.st.pallet ? 'P' + c.st.pallet : 'no pallet') + (has ? ' · has ' + num(has.qty) : '') + '</button>'; }).join('') + '</div>' +
+        (sel2 ? '<p class="hint">' + esc(sel2.loc) + ' is on ' + (sel2.st.pallet ? 'pallet ' + sel2.st.pallet : 'no pallet') + ' · holds ' + sel2.rows.map(function (r) { return esc(P[r.sku].name) + ' ' + num(r.qty); }).join(', ') + '</p>'
+          : '<label class="lbl" for="auPal">Pallet number</label><input id="auPal" type="number" inputmode="numeric" min="1" value="' + esc(f.pallet) + '" placeholder="e.g. 3">') +
+        '<div class="two"><div><label class="lbl" for="auDoc">TO / PO number (optional)</label><input id="auDoc" class="mono" type="text" autocapitalize="characters" value="' + esc(f.doc) + '" placeholder="empty = old stock"></div>' +
+        '<div><label class="lbl" for="auDate">Date</label><input id="auDate" type="date" value="' + esc(f.date) + '"></div></div>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="auGo">🏭 Save to Abu Dhabi</button></div>');
+      var keep = function () { f.qty = $('auQty').value; if ($('auPal')) f.pallet = $('auPal').value; f.doc = $('auDoc').value; f.date = $('auDate').value; };
+      qsa('#auCts [data-auct]').forEach(function (b) { b.onclick = function () { keep(); f.carton = b.dataset.auct; draw(); }; });
+      $('auGo').onclick = function () {
+        keep();
+        var q = Math.round(num(f.qty));
+        if (!(q > 0)) { $('auQty').focus(); return toast('Enter how many pieces', 'bad'); }
+        var carton = f.carton === 'NEW' ? newCode : f.carton, pal = f.carton === 'NEW' ? String(f.pallet || '').replace(/\D/g, '') : String((sel2 && sel2.st.pallet) || '');
+        var doc = f.doc.trim().toUpperCase(), opening = !doc, type = /^TO/.test(doc) ? 'TO' : /^PO/.test(doc) ? 'PO' : 'OTHER';
+        $('auGo').disabled = true;
+        api('receiveShipment', { id: 'SH' + uid(), doc_type: opening ? 'OTHER' : type, doc_no: opening ? 'OPENING-' + (f.date || today()) : doc, doc_date: '', received_date: f.date || today(), supplier: '', site: 'AUH', pallet: pal,
+          notes: opening ? 'Added from the part screen (old stock)' : 'Added from the part screen', cartons: [{ loc: carton, lines: [{ sku: sku, qty: q }] }], device: cfg.device })
+          .then(function () {
+            closeModal();
+            toast(q + ' × ' + p.name + ' saved in Abu Dhabi · ' + carton + (pal ? ' · pallet ' + pal : ''), 'good');
+            doneBanner('🏭 ' + q + ' pcs added to Abu Dhabi', p.name + ' · carton ' + carton + (pal ? ' · pallet ' + pal : '') + '. See it in the Abu Dhabi tab.');
+            return refresh();
+          }).catch(function (e) { if ($('auGo')) $('auGo').disabled = false; toast(/Unknown request/.test(e.message || '') ? 'The server needs the new backend files first (paste and deploy).' : (e.business ? e.message : 'Saving needs a connection. Try again.'), 'bad'); });
+      };
+    };
+    draw();
+  }
   /** Take or pick a photo on the phone: made small, saved for this part, shown on every phone. */
   function uploadPhoto(sku, file, then) {
     if (!signedIn()) return showSignIn();
