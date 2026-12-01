@@ -1040,3 +1040,8 @@ html.dark .rcheck { background: #12301f; color: #9be3b8; } html.dark .rcheck.war
 .grid th.n { text-align: right; white-space: nowrap; }
 .grid td.n { white-space: nowrap; }
 .grid th:not(.n) { white-space: nowrap; }
+
+#stockTable td.kept { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+#stockTable td.tot { font-weight: 800; }
+#stockTable td.mutedn { color: var(--mute); font-weight: 500; }
+#stockTable tfoot small { color: var(--mute); font-weight: 600; }

@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.16 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.17 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -1783,21 +1783,37 @@
     var tb = rows.reduce(function (a, r) { return a + r.binQty; }, 0), tt = rows.reduce(function (a, r) { return a + r.toteQty; }, 0);
     var tv = rows.reduce(function (a, r) { return a + (r.value || 0); }, 0);
     var noPrice = rows.filter(function (r) { return r.value == null && r.total > 0; }).length, tc = rows.reduce(function (a, r) { return a + r.ctQty; }, 0), ta = rows.reduce(function (a, r) { return a + r.auhQty; }, 0);
+    // boxes that hold these parts (a bin can hold several parts: each box counted once)
+    var used = { BIN: {}, TOTE: {}, CARTON: {} };
+    rows.forEach(function (r) { r.bins.concat(r.totes, r.cartons).forEach(function (l) { if (num(l.qty) > 0) used[kindOf(l.loc)][normLoc_(l.loc)] = 1; }); });
+    var nB = Object.keys(used.BIN).length, nT = Object.keys(used.TOTE).length, nC = Object.keys(used.CARTON).length;
     $('stockSummary').innerHTML =
-      '<div class="fact"><small>Parts shown</small><b>' + rows.length + '</b></div>' +
-      '<div class="fact"><small>Units in picking bins</small><b>' + tb.toLocaleString() + '</b></div>' +
-      '<div class="fact"><small>Units in sealed totes</small><b>' + tt.toLocaleString() + '</b></div>' +
-      (tc ? '<div class="fact"><small>Units in cartons' + (ta ? ' (' + ta.toLocaleString() + ' in Abu Dhabi)' : '') + '</small><b>' + tc.toLocaleString() + '</b></div>' : '') +
+      '<div class="fact"><small>Parts shown</small><b>' + rows.length.toLocaleString() + '</b></div>' +
+      '<div class="fact"><small>Total pieces</small><b>' + (tb + tt + tc).toLocaleString() + '</b></div>' +
+      '<div class="fact"><small>Blue bins with stock</small><b>' + nB.toLocaleString() + '</b><small>' + tb.toLocaleString() + ' pcs</small></div>' +
+      '<div class="fact"><small>White boxes with stock</small><b>' + nT.toLocaleString() + '</b><small>' + tt.toLocaleString() + ' pcs</small></div>' +
+      (nC ? '<div class="fact"><small>Cartons with stock</small><b>' + nC.toLocaleString() + '</b><small>' + tc.toLocaleString() + ' pcs' + (ta ? ' · ' + ta.toLocaleString() + ' in Abu Dhabi' : '') + '</small></div>' : '') +
       '<div class="fact' + (rows.some(function (r) { return r.low; }) ? ' low' : '') + '"><small>Low stock</small><b>' + rows.filter(function (r) { return r.low; }).length + '</b></div>' +
       '<div class="fact"><small>Stock value' + (noPrice ? ' (' + noPrice + ' parts have no price)' : '') + '</small><b>' + money(tv) + '</b><small>' + money(tv * AED_PER_EUR, 'AED') + '</small></div>';
     var show = rows;   // all of them: nothing hidden
-    $('stockTable').innerHTML = '<thead><tr><th></th><th>SKU</th><th>Part</th><th>Bin</th><th class="n" title="Pieces in the blue picking bins">In bins</th><th class="n" title="Order more at this level">Order at</th><th class="n" title="Pieces in white boxes and cartons (workshop and Abu Dhabi)">Boxes</th><th class="n">Total</th><th class="n">Value €</th></tr></thead><tbody>' +
+    var placesOf = function (r) { return r.bins.concat(r.totes, r.cartons).filter(function (l) { return num(l.qty) > 0; }); };
+    var totPlaces = rows.reduce(function (a, r) { return a + placesOf(r).length; }, 0);
+    $('stockTable').innerHTML = '<thead><tr><th></th><th>SKU</th><th>Part</th><th>Kept in</th>' +
+      '<th class="n" title="How many blue bins, white boxes and cartons hold this part">Bins / boxes</th>' +
+      '<th class="n" title="Pieces in the blue picking bins">Pcs in bins</th>' +
+      '<th class="n" title="Pieces in white boxes and cartons (workshop and Abu Dhabi)">Pcs in boxes</th>' +
+      '<th class="n" title="All pieces of this part">Total pcs</th>' +
+      '<th class="n" title="Reorder level: the part shows LOW when the total is at or below this">Order at</th>' +
+      '<th class="n">Value €</th></tr></thead><tbody>' +
       show.map(function (r) {
+        var pl = placesOf(r), names = pl.map(function (l) { return l.loc; });
         return '<tr class="' + (r.low ? 'low' : '') + '" data-sku="' + esc(r.p.sku) + '"><td><span class="swatch sw-' + esc(r.p.model) + '" style="height:18px;display:block"></span></td>' +
           '<td class="mono">' + esc(codeOf(r.p)) + '</td><td>' + esc(r.p.name) + (r.low ? ' <span class="pill err">LOW</span>' : '') + '</td>' +
-          '<td class="mono">' + esc(r.bins.map(function (l) { return l.loc; }).join(', ') || '—') + '</td>' +
-          '<td class="n bin">' + r.binQty + '</td><td class="n">' + r.min + '</td><td class="n">' + (r.toteQty + r.ctQty) + '</td><td class="n">' + r.total + '</td><td class="n">' + (r.value == null ? '<span class="hint">—</span>' : r.value.toFixed(2)) + '</td></tr>';
-      }).join('') + '</tbody><tfoot><tr><td></td><td colspan="3"><b>TOTAL · ' + rows.length + ' parts</b></td><td class="n"><b>' + tb.toLocaleString() + '</b></td><td></td><td class="n"><b>' + (tt + tc).toLocaleString() + '</b></td><td class="n"><b>' + (tb + tt + tc).toLocaleString() + '</b></td><td class="n"><b>' + tv.toFixed(2) + '</b></td></tr></tfoot>';
+          '<td class="mono kept" title="' + esc(names.join(', ')) + '">' + esc(names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) : '') || '—') + '</td>' +
+          '<td class="n">' + pl.length + '</td><td class="n bin">' + r.binQty + '</td><td class="n">' + (r.toteQty + r.ctQty) + '</td><td class="n tot">' + r.total + '</td><td class="n mutedn">' + r.min + '</td>' +
+          '<td class="n">' + (r.value == null ? '<span class="hint">—</span>' : r.value.toFixed(2)) + '</td></tr>';
+      }).join('') + '</tbody><tfoot><tr><td></td><td colspan="3"><b>TOTAL · ' + rows.length.toLocaleString() + ' parts</b> <small>(' + nB + ' blue bins · ' + nT + ' white boxes' + (nC ? ' · ' + nC + ' cartons' : '') + ')</small></td>' +
+      '<td class="n"><b>' + totPlaces.toLocaleString() + '</b></td><td class="n"><b>' + tb.toLocaleString() + '</b></td><td class="n"><b>' + (tt + tc).toLocaleString() + '</b></td><td class="n"><b>' + (tb + tt + tc).toLocaleString() + '</b></td><td></td><td class="n"><b>' + tv.toFixed(2) + '</b></td></tr></tfoot>';
     qsa('#stockTable tbody tr').forEach(function (tr) { tr.onclick = function () { if (P[tr.dataset.sku]) partDetail(tr.dataset.sku); else toast('This part is not in the Parts list. Register it (Setup) or fix the box.', 'bad'); }; });
     var rr = reportRows(), rt = reportTotals(rr);
     var ck = stockCheck(rr);
