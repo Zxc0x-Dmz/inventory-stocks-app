@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.21">
+<link rel="stylesheet" href="style.css?v=3.23">
 </head>
 <body>
 <header class="top">
@@ -143,12 +143,13 @@
     <div class="filters">
       <input id="stockSearch" placeholder="Search name, SKU, bin, NetSuite no." autocomplete="off">
       <div class="chips" id="modelChips"></div>
+      <div class="chips" id="locChips"></div>
       <label class="tog"><input type="checkbox" id="lowOnly"> Low stock only</label>
       <label class="tog"><input type="checkbox" id="stockedOnly" checked> Has a bin</label>
     </div>
     <div id="stockSummary" class="summary"></div>
     <div class="repbar"><b>Stock report</b><span>Every part in stock (above 0): bins, white boxes and cartons incl. Abu Dhabi, all models, whatever is filtered on screen.</span>
-      <div class="btns"><button type="button" class="big" id="repCsv">⬇ Export CSV</button><button type="button" class="big go" id="repPdf">⬇ Export PDF</button></div></div>
+      <div class="btns"><button type="button" class="big ok" id="repXlsx">⬇ Export Excel (Dubai + Abu Dhabi tabs)</button><button type="button" class="big" id="repCsv">⬇ Export CSV</button><button type="button" class="big go" id="repPdf">⬇ Export PDF</button></div></div>
     <div id="repSum"></div>
     <div class="tablewrap"><table class="grid" id="stockTable"></table></div>
   </section>
@@ -388,9 +389,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.21"></script>
-<script src="demo-seed.js?v=3.21"></script>
-<script src="walk3d.js?v=3.21"></script>
-<script src="app.js?v=3.21"></script>
+<script src="core.js?v=3.23"></script>
+<script src="demo-seed.js?v=3.23"></script>
+<script src="walk3d.js?v=3.23"></script>
+<script src="app.js?v=3.23"></script>
 </body>
 </html>

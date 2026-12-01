@@ -1059,3 +1059,17 @@ html.dark .rcheck { background: #12301f; color: #9be3b8; } html.dark .rcheck.war
 .big.auhbtn { margin-top: 10px; background: #f6f1fc; color: #4a2f78; border: 2px solid #b9a3dc; }
 .big.auhbtn small { font-weight: 600; opacity: .8; }
 html.dark .big.auhbtn { background: #2a2140; color: #d8c8f5; border-color: #4a3a6b; }
+
+#auhSummary { grid-template-columns: 1.6fr repeat(4, minmax(0, 1fr)); }
+.fact.auhval { background: #f6f1fc; border-color: #b9a3dc; }
+.fact.auhval b { color: #4a2f78; }
+.auhpart .auhv { display: block; font-size: 15px; font-weight: 800; color: #4a2f78; margin-top: 4px; }
+.ctcard .ctval { margin-left: auto; font-weight: 800; color: #4a2f78; }
+html.dark .fact.auhval { background: #2a2140; } html.dark .fact.auhval b, html.dark .auhpart .auhv, html.dark .ctcard .ctval { color: #d8c8f5; }
+@media (max-width: 600px) { #auhSummary { grid-template-columns: 1fr 1fr; } #auhSummary .auhval { grid-column: 1 / -1; } }
+
+.fact.locf { border-left: 5px solid #1e6fd9; }
+.fact.locf.auhf { border-left-color: #7b5ea7; }
+.fact.locf b { font-size: 20px; }
+#stockTable td.auhn { color: #4a2f78; }
+html.dark #stockTable td.auhn { color: #d8c8f5; }
