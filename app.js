@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.06 (2026-12-01)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.07 (2026-12-01)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -4213,20 +4213,28 @@
     f.text().then(function (text) {
       var data = jsonAfter(text, 'const DATA ='), thumbs = jsonAfter(text, 'const THUMBS =');
       if (!data || !thumbs || !data.parts) throw new Error('This is not the spare parts catalogue file');
-      var want = {}; snap.parts.forEach(function (p) { if (p.photo_id) want[p.photo_id] = 1; });
+      var want = {}, bySku = {}, link = {};
+      snap.parts.forEach(function (p) { if (p.photo_id) want[p.photo_id] = 1; else if (p.ns_sku) bySku[String(p.ns_sku).trim()] = p.sku; });
       var pick = {};
       data.parts.forEach(function (cp) {
         var code = String(cp.sku || '').trim();
         if (!code || code === '#N/A' || code === 'Not found') code = ((/^img\d*\/(.+?) - /.exec(cp.id || '') || [])[1] || '').trim();
-        if (!code || !want[code] || pick[code]) return;
+        if (code && !want[code] && bySku[code]) link[code] = bySku[code];   // a part with no photo yet: found by its SKU, gets this photo
+        if (!code || !(want[code] || link[code]) || pick[code]) return;
         var src = [cp.id].concat(cp.alts || []).filter(function (k) { return k && thumbs[k]; })[0];
         if (src) pick[code] = thumbs[src];
       });
       var ids = Object.keys(pick), done = 0, saved = 0;
       if (!ids.length) throw new Error('No photos in the file match the parts list');
       var next = function () {
+        var links = Object.keys(link).filter(function (c) { return pick[c]; });
+        if (done >= ids.length && links.length) {   // give those parts their photo
+          var c0 = links[0]; out.textContent = 'Linking the photo to ' + c0 + '…';
+          return api('savePart', { sku: link[c0], photo_id: c0 }).then(function () { delete link[c0]; next(); })
+            .catch(function (e) { out.textContent = 'Photos saved, but linking ' + c0 + ' stopped: ' + e.message + '. Tap Load photos again.'; $('photoGo').disabled = false; });
+        }
         if (done >= ids.length) {
-          out.textContent = saved + ' photos saved. Phones show them the next time a part is opened.';
+          out.textContent = saved + ' photos saved. Phones show them the next time a part is opened.'; refresh();
           photoMem = {}; qsa('[data-photo]').forEach(function (el) { delete el.dataset.state; }); renderAll(); syncPhotos(true);
           $('photoGo').disabled = false; return;
         }
