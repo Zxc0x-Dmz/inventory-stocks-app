@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.04 (2026-11-30)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.05 (2026-12-01)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -1536,7 +1536,7 @@
       var open = rkOpen[r.id] || (words.length > 0);
       return '<details class="rkcard" data-rk="' + esc(r.id) + '" style="border-left-color:' + mkCol(rackModelOf(r)) + '"' + (open ? ' open' : '') + '><summary><span class="rkn">' + esc(rackNo(r)) + '</span>' +
         '<span class="rkm"><b>' + esc(r.name || (MAP_TAG[rackModelOf(r)] || mkTag(rackModelOf(r)) || 'Rack')) + '</b><br>' + L.length + ' shelves · ' + Object.keys(parts).length + ' different parts</span>' +
-        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button><button type="button" class="pvbtn" style="float:right;margin-right:6px" data-rksw="' + esc(r.id) + '">⇄ Swap all boxes with…</button>' : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div><p class="hint"><b>Tap</b> a box to see what is in it · <b>drag</b> a box onto another spot to swap the two, then tap <b>💾 Save</b>. <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click picks a straight line.</p></div>' : '') + shelves + '</details>';
+        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button><button type="button" class="pvbtn" style="float:right;margin-right:6px" data-rksw="' + esc(r.id) + '">⇄ Swap all boxes with…</button>' + (boxes.length ? '<button type="button" class="pvbtn" style="float:right;margin-right:6px;color:#b42318" data-rkclr="' + esc(r.id) + '">🧹 Clear rack</button>' : '') : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div><p class="hint"><b>Tap</b> a box to see what is in it · <b>drag</b> a box onto another spot to swap the two, then tap <b>💾 Save</b>. <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click picks a straight line.</p></div>' : '') + shelves + '</details>';
     }).join('');
     var np = words.length ? noPlace.filter(match) : noPlace;
     if (np.length) html += '<details class="rkcard"' + (rkOpen.__none || words.length ? ' open' : '') + ' data-rk="__none"><summary><span class="rkn">?</span><span class="rkm"><b>Boxes with no place on a rack</b><br>Tap one to set its place</span><span class="rkst"><b>' + np.length + '</b>boxes</span></summary><div class="rkshelf">' + np.map(boxRow).join('') + '</div></details>';
@@ -1544,6 +1544,7 @@
     $('rkList').innerHTML = html || '<p class="hint">Nothing matches. Try a rack number, box code or part name.</p>';
     qsa('#rkList details[data-rk]').forEach(function (d) { d.addEventListener('toggle', function () { var was = !!rkOpen[d.dataset.rk]; rkOpen[d.dataset.rk] = d.open; if (d.open && !was && !d.querySelector('.rkpic') && d.dataset.rk !== '__none') renderRacks(); }); });
     qsa('#rkList [data-rksw]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); askSwapRacks(b.dataset.rksw); }; });
+    qsa('#rkList [data-rkclr]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); askClearRack(b.dataset.rkclr); }; });
     qsa('#rkList [data-rke]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); editRackShelves(b.dataset.rke); }; });
     qsa('#rkList .rkpic').forEach(function (pc) {   // tap a box in the front view
       var r = rackOn(m, pc.dataset.rkp), svg = pc.querySelector('svg'); if (!r || !svg) return;
@@ -3708,6 +3709,38 @@
     $('spClr').onclick = resetPick;
     $('spMove').onclick = function () { askMovePicked(); };
     if ($('spDel')) $('spDel').onclick = function () { askDeletePicked(); };
+  }
+  /** Supervisor: start a rack fresh.  Every box on it is deleted (parts, quantities, places; labels go with the boxes).
+   *  The shelves stay as they are.  The rack number must be typed to confirm. */
+  function askClearRack(id) {
+    var m = mapData(), r = rackOn(m, id); if (!r) return;
+    var occ = rackOcc(id), list = Object.keys(occ).map(function (k) { return occ[k]; }), pcs = 0, parts = 0;
+    list.forEach(function (b) { inBox(b).forEach(function (x) { if (num(x.qty)) { pcs += num(x.qty); parts++; } }); });
+    if (!list.length) return toast('Rack ' + rackNo(r) + ' is already empty.', 'good');
+    modal('<h3 class="formtitle">🧹 Clear rack ' + esc(rackNo(r)) + '?</h3>' +
+      '<p class="hint"><b>' + list.length + '</b> box' + (list.length === 1 ? '' : 'es') + ' · <b>' + parts + '</b> part line' + (parts === 1 ? '' : 's') + ' · <b>' + pcs + ' pcs</b></p>' +
+      '<p class="hint mono">' + list.map(esc).join(' · ') + '</p>' +
+      '<div class="warn">Everything registered on this rack is deleted: the boxes and bins, the parts and quantities in them, their places and their labels. ' +
+      (pcs ? 'The <b>' + pcs + ' pcs</b> are taken off the stock (History shows "Box deleted"). ' : '') + 'The shelves stay, so you can register the rack again from fresh.<br>This cannot be undone.</div>' +
+      '<label class="lbl" for="clrNo">Type the rack number to confirm</label><input id="clrNo" class="mono" type="text" autocomplete="off" placeholder="' + esc(rackNo(r)) + '">' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big bad" data-x="stay" id="clrGo" disabled>🧹 Clear rack ' + esc(rackNo(r)) + '</button></div>');
+    var want = String(rackNo(r)).replace(/^R/i, '').replace(/^0+/, '').toUpperCase();
+    $('clrNo').oninput = function () { $('clrGo').disabled = this.value.trim().replace(/^R/i, '').replace(/^0+/, '').toUpperCase() !== want; };
+    $('clrGo').onclick = function () {
+      $('clrGo').disabled = true; $('clrNo').disabled = true; var done = 0;
+      var next = function () {
+        if (done >= list.length) {
+          closeModal(); if (rkPick && rkPick.rack === id) resetPick();
+          toast('Rack ' + rackNo(r) + ' cleared.', 'good');
+          doneBanner('🧹 Rack ' + rackNo(r) + ' is empty', list.length + ' boxes deleted' + (pcs ? ' · ' + pcs + ' pcs taken off the stock' : '') + '. Register it again from fresh.');
+          return refresh();
+        }
+        $('clrGo').textContent = 'Deleting ' + (done + 1) + ' of ' + list.length + '…';
+        api('deleteBox', { loc: list[done], device: cfg.device }).then(function () { done++; next(); })
+          .catch(function (e) { $('clrGo').disabled = false; $('clrGo').textContent = '🧹 Try again'; list = list.slice(done); done = 0; toast((e.business ? e.message : 'Deleting needs a connection.') + ' (stopped, tap again to go on)', 'bad'); refresh(); });
+      };
+      next();
+    };
   }
   function askDeletePicked() {
     var list = pickedBoxes(), pcs = 0;
