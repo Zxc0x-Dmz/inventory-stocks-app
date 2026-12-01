@@ -989,3 +989,34 @@ button.busy.busytxt::after { right: auto; left: 12px; width: 18px; height: 18px;
 html.dark .regmodels button { background: #1d232c; }
 html.dark .regmodels button.on { background: #16304f; }
 @media (max-width: 600px) { .regmodels { grid-template-columns: 1fr 1fr; } }
+
+/* Abu Dhabi tab */
+#tab-auh { max-width: 900px; margin: 0 auto; }
+.auhhead { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.auhhead h2 { margin: 4px 0 2px; font-size: 22px; }
+.auhbtns { display: flex; gap: 6px; flex-wrap: wrap; }
+.auhbtns .pvbtn { min-height: 40px; margin: 0; }
+#auhSummary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+#auhSummary .fact { min-width: 0; }
+#auhModels { margin-bottom: 8px; }
+.mchip small { opacity: .7; font-weight: 600; margin-left: 2px; }
+.mdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: #9aa1ab; }
+.m-OK4 .mdot, .mdot.m-OK4 { background: var(--ok4); } .m-NB3 .mdot, .mdot.m-NB3 { background: var(--nb3); } .m-NB2 .mdot, .mdot.m-NB2 { background: var(--nb2); } .m-UNI .mdot, .mdot.m-UNI { background: #c4c9d0; }
+.auhbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.auhbar input { flex: 1 1 220px; }
+.auhbar .seg { margin: 0; flex: 0 0 auto; }
+.auhpart { display: flex; gap: 10px; align-items: flex-start; background: var(--card, #fff); border: 1px solid #e3e7ee; border-left: 6px solid #c4c9d0; border-radius: 12px; padding: 10px; margin: 8px 0; }
+.auhpart.m-OK4 { border-left-color: var(--ok4); } .auhpart.m-NB3 { border-left-color: var(--nb3); } .auhpart.m-NB2 { border-left-color: var(--nb2); }
+.auhpart .pc-ph { width: 56px; height: 56px; flex: none; border-radius: 10px; }
+.auhpart .ot { flex: 1; min-width: 0; }
+.auhpart .ot small { display: block; color: var(--mute); }
+.auhpart .auhq { text-align: right; font-size: 22px; font-weight: 800; white-space: nowrap; }
+.auhpart .auhq small { display: block; font-size: 11px; font-weight: 600; color: var(--mute); }
+.auhat { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.auhct { border: 1px solid #d9cdec; background: #f6f1fc; color: #4a2f78; border-radius: 9px; padding: 5px 9px; font-size: 12.5px; }
+.auhpal h3 { margin: 16px 0 4px; font-size: 17px; }
+.auhpal h3 small { font-weight: 600; color: var(--mute); font-size: 13px; }
+html.dark .auhpart { background: #1d232c; border-color: #2a313b; }
+html.dark .auhct { background: #2a2140; border-color: #4a3a6b; color: #d8c8f5; }
+@media (max-width: 600px) { #auhSummary { grid-template-columns: 1fr 1fr; } .auhbar .seg { width: 100%; } }
+.auhbar .seg button { white-space: nowrap; padding: 10px 14px; }

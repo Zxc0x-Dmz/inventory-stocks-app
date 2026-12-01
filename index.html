@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.13">
+<link rel="stylesheet" href="style.css?v=3.14">
 </head>
 <body>
 <header class="top">
@@ -28,6 +28,7 @@
   <button data-tab="racks"><span>🗄</span>Racks</button>
   <button data-tab="restock"><span>⇪</span>Restock</button>
   <button data-tab="ship"><span>📦</span>Shipments</button>
+  <button data-tab="auh"><span>🏭</span>Abu Dhabi</button>
   <button data-tab="stock"><span>☰</span>Stock</button>
   <button data-tab="count"><span>✓</span>Count<i class="tbadge" id="countBadge" hidden></i></button>
   <button data-tab="labels"><span>▤</span>Labels</button>
@@ -62,6 +63,15 @@
     <div id="shCartons"></div>
     <h3 style="margin:18px 0 6px">Shipments received</h3>
     <div id="shList"></div>
+  </section>
+  <!-- ABU DHABI: the spare parts kept in cartons on pallets at the Abu Dhabi warehouse -->
+  <section id="tab-auh" class="tab">
+    <div class="auhhead"><div><h2>🏭 Abu Dhabi warehouse</h2><p class="hint">Spare parts in cartons on pallets. They count in Stock and in the full count.</p></div>
+      <div class="auhbtns"><button type="button" class="pvbtn" id="auhRecv">＋ Receive into Abu Dhabi</button><button type="button" class="pvbtn" id="auhOld">📋 Register old stock</button></div></div>
+    <div id="auhSummary" class="summary"></div>
+    <div class="chips" id="auhModels"></div>
+    <div class="auhbar"><input id="auhSearch" type="search" placeholder="Search part name, SKU, carton or pallet" autocomplete="off"><div class="seg" id="auhView"><button type="button" data-av="part" class="on">By part</button><button type="button" data-av="pallet">By pallet</button></div></div>
+    <div id="auhList"></div>
   </section>
   <section id="tab-racks" class="tab">
     <div class="filters"><input id="rkSearch" type="search" placeholder="Search a rack, box code, part name or SKU" autocomplete="off"></div>
@@ -376,9 +386,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.13"></script>
-<script src="demo-seed.js?v=3.13"></script>
-<script src="walk3d.js?v=3.13"></script>
-<script src="app.js?v=3.13"></script>
+<script src="core.js?v=3.14"></script>
+<script src="demo-seed.js?v=3.14"></script>
+<script src="walk3d.js?v=3.14"></script>
+<script src="app.js?v=3.14"></script>
 </body>
 </html>

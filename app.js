@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.13 (2026-12-01)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.14 (2026-12-01)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -419,7 +419,7 @@
   /* ---------------- tabs ---------------- */
   var current = 'take';
   /** Mechanics get Parts and Settings. */
-  function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'ship' || t === 'setup' || (t === 'count' && countOpen()); }
+  function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'ship' || t === 'auh' || t === 'setup' || (t === 'count' && countOpen()); }
   var tabTrail = [];   // tabs visited before this one, for the phone's Back button
   function showTab(t, fromBack) {
     if (!tabAllowed(t)) t = 'take';
@@ -446,6 +446,7 @@
     if (current === 'map') renderMap();
     if (current === 'racks') renderRacks();
     if (current === 'ship') renderShip();
+    if (current === 'auh') renderAuh();
     if (current === 'setup') renderSetup();
     fillPhotos();
   }
@@ -1901,6 +1902,78 @@
     }).join('') : '<p class="hint">No shipments received yet.</p>';
   }
   $('shSearch').addEventListener('input', renderShip);
+
+  /* ---------------- ABU DHABI ----------------
+   * Everything in cartons kept at the Abu Dhabi warehouse (place AUH or AUH/P<pallet>): per model, by part or by pallet. */
+  var auhModel = 'ALL', auhView = 'part';
+  function renderAuh() {
+    var cartons = cartonsNow().filter(function (c) { return c.st.site === 'AUH' && c.pcs > 0; });
+    var q = $('auhSearch').value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
+    // every carton line, with its model
+    var lines = [];
+    cartons.forEach(function (c) { c.rows.forEach(function (r) { if (num(r.qty) > 0 && P[r.sku]) lines.push({ c: c, sku: r.sku, p: P[r.sku], qty: num(r.qty) }); }); });
+    var byModel = {}; lines.forEach(function (l) { byModel[l.p.model] = (byModel[l.p.model] || 0) + l.qty; });
+    var pallets = {}; cartons.forEach(function (c) { pallets[c.st.pallet || 0] = 1; });
+    var skus = {}; lines.forEach(function (l) { skus[l.sku] = 1; });
+    var tot = lines.reduce(function (a, l) { return a + l.qty; }, 0);
+    $('auhSummary').innerHTML = '<div class="fact"><small>Pieces</small><b>' + tot.toLocaleString() + '</b></div><div class="fact"><small>Different parts</small><b>' + Object.keys(skus).length + '</b></div>' +
+      '<div class="fact"><small>Cartons</small><b>' + cartons.length + '</b></div><div class="fact"><small>Pallets</small><b>' + Object.keys(pallets).filter(function (k) { return k !== '0'; }).length + '</b></div>';
+    $('auhModels').innerHTML = [['ALL', 'All models', tot]].concat([['OK4', '400C'], ['NB3', 'C1'], ['NB2', 'A200 e-bike'], ['UNI', 'Universal']].map(function (x) { return [x[0], x[1], byModel[x[0]] || 0]; }))
+      .map(function (x) { return '<button type="button" class="chip mchip m-' + x[0] + (auhModel === x[0] ? ' on' : '') + '" data-am="' + x[0] + '">' + (x[0] !== 'ALL' ? '<i class="mdot"></i>' : '') + esc(x[1]) + ' <small>' + x[2].toLocaleString() + ' pcs</small></button>'; }).join('');
+    qsa('#auhModels [data-am]').forEach(function (b) { b.onclick = function () { auhModel = b.dataset.am; renderAuh(); }; });
+    qsa('#auhView [data-av]').forEach(function (b) { b.classList.toggle('on', b.dataset.av === auhView); });
+    var show = lines.filter(function (l) {
+      if (auhModel !== 'ALL' && l.p.model !== auhModel) return false;
+      if (!words.length) return true;
+      var h = (l.p.name + ' ' + codeOf(l.p) + ' ' + l.p.sku + ' ' + l.c.loc + ' pallet ' + (l.c.st.pallet || '') + ' p' + (l.c.st.pallet || '') + ' ' + l.c.doc + ' ' + (MODEL_TAG[l.p.model] || '')).toLowerCase();
+      return words.every(function (w) { return (SEARCH_SAME[w] || [w]).some(function (x) { return h.indexOf(x) >= 0; }); });
+    });
+    var palTxt = function (c) { return c.st.pallet ? 'P' + c.st.pallet : 'no pallet'; };
+    var html = '';
+    if (!cartons.length) html = '<p class="hint">Nothing registered in Abu Dhabi yet. Tap <b>📋 Register old stock</b> for cartons that are already there, or <b>＋ Receive into Abu Dhabi</b> for a new delivery.</p>';
+    else if (!show.length) html = '<p class="hint">Nothing matches.</p>';
+    else if (auhView === 'part') {
+      var g = {};
+      show.forEach(function (l) { (g[l.sku] = g[l.sku] || { p: l.p, qty: 0, at: [] }); g[l.sku].qty += l.qty; g[l.sku].at.push(l); });
+      html = Object.keys(g).sort(function (a, b) { return (g[a].p.model).localeCompare(g[b].p.model) || g[a].p.name.localeCompare(g[b].p.name); }).map(function (k) {
+        var x = g[k], ws = stockOf(k).total - x.qty;
+        return '<div class="auhpart m-' + esc(x.p.model) + '"><span class="pc-ph' + (x.p.photo_id ? '" data-photo="' + esc(x.p.photo_id) + '"' : ' none"') + '></span>' +
+          '<div class="ot"><b>' + esc(x.p.name) + '</b><small class="mono">' + esc(codeOf(x.p)) + ' · ' + esc(MODEL_TAG[x.p.model] || x.p.model) + (ws > 0 ? ' · ' + ws + ' more in the workshop' : '') + '</small>' +
+          '<div class="auhat">' + x.at.map(function (l) { return '<button type="button" class="auhct" data-auc="' + esc(l.c.loc) + '"><b class="mono">' + esc(l.c.loc) + '</b> ' + esc(palTxt(l.c)) + ' · <b>' + l.qty + '</b></button>'; }).join('') + '</div></div>' +
+          '<div class="auhq">' + x.qty.toLocaleString() + '<small>pcs</small></div></div>';
+      }).join('');
+    } else {
+      var pg = {};
+      show.forEach(function (l) { var k = l.c.st.pallet || 0; (pg[k] = pg[k] || {}); (pg[k][l.c.loc] = pg[k][l.c.loc] || { c: l.c, ls: [] }).ls.push(l); });
+      html = Object.keys(pg).sort(function (a, b) { return Number(a || 9999) - Number(b || 9999); }).map(function (k) {
+        var cts = pg[k], pcs = 0; Object.keys(cts).forEach(function (ck) { cts[ck].ls.forEach(function (l) { pcs += l.qty; }); });
+        return '<div class="auhpal"><h3>' + (Number(k) ? '🟫 Pallet ' + k : '🟫 No pallet number') + ' <small>' + Object.keys(cts).length + ' carton' + (Object.keys(cts).length === 1 ? '' : 's') + ' · ' + pcs.toLocaleString() + ' pcs</small></h3>' +
+          Object.keys(cts).sort().map(function (ck) { var x = cts[ck];
+            return '<div class="ctcard auh"><div class="cth"><b class="mono">' + esc(ck) + '</b><span class="ctdoc">' + esc(/OPENING-/.test(x.c.doc) ? '📋 Old stock' : x.c.doc) + '</span></div>' +
+              '<div class="ctlines">' + x.ls.map(function (l) { return '<div><i class="mdot m-' + esc(l.p.model) + '"></i>' + esc(l.p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(l.p)) + '</small> · <b>' + l.qty + ' pcs</b></div>'; }).join('') + '</div>' +
+              '<div class="ctbtns"><button type="button" class="pvbtn" data-auc="' + esc(ck) + '">⋯ Actions</button></div></div>';
+          }).join('') + '</div>';
+      }).join('');
+    }
+    $('auhList').innerHTML = html;
+    qsa('#auhList [data-auc]').forEach(function (b) { b.onclick = function () { auhCarton(b.dataset.auc); }; });
+    setTimeout(fillPhotos, 0);
+  }
+  /** One Abu Dhabi carton: what is in it, and what to do with it. */
+  function auhCarton(loc) {
+    var c = cartonsNow().filter(function (x) { return x.loc === loc; })[0]; if (!c) return;
+    modal('<h3 class="formtitle">📦 ' + esc(loc) + ' · ' + esc(siteText(c.st)) + '</h3><p class="hint">' + esc(/OPENING-/.test(c.doc) ? '📋 Old stock (registered)' : c.doc) + '</p>' +
+      '<div class="ordlist">' + c.rows.filter(function (r) { return num(r.qty) > 0; }).map(function (r) { var p = P[r.sku];
+        return '<div class="ordrow"><span class="pc-ph' + (p.photo_id ? '" data-photo="' + esc(p.photo_id) + '"' : ' none"') + '></span><span class="ot"><b>' + esc(p.name) + '</b><small class="mono">' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + '</small></span><span class="oq">' + num(r.qty) + '<small>pcs</small></span></div>'; }).join('') + '</div>' +
+      '<div class="btns three"><button type="button" class="big" id="aucMove">⇄ Take parts out</button><button type="button" class="big" id="aucSite">🚚 Pallet / place</button><button type="button" class="big" data-x="close">Close</button></div>');
+    $('aucMove').onclick = function () { closeModal(); askMoveParts(loc, renderAuh); };
+    $('aucSite').onclick = function () { closeModal(); askCartonSite(loc); };
+    setTimeout(fillPhotos, 0);
+  }
+  $('auhSearch').addEventListener('input', renderAuh);
+  qsa('#auhView [data-av]').forEach(function (b) { b.onclick = function () { auhView = b.dataset.av; renderAuh(); }; });
+  $('auhRecv').onclick = function () { openReceive({ site: 'AUH' }); };
+  $('auhOld').onclick = function () { openReceive({ site: 'AUH', doc_type: 'OPEN' }); };
   /** Move a carton between the workshop and the Abu Dhabi warehouse, or to another pallet. */
   function askCartonSite(loc) {
     var st = siteOf(loc), site = st.site;
@@ -1927,8 +2000,9 @@
     var m = matchParts(t); return m.length === 1 ? m[0] : null;
   }
   $('shRecv').onclick = function () { openReceive(); };
-  function openReceive() {
+  function openReceive(preset) {
     var f = { doc_type: 'PO', doc_no: '', doc_date: '', received_date: today(), supplier: '', site: 'WS', pallet: '', notes: '', cartons: [] };
+    if (preset) { if (preset.site) f.site = preset.site; if (preset.doc_type) f.doc_type = preset.doc_type; }
     f.cartons.push({ loc: nextCarton(), lines: [{ t: '', q: '' }] });
     var keep = function () {   // read the form back before redrawing
       if (!$('rcNo')) return;
