@@ -941,3 +941,17 @@ html.dark .picbtn { background: #1d232c; border-color: #2f5f9c; color: #a9cfff; 
 .piccam .pvbtn { margin: 0; min-height: 44px; }
 .picsnap { width: 72px; height: 72px; border-radius: 50%; border: 5px solid #fff; background: #e53935; box-shadow: 0 0 0 3px #e53935, 0 4px 12px rgba(0,0,0,.3); flex: none; }
 html.dark .picway { background: #16304f; border-color: #2f5f9c; color: #a9cfff; }
+
+/* photo search running in the background */
+#picPill { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9000; display: flex; align-items: center; gap: 10px;
+  width: min(420px, calc(100vw - 24px)); padding: 8px 10px; border: 0; border-radius: 16px; background: #14181f; color: #fff; text-align: left; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+#picPill:active { transform: translateX(-50%) scale(.98); }
+#picPill img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; background: #333; }
+#picPill span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#picPill b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#picPill small { font-size: 12px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#picPill .x { font-style: normal; padding: 8px 10px; opacity: .7; }
+#picPill.done { background: #17803d; animation: picPulse 1.2s ease-in-out 3; }
+@keyframes picPulse { 50% { box-shadow: 0 0 0 8px rgba(23,128,61,.25), 0 8px 24px rgba(0,0,0,.35); } }
+body:has(#modal:not(.hidden)) #picPill { display: none; }
+body:has(#dragBar) #picPill, body:has(#selBar) #picPill { bottom: calc(140px + env(safe-area-inset-bottom)); }

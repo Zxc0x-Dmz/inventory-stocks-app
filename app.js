@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.09 (2026-12-01)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.10 (2026-12-01)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -528,7 +528,11 @@
     var f = $('modalBody').querySelector('input'); if (f) setTimeout(function () { f.focus(); }, 60);
     setTimeout(fillPhotos, 0);
   }
-  function closeModal() { $('modal').classList.add('hidden'); $('modalBody').innerHTML = ''; }
+  function closeModal() {
+    var wasPic = !!$('picRes');
+    $('modal').classList.add('hidden'); $('modalBody').innerHTML = '';
+    if (wasPic && picState && !picState.hidden) { picState.hidden = true; picPill(); }   // photo search closed by tapping outside / Back: keep it going as the bar
+  }
   $('modal').addEventListener('click', function (e) {
     if (e.target.id === 'modal') { closeModal(); return; }
     var b = e.target.closest('[data-x]');
@@ -1007,46 +1011,78 @@
   }
   setTimeout(function () { if (localStorage.getItem('inv.visUsed')) { var go = function () { visWarm(); }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 8000 }); else go(); } }, 6000);
 
-  function picShow(src) {
-    modal('<h3 class="formtitle">🖼 Search by photo</h3><div class="picq"><img id="picQ" alt=""><div><p class="hint" id="picMsg">Getting the picture matcher ready…</p><div class="picbar"><i id="picBar"></i></div></div></div><div id="picRes" class="ordlist"></div>' +
-      '<div class="btns"><button type="button" class="big" data-x="close">Close</button><button type="button" class="big ok" data-x="stay" id="picAgain">🖼 Another photo</button></div>');
-    $('picQ').src = src;
-    $('picAgain').onclick = function () { picChoose(); };
+  /* The search keeps going when its window is hidden: a small pill at the bottom shows how far it is,
+   * turns green when the matches are found, and opens them again with one tap. */
+  var picState = null;   // {src, msg, frac, top: [{sku, s}], done, hidden}
+  function picShow() {
+    var st = picState; if (!st) return;
+    st.hidden = false; picPill();
+    modal('<h3 class="formtitle">🖼 Search by photo</h3><div class="picq"><img id="picQ" alt=""><div><p class="hint" id="picMsg"></p><div class="picbar"><i id="picBar"></i></div></div></div><div id="picRes" class="ordlist"></div>' +
+      '<div class="btns three"><button type="button" class="big" id="picHide">⤵ Hide</button><button type="button" class="big" data-x="close" id="picClose">Close</button><button type="button" class="big ok" data-x="stay" id="picAgain">🖼 Another</button></div>');
+    $('picQ').src = st.src;
+    $('picHide').onclick = function () { picHide(); };
+    $('picClose').addEventListener('click', function () { if (picState === st) { picState = null; picPill(); } });
+    $('picAgain').onclick = function () { picState = null; picPill(); picChoose(); };
+    picRender();
+  }
+  function picHide() {
+    if (!picState) return;
+    picState.hidden = true; closeModal(); picPill();
+    toast(picState.done ? 'Photo search hidden. Tap the green bar to see it.' : 'Searching in the background. Keep working, the bar turns green when it is done.', 'good');
+  }
+  function picRender() {
+    var st = picState; if (!st) return;
+    if ($('picMsg')) $('picMsg').textContent = st.msg;
+    if ($('picBar')) $('picBar').style.width = Math.round((st.frac || 0) * 100) + '%';
+    if ($('picRes') && $('picRes').dataset.key !== (st.top || []).map(function (x) { return x.sku; }).join()) {
+      $('picRes').dataset.key = (st.top || []).map(function (x) { return x.sku; }).join();
+      $('picRes').innerHTML = (st.top || []).map(function (x, n) {
+        var p = P[x.sku]; if (!p) return '';
+        var sk = stockOf(x.sku), pct = Math.max(1, Math.min(99, Math.round((x.s - .25) / .6 * 100)));
+        return '<button type="button" class="ordrow" data-pick="' + esc(x.sku) + '"><span class="pc-ph" data-photo="' + esc(p.photo_id) + '"></span>' +
+          '<span class="ot"><b>' + esc(p.name) + '</b><small class="mono">' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + ' · ' + (sk.total > 0 ? sk.total + ' in stock' : 'none in stock') + '</small></span>' +
+          '<span class="oq' + (n === 0 ? ' best' : '') + '">' + pct + '%<small>match</small></span></button>';
+      }).join('');
+      qsa('#picRes [data-pick]').forEach(function (bt) { bt.onclick = function () { picState = null; picPill(); closeModal(); showTab('take'); openPart(bt.dataset.pick); }; });
+      setTimeout(fillPhotos, 0);
+    }
+    picPill();
+  }
+  /** The bar at the bottom while the search window is hidden. */
+  function picPill() {
+    var st = picState, el = $('picPill');
+    if (!st || !st.hidden) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('button'); el.type = 'button'; el.id = 'picPill'; document.body.appendChild(el); el.onclick = function () { picShow(); }; }
+    el.className = st.done ? 'done' : '';
+    el.innerHTML = '<img alt="" src="' + st.src + '"><span>' + (st.done
+      ? (st.top && st.top.length ? '<b>✅ Photo search done</b><small>' + esc((P[st.top[0].sku] || {}).name || '') + ' and ' + (st.top.length - 1) + ' more · tap to see</small>' : '<b>Photo search done</b><small>tap to see</small>')
+      : '<b>🔎 Searching by photo… ' + Math.round((st.frac || 0) * 100) + '%</b><small>keep working · tap to open</small>') + '</span><i class="x" title="Stop">✕</i>';
+    el.querySelector('.x').onclick = function (e) { e.stopPropagation(); picState = null; picPill(); };
   }
   function picSearch(file) {
     if (!file || !/^image\//.test(file.type || 'image/')) return toast('Choose a picture', 'bad');
     picRun(URL.createObjectURL(file));
   }
   function picRun(src) {
-    picShow(src);
-    var msg = function (t, f) { if ($('picMsg')) $('picMsg').textContent = t; if ($('picBar')) $('picBar').style.width = Math.round((f || 0) * 100) + '%'; };
-    var q, shown = '';
-    var show = function (final) {
-      if (!$('picRes') || !q) return;
-      var top = visRank(q), key = top.map(function (x) { return x.sku; }).join();
-      if (!top.length) { if (final) msg('No part photos yet. Add photos to parts first (Setup → Part photos).', 0); return; }
-      if (key === shown) return; shown = key;
-      $('picRes').innerHTML = top.map(function (x, n) {
-        var p = P[x.sku], st = stockOf(x.sku), pct = Math.max(1, Math.min(99, Math.round((x.s - .25) / .6 * 100)));
-        return '<button type="button" class="ordrow" data-pick="' + esc(x.sku) + '"><span class="pc-ph" data-photo="' + esc(p.photo_id) + '"></span>' +
-          '<span class="ot"><b>' + esc(p.name) + '</b><small class="mono">' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + ' · ' + (st.total > 0 ? st.total + ' in stock' : 'none in stock') + '</small></span>' +
-          '<span class="oq' + (n === 0 ? ' best' : '') + '">' + pct + '%<small>match</small></span></button>';
-      }).join('');
-      qsa('#picRes [data-pick]').forEach(function (b) { b.onclick = function () { closeModal(); showTab('take'); openPart(b.dataset.pick); }; });
-      setTimeout(fillPhotos, 0);
-    };
+    var st = picState = { src: src, msg: 'Getting the picture matcher ready…', frac: 0, top: [], done: false, hidden: false };
+    picShow();
+    var upd = function (msg, frac) { if (picState !== st) return; if (msg != null) st.msg = msg; if (frac != null) st.frac = frac; picRender(); };
+    var q;
+    var rank = function () { if (picState === st && q) st.top = visRank(q); };
     Promise.all([visLoad(), visReadAll()]).then(function () {
-      msg('Looking at your picture…', .1);
+      upd('Looking at your picture…', .1);
       return imgOf(src);
     }).then(function (img) {
       q = [visVec(img, 1), visVec(img, .7)];   // whole picture and the middle (the part is usually in the middle)
-      show(false);   // at once, from the photos already learned
-      return visBuild(function (d, n) { msg('Learning new part photos ' + d + ' of ' + n + ' (only once)…', d / n); if (d % 20 === 0) show(false); });
+      rank(); upd(null, null);                 // at once, from the photos already learned
+      return visBuild(function (d, n) { if (d % 20 === 0) rank(); upd('Learning new part photos ' + d + ' of ' + n + ' (only once)…', d / n); });
     }).then(function () {
-      if (!$('picRes')) return;
-      show(true); if (shown) msg('Closest parts first. Tap the right one.', 1);
+      if (picState !== st) return;
+      rank(); st.done = true;
+      upd(st.top.length ? 'Closest parts first. Tap the right one.' : 'No part photos yet. Add photos to parts first (Setup → Part photos).', 1);
+      if (st.hidden) { try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {} beep(true); }
     }).catch(function (e) {
-      msg((e && e.message ? e.message + '. ' : '') + 'The first photo search needs internet (to get the matcher).', 0);
+      st.done = true; upd((e && e.message ? e.message + '. ' : '') + 'The first photo search needs internet (to get the matcher).', 0);
     });
   }
   /** Live camera: aim at the part, tap the round button. */
