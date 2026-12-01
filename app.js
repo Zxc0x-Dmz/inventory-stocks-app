@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.14 (2026-12-01)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.15 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -1751,9 +1751,11 @@
     return snap.parts.map(function (p) {
       var locs = BY[p.sku] || [], bins = locs.filter(function (l) { return l.type === 'BIN'; }), totes = locs.filter(function (l) { return l.type === 'TOTE'; });
       var binQty = bins.reduce(function (a, l) { return a + num(l.qty); }, 0), toteQty = totes.reduce(function (a, l) { return a + num(l.qty); }, 0);
-      var min = reorderLevel_(p), pr = price(p);
-      return { p: p, bins: bins, totes: totes, binQty: binQty, toteQty: toteQty, min: min, low: locs.length > 0 && binQty + toteQty <= min,
-        value: pr == null ? null : pr * (binQty + toteQty) };
+      var cartons = locs.filter(function (l) { return l.type === 'CARTON' || isCarton_(l.loc); }), ctQty = 0, auhQty = 0;
+      cartons.forEach(function (l) { var q = num(l.qty); ctQty += q; if (siteOf(l.loc).site === 'AUH') auhQty += q; });
+      var total = binQty + toteQty + ctQty, min = reorderLevel_(p), pr = price(p);
+      return { p: p, bins: bins, totes: totes, cartons: cartons, binQty: binQty, toteQty: toteQty, ctQty: ctQty, auhQty: auhQty, total: total, min: min, low: locs.length > 0 && total <= min,
+        value: pr == null ? null : pr * total };
     });
   }
   function renderStock() {
@@ -1765,7 +1767,7 @@
     var rows = partRows().filter(function (r) {
       if (stockModel && !fitsModel(r.p, stockModel)) return false;
       if (low && !r.low) return false;
-      if (stocked && !r.bins.length && !r.totes.length) return false;
+      if (stocked && !r.bins.length && !r.totes.length && !r.cartons.length) return false;
       if (q) {
         var hay = (r.p.sku + ' ' + r.p.name + ' ' + r.p.ns_sku + ' ' + r.p.tier_code + ' ' + (r.p.notes || '') + ' ' + r.bins.concat(r.totes).map(function (l) { return l.loc; }).join(' ')).toLowerCase();
         if (hay.indexOf(q) < 0) return false;
@@ -1775,22 +1777,25 @@
     rows.sort(function (a, b) { return (b.low - a.low) || a.p.sku.localeCompare(b.p.sku); });
     var tb = rows.reduce(function (a, r) { return a + r.binQty; }, 0), tt = rows.reduce(function (a, r) { return a + r.toteQty; }, 0);
     var tv = rows.reduce(function (a, r) { return a + (r.value || 0); }, 0);
-    var noPrice = rows.filter(function (r) { return r.value == null && r.binQty + r.toteQty > 0; }).length;
+    var noPrice = rows.filter(function (r) { return r.value == null && r.total > 0; }).length, tc = rows.reduce(function (a, r) { return a + r.ctQty; }, 0), ta = rows.reduce(function (a, r) { return a + r.auhQty; }, 0);
     $('stockSummary').innerHTML =
       '<div class="fact"><small>Parts shown</small><b>' + rows.length + '</b></div>' +
       '<div class="fact"><small>Units in picking bins</small><b>' + tb.toLocaleString() + '</b></div>' +
       '<div class="fact"><small>Units in sealed totes</small><b>' + tt.toLocaleString() + '</b></div>' +
+      (tc ? '<div class="fact"><small>Units in cartons' + (ta ? ' (' + ta.toLocaleString() + ' in Abu Dhabi)' : '') + '</small><b>' + tc.toLocaleString() + '</b></div>' : '') +
       '<div class="fact' + (rows.some(function (r) { return r.low; }) ? ' low' : '') + '"><small>Low stock</small><b>' + rows.filter(function (r) { return r.low; }).length + '</b></div>' +
       '<div class="fact"><small>Stock value' + (noPrice ? ' (' + noPrice + ' parts have no price)' : '') + '</small><b>' + money(tv) + '</b><small>' + money(tv * AED_PER_EUR, 'AED') + '</small></div>';
     var show = rows.slice(0, 400);
-    $('stockTable').innerHTML = '<thead><tr><th></th><th>SKU</th><th>Part</th><th>Bin</th><th class="n">In bin</th><th class="n">Order at</th><th class="n">Totes</th><th class="n">Total</th><th class="n">Value €</th></tr></thead><tbody>' +
+    $('stockTable').innerHTML = '<thead><tr><th></th><th>SKU</th><th>Part</th><th>Bin</th><th class="n">In bin</th><th class="n">Order at</th><th class="n">Totes + cartons</th><th class="n">Total</th><th class="n">Value €</th></tr></thead><tbody>' +
       show.map(function (r) {
         return '<tr class="' + (r.low ? 'low' : '') + '" data-sku="' + esc(r.p.sku) + '"><td><span class="swatch sw-' + esc(r.p.model) + '" style="height:18px;display:block"></span></td>' +
           '<td class="mono">' + esc(codeOf(r.p)) + '</td><td>' + esc(r.p.name) + (r.low ? ' <span class="pill err">LOW</span>' : '') + '</td>' +
           '<td class="mono">' + esc(r.bins.map(function (l) { return l.loc; }).join(', ') || '—') + '</td>' +
-          '<td class="n bin">' + r.binQty + '</td><td class="n">' + r.min + '</td><td class="n">' + r.toteQty + '</td><td class="n">' + (r.binQty + r.toteQty) + '</td><td class="n">' + (r.value == null ? '<span class="hint">—</span>' : r.value.toFixed(2)) + '</td></tr>';
+          '<td class="n bin">' + r.binQty + '</td><td class="n">' + r.min + '</td><td class="n">' + (r.toteQty + r.ctQty) + '</td><td class="n">' + r.total + '</td><td class="n">' + (r.value == null ? '<span class="hint">—</span>' : r.value.toFixed(2)) + '</td></tr>';
       }).join('') + '</tbody>' + (rows.length > show.length ? '<tfoot><tr><td colspan="9" class="hint">Showing 400 of ' + rows.length + '. Search to narrow down.</td></tr></tfoot>' : '');
     qsa('#stockTable tbody tr').forEach(function (tr) { tr.onclick = function () { partDetail(tr.dataset.sku); }; });
+    var rr = reportRows(), rt = reportTotals(rr);
+    $('repSum').innerHTML = rr.length ? '<details class="more" open><summary>Total per model and group (all stock)</summary><div class="tablewrap">' + repSummaryHtml(rr, rt).replace('<h2 class="rsumh">Summary · total per model and group</h2>', '') + '</div></details>' : '';
   }
   /* ---------------- BOXES: what is inside every blue bin and white box ----------------
    * One card per box: code, kind, model colour, total pieces, and each part inside (name, SKU, pieces).
@@ -3334,31 +3339,64 @@
    * CSV for Excel, PDF through the print window ("Save as PDF"). */
   function reportRows() {
     var order = { OK4: 0, NB3: 1, NB2: 2, UNI: 3 };
-    return partRows().filter(function (r) { return r.binQty + r.toteQty > 0; }).map(function (r) {
-      var qty = r.binQty + r.toteQty, pr = price(r.p);
-      return { p: r.p, qty: qty, price: pr, eur: pr == null ? null : pr * qty, aed: pr == null ? null : pr * qty * AED_PER_EUR,
-        where: r.bins.concat(r.totes).filter(function (l) { return num(l.qty) > 0; }).map(function (l) { return l.loc + ' (' + num(l.qty) + ')'; }).join(', ') };
+    return partRows().filter(function (r) { return r.total > 0; }).map(function (r) {
+      var qty = r.total, pr = price(r.p);
+      return { p: r.p, qty: qty, auh: r.auhQty, price: pr, eur: pr == null ? null : pr * qty, aed: pr == null ? null : pr * qty * AED_PER_EUR,
+        where: r.bins.concat(r.totes, r.cartons).filter(function (l) { return num(l.qty) > 0; }).map(function (l) { return l.loc + (isCarton_(l.loc) && siteOf(l.loc).site === 'AUH' ? ' AUH' : '') + ' (' + num(l.qty) + ')'; }).join(', ') };
     }).sort(function (a, b) { return (order[a.p.model] - order[b.p.model]) || a.p.name.localeCompare(b.p.name); });
   }
   function reportTotals(rows) {
     return { parts: rows.length, units: rows.reduce(function (a, r) { return a + r.qty; }, 0),
       eur: rows.reduce(function (a, r) { return a + (r.eur || 0); }, 0), noPrice: rows.filter(function (r) { return r.price == null; }).length };
   }
+  var REP_MODELS = [['OK4', '400C'], ['NB3', 'C1'], ['NB2', 'A200 e-bike'], ['UNI', 'Universal']];
+  /** Totals at the end of the report: per model, and per model and part group. */
+  function reportSummary(rows) {
+    var add = function (o, r) { o.parts++; o.units += r.qty; o.auh += r.auh || 0; o.eur += r.eur || 0; if (r.price == null) o.noPrice++; return o; };
+    var blank = function () { return { parts: 0, units: 0, auh: 0, eur: 0, noPrice: 0 }; };
+    var models = {}, groups = {};
+    rows.forEach(function (r) {
+      add(models[r.p.model] = models[r.p.model] || blank(), r);
+      var k = r.p.model + '|' + r.p.system; add(groups[k] = groups[k] || blank(), r);
+    });
+    var out = [];
+    REP_MODELS.forEach(function (m) {
+      if (!models[m[0]]) return;
+      out.push({ model: m[1], group: '', t: models[m[0]], head: true });
+      Object.keys(SYSTEMS).forEach(function (sy) { var g = groups[m[0] + '|' + sy]; if (g) out.push({ model: m[1], group: SYSTEMS[sy], t: g }); });
+      Object.keys(groups).forEach(function (k) { var a = k.split('|'); if (a[0] === m[0] && !SYSTEMS[a[1]]) out.push({ model: m[1], group: a[1] || 'Other', t: groups[k] }); });
+    });
+    return out;
+  }
   function modelLabel(p) { return (MODEL_TAG[p.model] || p.model) + ' · ' + ((MODELS[p.model] || {}).name || ''); }
   function f2(v) { return v == null ? '' : (Math.round(v * 100) / 100).toFixed(2); }
   $('repCsv').onclick = function () {
     var rows = reportRows(); if (!rows.length) return toast('No parts in stock to export', 'bad');
     var q = function (v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var lines = [['NetSuite SKU', 'Name', 'Model', 'Quantity', 'Unit price (EUR)', 'Value (EUR)', 'Value (AED)', 'HS code', 'Where (box: qty)', 'Internal code'].join(',')];
-    rows.forEach(function (r) { lines.push([codeOf(r.p), r.p.name, modelLabel(r.p), r.qty, f2(r.price), f2(r.eur), f2(r.aed), r.p.hs_code || '', r.where, r.p.sku].map(q).join(',')); });
-    var t = reportTotals(rows);
-    lines.push(''); lines.push(['TOTAL', t.parts + ' parts', '', t.units, '', f2(t.eur), f2(t.eur * AED_PER_EUR), '', t.noPrice ? t.noPrice + ' parts have no price (not in the total)' : '', ''].map(q).join(','));
+    var lines = [['Model', 'Group', 'Name', 'NetSuite SKU', 'Quantity', 'of which in Abu Dhabi', 'Unit price (EUR)', 'Value (EUR)', 'Value (AED)', 'HS code', 'Where (box: qty)', 'Internal code'].join(',')];
+    rows.forEach(function (r) { lines.push([MODEL_TAG[r.p.model] || r.p.model, SYSTEMS[r.p.system] || r.p.system, r.p.name, codeOf(r.p), r.qty, r.auh || '', f2(r.price), f2(r.eur), f2(r.aed), r.p.hs_code || '', r.where, r.p.sku].map(q).join(',')); });
+    var t = reportTotals(rows), auhT = rows.reduce(function (a, r) { return a + (r.auh || 0); }, 0);
+    lines.push(''); lines.push(['SUMMARY'].join(','));
+    lines.push(['Model', 'Group', 'Different parts', 'Pieces', 'of which in Abu Dhabi', 'Value (EUR)', 'Value (AED)', 'Parts without a price'].map(q).join(','));
+    reportSummary(rows).forEach(function (x) {
+      lines.push([x.head ? x.model + ' TOTAL' : x.model, x.group, x.t.parts, x.t.units, x.t.auh || '', f2(x.t.eur), f2(x.t.eur * AED_PER_EUR), x.t.noPrice || ''].map(q).join(','));
+    });
+    lines.push(''); lines.push(['GRAND TOTAL', 'all models', t.parts, t.units, auhT || '', f2(t.eur), f2(t.eur * AED_PER_EUR), t.noPrice ? t.noPrice + ' parts have no price (not in the value)' : ''].map(q).join(','));
     lines.push(['Report date', today(), 'Made by', cfg.user || ''].map(q).join(','));
     var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Stock report ' + today() + '.csv';
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast('Stock report saved: ' + rows.length + ' parts in stock', 'good');
   };
+  function repSummaryHtml(rows, t) {
+    var auhT = rows.reduce(function (a, r) { return a + (r.auh || 0); }, 0);
+    return '<h2 class="rsumh">Summary · total per model and group</h2><table class="rsumt"><thead><tr><th>Model</th><th>Group</th><th class="n">Parts</th><th class="n">Pieces</th><th class="n">in AUH</th><th class="n">Value €</th><th class="n">Value AED</th></tr></thead><tbody>' +
+      reportSummary(rows).map(function (x) {
+        return '<tr class="' + (x.head ? 'mh' : '') + '"><td>' + (x.head ? '<b>' + esc(x.model) + '</b>' : '') + '</td><td>' + (x.head ? '<b>All groups</b>' : esc(x.group)) + '</td><td class="n">' + x.t.parts + '</td><td class="n">' + x.t.units.toLocaleString() + '</td><td class="n">' + (x.t.auh || '') + '</td>' +
+          '<td class="n">' + money(x.t.eur) + (x.t.noPrice ? ' <small>(' + x.t.noPrice + ' no price)</small>' : '') + '</td><td class="n">' + money(x.t.eur * AED_PER_EUR, 'AED') + '</td></tr>';
+      }).join('') +
+      '</tbody><tfoot><tr><td colspan="2">GRAND TOTAL · all models</td><td class="n">' + t.parts + '</td><td class="n">' + t.units.toLocaleString() + '</td><td class="n">' + (auhT || '') + '</td><td class="n">' + money(t.eur) + '</td><td class="n">' + money(t.eur * AED_PER_EUR, 'AED') + '</td></tr></tfoot></table>';
+  }
   $('repPdf').onclick = function () {
     var rows = reportRows(); if (!rows.length) return toast('No parts in stock to export', 'bad');
     var t = reportTotals(rows);
@@ -3366,12 +3404,13 @@
       '<p>Parts in stock (quantity above 0), all models. Made by ' + esc(cfg.user || '') + '.</p>' +
       '<p class="rsum"><b>' + t.parts + '</b> parts · <b>' + t.units.toLocaleString() + '</b> units · value <b>' + money(t.eur) + '</b> / <b>' + money(t.eur * AED_PER_EUR, 'AED') + '</b>' +
       (t.noPrice ? ' · ' + t.noPrice + ' parts have no price (not in the value)' : '') + '</p>' +
-      '<table><thead><tr><th>NetSuite SKU</th><th>Name</th><th>Model</th><th class="n">Qty</th><th class="n">Unit €</th><th class="n">Value €</th><th class="n">Value AED</th><th>HS code</th><th>Where</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>Model</th><th>Name</th><th>NetSuite SKU</th><th class="n">Qty</th><th class="n">in AUH</th><th class="n">Unit €</th><th class="n">Value €</th><th class="n">Value AED</th><th>HS code</th><th>Where</th></tr></thead><tbody>' +
       rows.map(function (r) {
-        return '<tr><td class="mono">' + esc(codeOf(r.p)) + '</td><td>' + esc(r.p.name) + '</td><td>' + esc(MODEL_TAG[r.p.model] || r.p.model) + '</td><td class="n">' + r.qty + '</td>' +
+        return '<tr><td>' + esc(MODEL_TAG[r.p.model] || r.p.model) + '</td><td>' + esc(r.p.name) + '</td><td class="mono">' + esc(codeOf(r.p)) + '</td><td class="n">' + r.qty + '</td><td class="n">' + (r.auh || '') + '</td>' +
           '<td class="n">' + f2(r.price) + '</td><td class="n">' + f2(r.eur) + '</td><td class="n">' + f2(r.aed) + '</td><td class="mono">' + esc(r.p.hs_code || '') + '</td><td class="w">' + esc(r.where) + '</td></tr>';
       }).join('') +
-      '</tbody><tfoot><tr><td colspan="3">TOTAL · ' + t.parts + ' parts</td><td class="n">' + t.units + '</td><td></td><td class="n">' + f2(t.eur) + '</td><td class="n">' + f2(t.eur * AED_PER_EUR) + '</td><td colspan="2"></td></tr></tfoot></table></div>';
+      '</tbody><tfoot><tr><td colspan="3">TOTAL · ' + t.parts + ' parts</td><td class="n">' + t.units + '</td><td class="n">' + (rows.reduce(function (a, r) { return a + (r.auh || 0); }, 0) || '') + '</td><td></td><td class="n">' + f2(t.eur) + '</td><td class="n">' + f2(t.eur * AED_PER_EUR) + '</td><td colspan="2"></td></tr></tfoot></table>' +
+      repSummaryHtml(rows, t) + '</div>';
     toast('In the print window choose "Save as PDF"', 'good');
     setTimeout(function () { window.print(); }, 300);
   };

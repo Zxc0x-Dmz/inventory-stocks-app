@@ -1020,3 +1020,14 @@ html.dark .auhpart { background: #1d232c; border-color: #2a313b; }
 html.dark .auhct { background: #2a2140; border-color: #4a3a6b; color: #d8c8f5; }
 @media (max-width: 600px) { #auhSummary { grid-template-columns: 1fr 1fr; } .auhbar .seg { width: 100%; } }
 .auhbar .seg button { white-space: nowrap; padding: 10px 14px; }
+
+/* stock report: totals per model and group */
+.rsumt { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 6px 0 12px; }
+.rsumt th, .rsumt td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.rsumt .n { text-align: right; white-space: nowrap; }
+.rsumt tr.mh td { background: #f1f4f9; border-top: 2px solid #c9d2df; }
+.rsumt tfoot td { font-weight: 800; border-top: 2px solid #14181f; background: #fff8e1; }
+.rsumh { font-size: 16px; margin: 18px 0 4px; page-break-before: auto; }
+#repSum { margin: 8px 0 12px; }
+html.dark .rsumt tr.mh td { background: #1d2630; } html.dark .rsumt tfoot td { background: #2b2614; }
+@media print { .rsumt { page-break-inside: avoid; } }
