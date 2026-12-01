@@ -927,3 +927,17 @@ html.dark .picbtn { background: #1d232c; border-color: #2f5f9c; color: #a9cfff; 
   .picbtn span { font-size: 18px; line-height: 1.1; }
   .scanbtn { padding: 0 12px; }
 }
+
+/* search by photo: choose the way, live camera */
+.picways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+.picway { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 10px; border: 1.5px solid #c9d6ea; border-radius: 14px; background: #f5f9ff; color: #0b4ea3; }
+.picway span { font-size: 34px; line-height: 1; }
+.picway b { font-size: 16px; }
+.picway small { color: var(--mute); font-size: 12px; }
+#picCamBox { position: relative; width: 100%; aspect-ratio: 3/4; max-height: 60vh; background: #111; border-radius: 14px; overflow: hidden; }
+#picCamBox video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.picaim { position: absolute; inset: 18% 14%; border: 3px dashed rgba(255,255,255,.85); border-radius: 18px; pointer-events: none; }
+.piccam { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.piccam .pvbtn { margin: 0; min-height: 44px; }
+.picsnap { width: 72px; height: 72px; border-radius: 50%; border: 5px solid #fff; background: #e53935; box-shadow: 0 0 0 3px #e53935, 0 4px 12px rgba(0,0,0,.3); flex: none; }
+html.dark .picway { background: #16304f; border-color: #2f5f9c; color: #a9cfff; }

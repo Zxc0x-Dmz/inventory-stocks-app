@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.08 (2026-12-01)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.09 (2026-12-01)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -892,20 +892,30 @@
   $('scanInput').addEventListener('input', function () { gridLimit = 48; renderTake(); });
 
   /* ---------------- Search by photo ----------------
-   * Runs on this device: an image model (MobileNet, loaded the first time it is used, about 15 MB) turns every part photo
-   * into a "fingerprint"; a new picture is compared with all of them and the closest parts are shown.
-   * Fingerprints are kept in Cache Storage ('stocks-vis-v1'), so only new or changed photos are learned again. */
-  var VIS_CACHE = 'stocks-vis-v1', visModel = null, visLoading = null, visIndex = {};   // visIndex: photo id -> {len, v: Float32Array}
-  function loadScript(src) {
-    return new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { bad(new Error('Could not load ' + src.split('/').slice(-1)[0])); }; document.head.appendChild(s); });
-  }
+   * Runs on this device: an image model (MobileNet) turns every part photo into a "fingerprint"; a new picture is compared
+   * with all of them and the closest parts are shown.
+   * Fast after the first time: the model is kept on the device (IndexedDB, ~14 MB) and so are the fingerprints
+   * (Cache Storage 'stocks-vis-v1'); only new or changed photos are learned.  The matcher gets ready in the background
+   * while the camera is open, and on later app starts once it has been used on this device. */
+  var VIS_CACHE = 'stocks-vis-v1', VIS_IDB = 'indexeddb://stocks-mobilenet-v2', visModel = null, visLoading = null;
+  var visIndex = {}, visIndexLoaded = null, visBuilding = null;   // visIndex: photo id -> {tag, v: Float32Array}
   function visLoad() {
     if (visModel) return Promise.resolve(visModel);
     if (visLoading) return visLoading;
-    return (visLoading = (window.tf ? Promise.resolve() : loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js'))
-      .then(function () { return window.mobilenet ? null : loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js'); })
-      .then(function () { return window.mobilenet.load({ version: 2, alpha: 1.0 }); })
-      .then(function (m) { visModel = m; return m; }, function (e) { visLoading = null; throw e; }));
+    var fromHub = false;
+    return (visLoading = loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js')
+      .then(function () { return loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js'); })
+      .then(function () {   // the copy kept on this device first (0.1 s), else download it once (~14 MB) and keep it
+        return window.mobilenet.load({ version: 2, alpha: 1.0, modelUrl: VIS_IDB, inputRange: [0, 1] })
+          .catch(function () { fromHub = true; return window.mobilenet.load({ version: 2, alpha: 1.0 }); });
+      })
+      .then(function (m) {
+        visModel = m;
+        if (fromHub) m.model.save(VIS_IDB).catch(function () {});
+        var c = document.createElement('canvas'); c.width = c.height = 224; m.infer(c, true).dispose();   // warm up (first run is slow)
+        try { localStorage.setItem('inv.visUsed', '1'); } catch (e) {}
+        return m;
+      }, function (e) { visLoading = null; throw e; }));
   }
   function imgOf(src) {
     return new Promise(function (ok, bad) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { bad(new Error('Not a picture')); }; i.src = src; });
@@ -914,7 +924,7 @@
   function visCanvas(img, frac) {
     var c = document.createElement('canvas'); c.width = c.height = 224; var g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, 224, 224);
-    var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    var w = img.naturalWidth || img.videoWidth || img.width, h = img.naturalHeight || img.videoHeight || img.height;
     if (frac >= 1) { var s = 224 / Math.max(w, h); g.drawImage(img, (224 - w * s) / 2, (224 - h * s) / 2, w * s, h * s); }
     else { var side = Math.min(w, h) * frac; g.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, 224, 224); }
     return c;
@@ -928,76 +938,156 @@
   }
   function visKey(id) { return new URL('__vis/' + encodeURIComponent(id), location.href).href; }
   function visCacheOk() { return window.caches && /^https?:/.test(location.protocol); }
-  function visGet(id, len) {
-    if (visIndex[id] && visIndex[id].len === len) return Promise.resolve(visIndex[id].v);
-    if (!visCacheOk()) return Promise.resolve(null);
-    return caches.open(VIS_CACHE).then(function (c) { return c.match(visKey(id)); }).then(function (r) {
-      if (!r || r.headers.get('X-Len') !== String(len)) return null;
-      return r.arrayBuffer().then(function (b) { var v = new Float32Array(b); visIndex[id] = { len: len, v: v }; return v; });
-    }).catch(function () { return null; });
+  /** Which copy of a photo a fingerprint belongs to (changes when the photo is replaced). */
+  function visTag(id) { return String(load('inv.photoVer', {})[id] || ''); }
+  /** All saved fingerprints, read in one go. */
+  function visReadAll() {
+    if (visIndexLoaded) return visIndexLoaded;
+    if (!visCacheOk()) return (visIndexLoaded = Promise.resolve());
+    return (visIndexLoaded = caches.open(VIS_CACHE).then(function (c) {
+      return c.keys().then(function (ks) {
+        return Promise.all(ks.map(function (k) {
+          return c.match(k).then(function (r) {
+            var id = decodeURIComponent(k.url.split('/__vis/')[1] || ''), tag = r.headers.get('X-Tag');
+            return r.arrayBuffer().then(function (b) { if (id && tag != null) visIndex[id] = { tag: tag, v: new Float32Array(b) }; });
+          });
+        }));
+      });
+    }).catch(function () {}));
   }
-  function visPut(id, len, v) {
-    visIndex[id] = { len: len, v: v };
-    if (visCacheOk()) caches.open(VIS_CACHE).then(function (c) { return c.put(visKey(id), new Response(v.buffer.slice(0), { headers: { 'X-Len': String(len) } })); }).catch(function () {});
+  function visPut(id, tag, v) {
+    visIndex[id] = { tag: tag, v: v };
+    if (visCacheOk()) caches.open(VIS_CACHE).then(function (c) { return c.put(visKey(id), new Response(v.buffer.slice(0), { headers: { 'X-Tag': tag } })); }).catch(function () {});
   }
-  /** Learns every part photo not learned yet.  progress(done, total). */
-  function visBuild(progress) {
+  function visList() {
     var list = [];
-    (snap.parts || []).forEach(function (p) { photosOf(p).forEach(function (id) { list.push({ sku: p.sku, id: id }); }); });
-    var i = 0, out = [];
-    var step = function () {
-      if (i >= list.length) return Promise.resolve(out);
-      var it = list[i++];
-      if (i % 4 === 0) progress(i, list.length);
-      return getPhoto(it.id).then(function (d) {
-        if (!d) return null;
-        return visGet(it.id, d.length).then(function (v) {
-          if (v) return v;
-          return imgOf(d).then(function (img) { var v2 = visVec(img, 1); visPut(it.id, d.length, v2); return v2; });
-        });
-      }).then(function (v) { if (v) out.push({ sku: it.sku, v: v }); }, function () {})
-        .then(function () { return i % 8 === 0 ? new Promise(function (ok) { setTimeout(ok, 0); }) : null; })   // let the screen breathe
-        .then(step);
-    };
-    return step();
+    (snap.parts || []).forEach(function (p) { if (P[p.sku]) photosOf(p).forEach(function (id) { list.push({ sku: p.sku, id: id }); }); });
+    return list;
   }
-  function visDot(a, b) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
-  function picSearch(file) {
-    if (!file || !/^image\//.test(file.type || 'image/')) return toast('Choose a picture', 'bad');
-    var url = URL.createObjectURL(file);
+  /** Learns the part photos that have no fingerprint yet.  progress(done, total) after each one. */
+  function visBuild(progress) {
+    if (visBuilding) { if (progress) visBuilding.listeners.push(progress); return visBuilding.run; }
+    var listeners = progress ? [progress] : [];
+    var run = Promise.all([visLoad(), visReadAll()]).then(function () {
+      var todo = visList().filter(function (it) { var x = visIndex[it.id]; return !x || x.tag !== visTag(it.id); });
+      if (!todo.length) return;
+      if (todo.length > 5 && mode() !== 'DEMO') syncPhotos(true);   // many to learn: download the photos in bulk (40 per request), not one by one
+      var i = 0;
+      var step = function () {
+        if (i >= todo.length) return;
+        var it = todo[i++];
+        return getPhoto(it.id).then(function (d) {
+          if (!d) return;
+          return imgOf(d).then(function (img) { visPut(it.id, visTag(it.id), visVec(img, 1)); });
+        }).catch(function () {}).then(function () {
+          listeners.forEach(function (f) { f(i, todo.length); });
+          return i % 6 === 0 ? new Promise(function (ok) { setTimeout(ok, 0); }) : null;   // let the screen breathe
+        }).then(step);
+      };
+      return step();
+    });
+    visBuilding = { run: run, listeners: listeners };
+    return run.then(function () { visBuilding = null; }, function (e) { visBuilding = null; throw e; });
+  }
+  function visDot(a, b) { var s = 0, n = Math.min(a.length, b.length); for (var i = 0; i < n; i++) s += a[i] * b[i]; return s; }
+  /** The closest parts for the query fingerprints q, from everything learned so far. */
+  function visRank(q) {
+    var best = {};
+    visList().forEach(function (it) {
+      var x = visIndex[it.id]; if (!x) return;
+      var sc = Math.max(visDot(q[0], x.v), visDot(q[1], x.v));
+      if (!(best[it.sku] >= sc)) best[it.sku] = sc;
+    });
+    return Object.keys(best).sort(function (a, b) { return best[b] - best[a]; }).slice(0, 8).map(function (k) { return { sku: k, s: best[k] }; });
+  }
+  /** Get ready quietly: on app start (once used on this device) and when the camera opens. */
+  function visWarm() {
+    if (!signedIn() || (navigator.connection && navigator.connection.saveData)) return;
+    visBuild().catch(function () {});
+  }
+  setTimeout(function () { if (localStorage.getItem('inv.visUsed')) { var go = function () { visWarm(); }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 8000 }); else go(); } }, 6000);
+
+  function picShow(src) {
     modal('<h3 class="formtitle">🖼 Search by photo</h3><div class="picq"><img id="picQ" alt=""><div><p class="hint" id="picMsg">Getting the picture matcher ready…</p><div class="picbar"><i id="picBar"></i></div></div></div><div id="picRes" class="ordlist"></div>' +
       '<div class="btns"><button type="button" class="big" data-x="close">Close</button><button type="button" class="big ok" data-x="stay" id="picAgain">🖼 Another photo</button></div>');
-    $('picQ').src = url;
-    $('picAgain').onclick = function () { $('picFile').value = ''; $('picFile').click(); };
+    $('picQ').src = src;
+    $('picAgain').onclick = function () { picChoose(); };
+  }
+  function picSearch(file) {
+    if (!file || !/^image\//.test(file.type || 'image/')) return toast('Choose a picture', 'bad');
+    picRun(URL.createObjectURL(file));
+  }
+  function picRun(src) {
+    picShow(src);
     var msg = function (t, f) { if ($('picMsg')) $('picMsg').textContent = t; if ($('picBar')) $('picBar').style.width = Math.round((f || 0) * 100) + '%'; };
-    var q;
-    visLoad().then(function () {
-      msg('Looking at your picture…', .05);
-      return imgOf(url);
-    }).then(function (img) {
-      q = [visVec(img, 1), visVec(img, .7)];   // whole picture and the middle (the part is usually in the middle)
-      return visBuild(function (d, n) { msg('Learning your part photos ' + d + ' of ' + n + ' (only the first time)…', d / n); });
-    }).then(function (all) {
-      if (!$('picRes')) return;
-      if (!all.length) { msg('No part photos yet. Add photos to parts first (Setup → Part photos).', 0); return; }
-      var best = {};
-      all.forEach(function (x) { var s = Math.max(visDot(q[0], x.v), visDot(q[1], x.v)); if (!(best[x.sku] >= s)) best[x.sku] = s; });
-      var top = Object.keys(best).filter(function (k) { return P[k]; }).sort(function (a, b) { return best[b] - best[a]; }).slice(0, 8);
-      msg('Closest parts first. Tap the right one.', 1);
-      $('picRes').innerHTML = top.map(function (k, n) {
-        var p = P[k], st = stockOf(k), pct = Math.max(1, Math.min(99, Math.round((best[k] - .25) / .6 * 100)));
-        return '<button type="button" class="ordrow" data-pick="' + esc(k) + '"><span class="pc-ph" data-photo="' + esc(p.photo_id) + '"></span>' +
+    var q, shown = '';
+    var show = function (final) {
+      if (!$('picRes') || !q) return;
+      var top = visRank(q), key = top.map(function (x) { return x.sku; }).join();
+      if (!top.length) { if (final) msg('No part photos yet. Add photos to parts first (Setup → Part photos).', 0); return; }
+      if (key === shown) return; shown = key;
+      $('picRes').innerHTML = top.map(function (x, n) {
+        var p = P[x.sku], st = stockOf(x.sku), pct = Math.max(1, Math.min(99, Math.round((x.s - .25) / .6 * 100)));
+        return '<button type="button" class="ordrow" data-pick="' + esc(x.sku) + '"><span class="pc-ph" data-photo="' + esc(p.photo_id) + '"></span>' +
           '<span class="ot"><b>' + esc(p.name) + '</b><small class="mono">' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + ' · ' + (st.total > 0 ? st.total + ' in stock' : 'none in stock') + '</small></span>' +
           '<span class="oq' + (n === 0 ? ' best' : '') + '">' + pct + '%<small>match</small></span></button>';
       }).join('');
       qsa('#picRes [data-pick]').forEach(function (b) { b.onclick = function () { closeModal(); showTab('take'); openPart(b.dataset.pick); }; });
       setTimeout(fillPhotos, 0);
+    };
+    Promise.all([visLoad(), visReadAll()]).then(function () {
+      msg('Looking at your picture…', .1);
+      return imgOf(src);
+    }).then(function (img) {
+      q = [visVec(img, 1), visVec(img, .7)];   // whole picture and the middle (the part is usually in the middle)
+      show(false);   // at once, from the photos already learned
+      return visBuild(function (d, n) { msg('Learning new part photos ' + d + ' of ' + n + ' (only once)…', d / n); if (d % 20 === 0) show(false); });
+    }).then(function () {
+      if (!$('picRes')) return;
+      show(true); if (shown) msg('Closest parts first. Tap the right one.', 1);
     }).catch(function (e) {
-      msg((e && e.message ? e.message + '. ' : '') + 'Search by photo needs internet the first time (to load the matcher).', 0);
+      msg((e && e.message ? e.message + '. ' : '') + 'The first photo search needs internet (to get the matcher).', 0);
     });
   }
-  $('picSearch').onclick = function () { $('picFile').value = ''; $('picFile').click(); };
+  /** Live camera: aim at the part, tap the round button. */
+  var picStream = null;
+  function picStop() { if (picStream) { picStream.getTracks().forEach(function (t) { t.stop(); }); picStream = null; } }
+  function picCamera() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('picCap').value = ''; return $('picCap').click(); }   // phone's own camera app
+    visWarm();   // get the matcher ready while aiming
+    modal('<h3 class="formtitle">📸 Snap the part</h3><div id="picCamBox"><video id="picVid" playsinline muted autoplay></video><div class="picaim"></div></div>' +
+      '<p class="hint" id="picCamHint">Part in the middle, plain background, good light.</p>' +
+      '<div class="piccam"><button type="button" class="pvbtn" id="picGal">🖼 Gallery</button><button type="button" class="picsnap" id="picSnap" aria-label="Take the photo"></button><button type="button" class="pvbtn" data-x="close">✕ Close</button></div>');
+    var closeIt = function () { picStop(); };
+    $('modal').addEventListener('click', function h(e) { if (e.target.dataset && e.target.dataset.x === 'close') { closeIt(); $('modal').removeEventListener('click', h); } });
+    $('picGal').onclick = function () { picStop(); $('picFile').value = ''; $('picFile').click(); };
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }).then(function (st) {
+      picStream = st; var v = $('picVid'); if (!v) return picStop(); v.srcObject = st; return v.play();
+    }).catch(function (e) {
+      picStop();
+      if ($('picCamHint')) $('picCamHint').textContent = e && e.name === 'NotAllowedError' ? 'Camera permission was refused. Allow it in the settings, or use 🖼 Gallery.' : 'Camera not available here. Use 🖼 Gallery.';
+    });
+    $('picSnap').onclick = function () {
+      var v = $('picVid'); if (!v || !v.videoWidth) return toast('Camera is not ready yet', 'bad');
+      var c = document.createElement('canvas'), s = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));
+      c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      picStop(); picRun(c.toDataURL('image/jpeg', .85));
+    };
+  }
+  /** Two ways: snap it live, or a picture from the gallery / a folder. */
+  function picChoose() {
+    visWarm();
+    modal('<h3 class="formtitle">🖼 Search by photo</h3><p class="hint">Find a part from a picture, no name or SKU needed.</p>' +
+      '<div class="picways"><button type="button" class="picway" id="pwCam"><span>📸</span><b>Snap the part</b><small>live camera</small></button>' +
+      '<button type="button" class="picway" id="pwGal"><span>🖼</span><b>Gallery or folder</b><small>a picture you already have</small></button></div>' +
+      '<p class="hint">On a computer you can also paste a picture (Ctrl+V) or drop it on the search bar.</p>' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button></div>');
+    $('pwCam').onclick = picCamera;
+    $('pwGal').onclick = function () { $('picFile').value = ''; $('picFile').click(); };
+  }
+  $('picSearch').onclick = picChoose;
   $('picFile').onchange = function () { if (this.files[0]) picSearch(this.files[0]); };
+  $('picCap').onchange = function () { if (this.files[0]) picSearch(this.files[0]); };
   // a picture pasted (Ctrl+V) or dropped on the search box searches by photo too
   $('scanInput').addEventListener('paste', function (e) {
     var f = [].slice.call((e.clipboardData || {}).files || []).filter(function (x) { return /^image\//.test(x.type); })[0];
