@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.19 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.20 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -1906,7 +1906,7 @@
       data.forEach(function (d, i) {
         var rows = [['Rack ' + d.no + (d.model ? ' · ' + d.model : '') + ' · ' + d.shelves.length + ' shelves · ' + d.boxes + ' boxes · ' + d.pcs + ' pcs'], [],
           ['Shelf (1 = bottom)', 'Shelf type', 'Place (from left)', 'Box', 'Box kind', 'Part', 'SKU', 'Model', 'Pieces']];
-        d.shelves.slice().reverse().forEach(function (sh) {   // top shelf first, like standing in front of the rack
+        d.shelves.forEach(function (sh) {   // shelf 1 (bottom) first, then 2, 3 …
           sh.places.forEach(function (pl) {
             if (!pl.loc) return rows.push([sh.n, sh.kind, pl.n, '', 'empty place', '', '', '', '']);
             if (!pl.rows.length) return rows.push([sh.n, sh.kind, pl.n, pl.loc, pl.kind, '(empty box)', '', '', 0]);
@@ -1941,7 +1941,7 @@
       data.map(function (d) {
         return '<section class="rkp"><h2>Rack ' + esc(d.no) + (d.model ? ' · ' + esc(d.model) : '') + ' <small>' + d.shelves.length + ' shelves · ' + d.boxes + ' boxes · ' + d.pcs.toLocaleString() + ' pcs</small></h2>' +
           '<table><thead><tr><th>Shelf</th><th>Place</th><th>Box</th><th>Part</th><th>SKU</th><th class="n">Pcs</th></tr></thead><tbody>' +
-          d.shelves.slice().reverse().map(function (sh) {   // top shelf first, like looking at the rack
+          d.shelves.map(function (sh) {   // shelf 1 (bottom) first, then 2, 3 …
             var spcs = sh.places.reduce(function (a, pl) { return a + pl.rows.reduce(function (b, l) { return b + num(l.qty); }, 0); }, 0);
             return '<tr class="sh"><td colspan="5"><b>Shelf ' + sh.n + (sh.n === 1 ? ' (bottom)' : '') + '</b> · ' + esc(sh.kind) + ' · ' + sh.used + ' of ' + sh.size + ' places used</td><td class="n"><b>' + spcs + '</b></td></tr>' +
               sh.places.map(function (pl) {
