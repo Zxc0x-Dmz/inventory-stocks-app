@@ -1031,3 +1031,12 @@ html.dark .auhct { background: #2a2140; border-color: #4a3a6b; color: #d8c8f5; }
 #repSum { margin: 8px 0 12px; }
 html.dark .rsumt tr.mh td { background: #1d2630; } html.dark .rsumt tfoot td { background: #2b2614; }
 @media print { .rsumt { page-break-inside: avoid; } }
+
+.rcheck { margin: 8px 0; padding: 9px 12px; border-radius: 10px; background: #e8f6ee; color: #14532d; font-weight: 600; font-size: 14px; }
+.rcheck.warn { background: #fff4d6; color: #6b4a00; }
+#stockTable tfoot td { border-top: 2px solid #14181f; background: #fff8e1; }
+html.dark .rcheck { background: #12301f; color: #9be3b8; } html.dark .rcheck.warn { background: #33290f; color: #f3d48a; }
+/* number columns: the heading sits right above its numbers, on one line */
+.grid th.n { text-align: right; white-space: nowrap; }
+.grid td.n { white-space: nowrap; }
+.grid th:not(.n) { white-space: nowrap; }
