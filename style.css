@@ -1045,3 +1045,13 @@ html.dark .rcheck { background: #12301f; color: #9be3b8; } html.dark .rcheck.war
 #stockTable td.tot { font-weight: 800; }
 #stockTable td.mutedn { color: var(--mute); font-weight: 500; }
 #stockTable tfoot small { color: var(--mute); font-weight: 600; }
+
+/* racks export */
+.rkexp { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 4px; }
+.rkexp span { flex: 1 1 220px; font-size: 13px; color: var(--mute); font-weight: 600; }
+.rkexp .pvbtn { margin: 0; min-height: 40px; }
+.rkrep .rkp { page-break-inside: auto; margin-bottom: 14px; }
+.rkrep h2 { font-size: 16px; margin: 14px 0 4px; page-break-after: avoid; }
+.rkrep h2 small { font-weight: 500; color: #5f6672; font-size: 12px; }
+.rkrep tr.sh td { background: #eef3fa; border-top: 1.5px solid #9fb3cf; }
+.rkrep tr.emp td { color: #9aa1ab; }

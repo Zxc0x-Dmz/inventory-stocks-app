@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.17 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.18 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -1830,6 +1830,84 @@
   }
   /** Racks tab: every rack, how many boxes and pieces it holds, and per shelf what is in each box.  Tap a box to see it on the rack. */
   var rkOpen = {};
+  /* ---- Export all racks: rack → shelf (bottom first) → place (left first) → box → parts and pieces.  Empty places are listed too. ---- */
+  function shelfKindText(L, i) { var x = L[i]; return isTopLayer(L, i) ? 'small bins (stacked)' : x.t === 'TOTE' ? 'white boxes' : x.size === 'S' ? 'small blue bins' : x.size === 'M' ? 'medium blue bins' : 'blue bins'; }
+  function rackExportData() {
+    var m = mapData(), racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    return racks.map(function (r) {
+      var L = layersOf(r), occ = rackOcc(r.id), boxes = 0, pcs = 0;
+      var shelves = L.map(function (x, i) {
+        var places = [];
+        for (var k = 1; k <= Math.max(1, num(x.n)); k++) {
+          var loc = occ[(i + 1) + '/' + k] || '', rows = loc ? inBox(loc).filter(function (l) { return num(l.qty) !== 0; }) : [];
+          if (loc) boxes++;
+          rows.forEach(function (l) { pcs += num(l.qty); });
+          places.push({ n: k, loc: loc, kind: loc ? KIND[kindOf(loc)].name : '', rows: rows });
+        }
+        return { n: i + 1, kind: shelfKindText(L, i), size: Math.max(1, num(x.n)), used: places.filter(function (q) { return q.loc; }).length, places: places };
+      });
+      return { r: r, no: rackNo(r), model: MAP_TAG[rackModelOf(r)] || MODEL_TAG[rackModelOf(r)] || '', shelves: shelves, boxes: boxes, pcs: pcs };
+    });
+  }
+  function rackNoPlaceBoxes() {
+    return Object.keys(BOXES).filter(function (k) { return !isCarton_(k) && !placeOf(k) && inBox(k).some(function (l) { return num(l.qty) > 0; }); }).sort();
+  }
+  $('rkCsv').onclick = function () {
+    var data = rackExportData(); if (!data.length) return toast('No racks on the map yet', 'bad');
+    var q = function (v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lines = [['Rack', 'Rack model', 'Shelf (1 = bottom)', 'Shelf type', 'Place (from the left)', 'Box', 'Box kind', 'Part', 'SKU', 'Model', 'Pieces'].join(',')];
+    data.forEach(function (d) {
+      d.shelves.forEach(function (sh) {
+        sh.places.forEach(function (pl) {
+          if (!pl.loc) { lines.push([d.no, d.model, sh.n, sh.kind, pl.n, '', 'empty place', '', '', '', ''].map(q).join(',')); return; }
+          if (!pl.rows.length) { lines.push([d.no, d.model, sh.n, sh.kind, pl.n, pl.loc, pl.kind, '(empty box)', '', '', 0].map(q).join(',')); return; }
+          pl.rows.forEach(function (l) { var pt = P[l.sku] || { name: '⚠ Unknown part ' + l.sku, model: '' };
+            lines.push([d.no, d.model, sh.n, sh.kind, pl.n, pl.loc, pl.kind, pt.name, P[l.sku] ? codeOf(pt) : l.sku, MODEL_TAG[pt.model] || pt.model, num(l.qty)].map(q).join(',')); });
+        });
+        lines.push([d.no, '', sh.n, 'SHELF TOTAL', sh.used + ' of ' + sh.size + ' places used', '', '', '', '', '', sh.places.reduce(function (a, pl) { return a + pl.rows.reduce(function (b, l) { return b + num(l.qty); }, 0); }, 0)].map(q).join(','));
+      });
+      lines.push([d.no, d.model, '', 'RACK TOTAL', d.shelves.length + ' shelves', d.boxes + ' boxes', '', '', '', '', d.pcs].map(q).join(','));
+      lines.push('');
+    });
+    var np = rackNoPlaceBoxes();
+    if (np.length) {
+      lines.push(['BOXES WITH NO PLACE ON A RACK'].join(','));
+      np.forEach(function (k) { inBox(k).filter(function (l) { return num(l.qty) > 0; }).forEach(function (l) { var pt = P[l.sku];
+        lines.push(['(none)', '', '', '', '', k, KIND[kindOf(k)].name, pt.name, codeOf(pt), MODEL_TAG[pt.model] || pt.model, num(l.qty)].map(q).join(',')); }); });
+      lines.push('');
+    }
+    var tb = data.reduce(function (a, d) { return a + d.boxes; }, 0), tp = data.reduce(function (a, d) { return a + d.pcs; }, 0);
+    lines.push(['ALL RACKS', data.length + ' racks', '', '', '', tb + ' boxes', '', '', '', '', tp].map(q).join(','));
+    lines.push(['Report date', today(), 'Made by', cfg.user || ''].map(q).join(','));
+    var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Racks ' + today() + '.csv';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast('Racks exported: ' + data.length + ' racks, ' + tb + ' boxes', 'good');
+  };
+  $('rkPdf').onclick = function () {
+    var data = rackExportData(); if (!data.length) return toast('No racks on the map yet', 'bad');
+    var tb = data.reduce(function (a, d) { return a + d.boxes; }, 0), tp = data.reduce(function (a, d) { return a + d.pcs; }, 0);
+    $('printArea').innerHTML = '<div class="rep rkrep"><h1>Racks · ' + esc(today()) + '</h1><p class="rsum"><b>' + data.length + '</b> racks · <b>' + tb + '</b> boxes · <b>' + tp.toLocaleString() + '</b> pcs · made by ' + esc(cfg.user || '') + '</p>' +
+      data.map(function (d) {
+        return '<section class="rkp"><h2>Rack ' + esc(d.no) + (d.model ? ' · ' + esc(d.model) : '') + ' <small>' + d.shelves.length + ' shelves · ' + d.boxes + ' boxes · ' + d.pcs.toLocaleString() + ' pcs</small></h2>' +
+          '<table><thead><tr><th>Shelf</th><th>Place</th><th>Box</th><th>Part</th><th>SKU</th><th class="n">Pcs</th></tr></thead><tbody>' +
+          d.shelves.slice().reverse().map(function (sh) {   // top shelf first, like looking at the rack
+            var spcs = sh.places.reduce(function (a, pl) { return a + pl.rows.reduce(function (b, l) { return b + num(l.qty); }, 0); }, 0);
+            return '<tr class="sh"><td colspan="5"><b>Shelf ' + sh.n + (sh.n === 1 ? ' (bottom)' : '') + '</b> · ' + esc(sh.kind) + ' · ' + sh.used + ' of ' + sh.size + ' places used</td><td class="n"><b>' + spcs + '</b></td></tr>' +
+              sh.places.map(function (pl) {
+                if (!pl.loc) return '<tr class="emp"><td></td><td>' + pl.n + '</td><td colspan="4"><i>empty place</i></td></tr>';
+                if (!pl.rows.length) return '<tr><td></td><td>' + pl.n + '</td><td class="mono">' + esc(pl.loc) + '</td><td colspan="3"><i>empty ' + esc(pl.kind.toLowerCase()) + '</i></td></tr>';
+                return pl.rows.map(function (l, i) { var pt = P[l.sku] || { name: '⚠ Unknown part ' + l.sku };
+                  return '<tr><td></td><td>' + (i ? '' : pl.n) + '</td><td class="mono">' + (i ? '' : esc(pl.loc)) + '</td><td>' + esc(pt.name) + '</td><td class="mono">' + esc(P[l.sku] ? codeOf(pt) : l.sku) + '</td><td class="n">' + num(l.qty) + '</td></tr>'; }).join('');
+              }).join('');
+          }).join('') + '</tbody></table></section>';
+      }).join('') +
+      (function () { var np = rackNoPlaceBoxes(); return np.length ? '<section class="rkp"><h2>Boxes with no place on a rack <small>' + np.length + '</small></h2><table><tbody>' + np.map(function (k) {
+        return inBox(k).filter(function (l) { return num(l.qty) > 0; }).map(function (l, i) { var pt = P[l.sku]; return '<tr><td class="mono">' + (i ? '' : esc(k)) + '</td><td>' + esc(pt.name) + '</td><td class="mono">' + esc(codeOf(pt)) + '</td><td class="n">' + num(l.qty) + '</td></tr>'; }).join(''); }).join('') + '</tbody></table></section>' : ''; })() +
+      '</div>';
+    toast('In the print window choose "Save as PDF"', 'good');
+    setTimeout(function () { window.print(); }, 300);
+  };
   function renderRacks() {
     var m = mapData(), q = $('rkSearch').value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
     var byRack = {}, noPlace = [];
