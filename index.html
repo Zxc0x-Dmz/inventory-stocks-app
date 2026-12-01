@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.11">
+<link rel="stylesheet" href="style.css?v=3.12">
 </head>
 <body>
 <header class="top">
@@ -295,22 +295,39 @@
       <button id="bulkGo" class="big">Load lines</button>
       <div id="bulkOut" class="hint"></div>
     </div>
-    <div class="panel">
-      <h3>New part</h3>
+    <div class="panel" id="regPanel">
+      <h3>➕ Register a new part</h3>
       <p class="hint sup-hide">You can add a part that is not in the list yet. A supervisor gives it a bin, and changes existing parts.</p>
-      <p class="hint">SKU format MODEL-SYSTEM-PART, e.g. <code>NB3-BDY-RFND</code>. Systems: ELC electrical, WHL wheels &amp; brakes, BDY body &amp; frame, DRV drivetrain, FST fasteners.</p>
-      <div class="row2">
-        <div><label class="lbl">SKU</label><input id="partSku" autocapitalize="characters"></div>
-        <div><label class="lbl">ABC class</label><select id="partAbc"><option>A</option><option selected>B</option><option>C</option></select></div>
+      <label class="lbl">Model</label>
+      <div class="regmodels" id="regModel">
+        <button type="button" data-rm="OK4" class="m-OK4"><b>400C</b><small>OKAI scooter</small></button>
+        <button type="button" data-rm="NB3" class="m-NB3"><b>C1</b><small>Ninebot scooter</small></button>
+        <button type="button" data-rm="NB2" class="m-NB2"><b>A200</b><small>Ninebot e-bike</small></button>
+        <button type="button" data-rm="UNI" class="m-UNI"><b>Universal</b><small>fits several</small></button>
       </div>
-      <label class="lbl">Name</label><input id="partName">
-      <label class="lbl">NetSuite SKU (optional)</label><input id="partNs" inputmode="numeric">
-      <div class="row2">
-        <div><label class="lbl">Unit price € (optional)</label><input id="partPrice" type="number" inputmode="decimal" step="0.01" min="0"></div>
-        <div><label class="lbl">Weight per piece, g (optional)</label><input id="partWeight" type="number" inputmode="decimal" step="0.1" min="0"></div>
+      <label class="lbl" for="partName">Part name</label><input id="partName" placeholder="e.g. 1006 Battery BMS PCB" autocomplete="off">
+      <label class="lbl" for="partNs">SKU (NetSuite number)</label><input id="partNs" inputmode="numeric" placeholder="e.g. 7000240" autocomplete="off">
+      <p class="hint" id="regDup"></p>
+      <label class="lbl">Group</label>
+      <div class="chips" id="regSys">
+        <button type="button" class="chip" data-rs="ELC">⚡ Electrical</button>
+        <button type="button" class="chip" data-rs="WHL">🛞 Wheels &amp; brakes</button>
+        <button type="button" class="chip" data-rs="BDY">🛴 Body &amp; frame</button>
+        <button type="button" class="chip" data-rs="DRV">⚙ Drivetrain</button>
+        <button type="button" class="chip" data-rs="FST">🔩 Screws &amp; small parts</button>
       </div>
-      <p class="hint">The photo is found in Google Drive by NetSuite SKU (file name "1234567 - Part name.jpg").</p>
-      <button id="partSave" class="big">Save part</button>
+      <label class="lbl">Photo (optional)</label>
+      <div class="regphotos" id="regPhotos"></div>
+      <div class="regpbtns"><button type="button" class="pvbtn" id="regCam">📸 Take photo (live)</button><button type="button" class="pvbtn" id="regGal">🖼 Gallery / folder</button></div>
+      <input type="file" id="regFile" accept="image/*" multiple hidden>
+      <details class="more"><summary>More (optional): price, weight</summary>
+        <div class="row2">
+          <div><label class="lbl">Unit price € (optional)</label><input id="partPrice" type="number" inputmode="decimal" step="0.01" min="0"></div>
+          <div><label class="lbl">Weight per piece, g (optional)</label><input id="partWeight" type="number" inputmode="decimal" step="0.1" min="0"></div>
+        </div>
+      </details>
+      <p class="hint" id="regCode"></p>
+      <button id="partSave" class="big go">➕ Register part</button>
     </div>
     <div class="panel" id="demoPanel">
       <h3>Demo data</h3>
@@ -359,9 +376,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.11"></script>
-<script src="demo-seed.js?v=3.11"></script>
-<script src="walk3d.js?v=3.11"></script>
-<script src="app.js?v=3.11"></script>
+<script src="core.js?v=3.12"></script>
+<script src="demo-seed.js?v=3.12"></script>
+<script src="walk3d.js?v=3.12"></script>
+<script src="app.js?v=3.12"></script>
 </body>
 </html>

@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.11 (2026-12-01)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.12 (2026-12-01)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -1128,15 +1128,17 @@
   /** Live camera: aim at the part, tap the round button. */
   var picStream = null;
   function picStop() { if (picStream) { picStream.getTracks().forEach(function (t) { t.stop(); }); picStream = null; } }
-  function picCamera() {
+  var picShot = null;   // what to do with the snapped picture (null: search by photo)
+  function picCamera(onShot, title) {
+    picShot = typeof onShot === 'function' ? onShot : null;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('picCap').value = ''; return $('picCap').click(); }   // phone's own camera app
-    visWarm();   // get the matcher ready while aiming
-    modal('<h3 class="formtitle">📸 Snap the part</h3><div id="picCamBox"><video id="picVid" playsinline muted autoplay></video><div class="picaim"></div></div>' +
+    if (!picShot) visWarm();   // get the matcher ready while aiming
+    modal('<h3 class="formtitle">' + esc(title || '📸 Snap the part') + '</h3><div id="picCamBox"><video id="picVid" playsinline muted autoplay></video><div class="picaim"></div></div>' +
       '<p class="hint" id="picCamHint">Part in the middle, plain background, good light.</p>' +
       '<div class="piccam"><button type="button" class="pvbtn" id="picGal">🖼 Gallery</button><button type="button" class="picsnap" id="picSnap" aria-label="Take the photo"></button><button type="button" class="pvbtn" data-x="close">✕ Close</button></div>');
     var closeIt = function () { picStop(); };
     $('modal').addEventListener('click', function h(e) { if (e.target.dataset && e.target.dataset.x === 'close') { closeIt(); $('modal').removeEventListener('click', h); } });
-    $('picGal').onclick = function () { picStop(); $('picFile').value = ''; $('picFile').click(); };
+    $('picGal').onclick = function () { picStop(); if (picShot) { closeModal(); $('regFile').value = ''; return $('regFile').click(); } $('picFile').value = ''; $('picFile').click(); };
     navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }).then(function (st) {
       picStream = st; var v = $('picVid'); if (!v) return picStop(); v.srcObject = st; return v.play();
     }).catch(function (e) {
@@ -1147,7 +1149,7 @@
       var v = $('picVid'); if (!v || !v.videoWidth) return toast('Camera is not ready yet', 'bad');
       var c = document.createElement('canvas'), s = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));
       c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-      picStop(); picRun(c.toDataURL('image/jpeg', .85));
+      picStop(); var shot = c.toDataURL('image/jpeg', .85); if (picShot) { var f = picShot; picShot = null; return f(shot); } picRun(shot);
     };
   }
   /** Two ways: snap it live, or a picture from the gallery / a folder. */
@@ -1158,12 +1160,16 @@
       '<button type="button" class="picway" id="pwGal"><span>🖼</span><b>Gallery or folder</b><small>a picture you already have</small></button></div>' +
       '<p class="hint">On a computer you can also paste a picture (Ctrl+V) or drop it on the search bar.</p>' +
       '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button></div>');
-    $('pwCam').onclick = picCamera;
+    $('pwCam').onclick = function () { picCamera(); };
     $('pwGal').onclick = function () { $('picFile').value = ''; $('picFile').click(); };
   }
   $('picSearch').onclick = picChoose;
   $('picFile').onchange = function () { if (this.files[0]) picSearch(this.files[0]); };
-  $('picCap').onchange = function () { if (this.files[0]) picSearch(this.files[0]); };
+  $('picCap').onchange = function () {
+    var f = this.files[0]; if (!f) return;
+    if (picShot) { var cb = picShot; picShot = null; var r = new FileReader(); r.onload = function () { cb(r.result); }; r.readAsDataURL(f); return; }
+    picSearch(f);
+  };
   // a picture pasted (Ctrl+V) or dropped on the search box searches by photo too
   $('scanInput').addEventListener('paste', function (e) {
     var f = [].slice.call((e.clipboardData || {}).files || []).filter(function (x) { return /^image\//.test(x.type); })[0];
@@ -4461,12 +4467,90 @@
       $('staffName').value = ''; $('staffPin').value = ''; toast('Added ' + n + ' (' + ROLES[role] + ')', 'good'); return refresh();
     }).catch(function (e) { toast(e.message, 'bad'); });
   };
-  $('partSave').onclick = function () {
-    var p = { sku: $('partSku').value.trim().toUpperCase(), name: $('partName').value.trim(), abc: $('partAbc').value, ns_sku: $('partNs').value.trim(),
-      price_eur: $('partPrice').value.trim(), weight_g: $('partWeight').value.trim() };
-    if (!p.name) return toast('Enter the part name', 'bad');
-    api('savePart', p).then(function () { toast('Saved ' + p.sku, 'good'); return refresh(); }).catch(function (e) { toast(e.message, 'bad'); });
+  /* ---- Register a new part: pick the model, type the name and SKU, add photos.  The app code and ABC class are made automatically. ---- */
+  var reg = { model: '', sys: '', sysSet: false, photos: [] };   // photos: data URLs waiting to be saved with the part
+  function regGuessSys(name) {
+    var n = String(name || '').toLowerCase();
+    if (/screw|bolt|nut\b|washer|rivet|clip|spring|pin\b|plug|o-ring|gasket|seal|sticker|cap\b/.test(n)) return 'FST';
+    if (/battery|bms|pcb|cable|wire|harness|connector|iot|light|lamp|charger|charging|controller|display|dashboard|switch|sensor|throttle|bell|horn|board|lock|speaker|antenna|fuse|motor controller/.test(n)) return 'ELC';
+    if (/tire|tyre|wheel|brake|hub|rim|tube|disc|caliper|pad|fork|suspension|shock|motor/.test(n)) return 'WHL';
+    if (/chain|pedal|crank|gear|sprocket|belt|derailleur|freewheel|cassette|bottom bracket/.test(n)) return 'DRV';
+    return 'BDY';
+  }
+  function regCodeFor(model, sys, name) {
+    var words = String(name || '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+    var stem = words.map(function (w) { return /^[A-Z]{2,4}$/.test(w) ? w : /^\d+$/.test(w) ? '' : w[0]; }).join('').slice(0, 8) || 'PART';
+    var base = model + '-' + sys + '-' + stem, code = base, n = 2;
+    while (P[code]) code = base + (n++);
+    return code;
+  }
+  function regAbc(sys, price) {
+    if (sys === 'FST') return 'C';
+    var pr = Number(price); if (price !== '' && pr >= 0) return pr >= 20 ? 'A' : pr >= 3 ? 'B' : 'C';
+    return sys === 'ELC' ? 'A' : 'B';
+  }
+  function regDraw() {
+    if (!$('regPanel')) return;
+    if (!reg.sysSet) reg.sys = $('partName').value.trim() ? regGuessSys($('partName').value) : reg.sys;
+    qsa('#regModel [data-rm]').forEach(function (b) { b.classList.toggle('on', b.dataset.rm === reg.model); });
+    qsa('#regSys [data-rs]').forEach(function (b) { b.classList.toggle('on', b.dataset.rs === reg.sys); });
+    var ns = $('partNs').value.trim(), dup = ns && Object.keys(P).filter(function (k) { return String(P[k].ns_sku || '').trim() === ns; })[0];
+    $('regDup').innerHTML = dup ? '⚠ SKU ' + esc(ns) + ' is already registered: <b>' + esc(P[dup].name) + '</b> (' + esc(MODEL_TAG[P[dup].model] || P[dup].model) + '). <button type="button" class="pvbtn" id="regOpen">Open it</button>' : '';
+    if ($('regOpen')) $('regOpen').onclick = function () { showTab('take'); openPart(dup); };
+    $('regPhotos').innerHTML = reg.photos.map(function (d, i) { return '<span class="regph" style="background-image:url(\'' + d + '\')"><button type="button" data-rpx="' + i + '" title="Remove">✕</button></span>'; }).join('');
+    qsa('#regPhotos [data-rpx]').forEach(function (b) { b.onclick = function () { reg.photos.splice(Number(b.dataset.rpx), 1); regDraw(); }; });
+    var ok = reg.model && reg.sys && $('partName').value.trim();
+    $('regCode').textContent = ok ? 'App code (made automatically): ' + regCodeFor(reg.model, reg.sys, $('partName').value) + (reg.photos.length ? ' · ' + reg.photos.length + ' photo' + (reg.photos.length > 1 ? 's' : '') : '') : (!reg.model ? 'Pick the model first.' : '');
+  }
+  qsa('#regModel [data-rm]').forEach(function (b) { b.onclick = function () { reg.model = b.dataset.rm; regDraw(); }; });
+  qsa('#regSys [data-rs]').forEach(function (b) { b.onclick = function () { reg.sys = b.dataset.rs; reg.sysSet = true; regDraw(); }; });
+  $('partName').addEventListener('input', regDraw); $('partNs').addEventListener('input', regDraw);
+  function regAddPhoto(dataUrl) {
+    if (reg.photos.length >= MAX_PHOTOS) return toast('Up to ' + MAX_PHOTOS + ' photos', 'bad');
+    shrink(dataUrl, 480, .75).then(function (d) { return d && d.length < 49000 ? d : shrink(dataUrl, 320, .6); }).then(function (d) {
+      if (!d) return toast('That file is not a photo', 'bad');
+      reg.photos.push(d); regDraw();
+    });
+  }
+  $('regCam').onclick = function () { picCamera(function (d) { closeModal(); regAddPhoto(d); }, '📸 Photo of the new part'); };
+  $('regGal').onclick = function () { $('regFile').value = ''; $('regFile').click(); };
+  $('regFile').onchange = function () {
+    [].slice.call(this.files || []).forEach(function (f) { var r = new FileReader(); r.onload = function () { regAddPhoto(r.result); }; r.readAsDataURL(f); });
   };
+  $('partSave').onclick = function () {
+    var name = $('partName').value.trim(), ns = $('partNs').value.trim(), price = $('partPrice').value.trim(), weight = $('partWeight').value.trim();
+    if (!reg.model) return toast('Pick the model: 400C, C1, A200 or Universal', 'bad');
+    if (!name) { $('partName').focus(); return toast('Enter the part name', 'bad'); }
+    if (!reg.sys) return toast('Pick the group', 'bad');
+    var dup = ns && Object.keys(P).filter(function (k) { return String(P[k].ns_sku || '').trim() === ns; })[0];
+    if (dup && !confirm('SKU ' + ns + ' is already registered as "' + P[dup].name + '". Register another part with the same SKU?')) return;
+    var p = { sku: regCodeFor(reg.model, reg.sys, name), name: name, abc: regAbc(reg.sys, price), ns_sku: ns, price_eur: price, weight_g: weight };
+    if (reg.photos.length) p.photo_id = '';   // the photos below become its photos
+    var photos = reg.photos.slice(), btn = $('partSave');
+    btn.disabled = true;
+    api('savePart', p).then(function () {
+      P[p.sku] = P[p.sku] || Object.assign({ model: reg.model, system: reg.sys, more_photos: '' }, p);
+      var i = 0;
+      var next = function () {
+        if (i >= photos.length) return Promise.resolve();
+        btn.textContent = 'Saving photo ' + (i + 1) + ' of ' + photos.length + '…';
+        var d = photos[i++];
+        return api('setPhoto', { sku: p.sku, data: d, action: 'add' }).then(function (r) {
+          photoMem[r.id] = d; cachePut(r.id, d);
+          if (P[p.sku]) { P[p.sku].photo_id = r.photo_id != null ? r.photo_id : (P[p.sku].photo_id || r.id); if (r.more_photos != null) P[p.sku].more_photos = r.more_photos; }
+        }).then(next);
+      };
+      return next().then(function () {
+        toast('Registered: ' + name + ' (' + (MODEL_TAG[reg.model] || reg.model) + ')' + (photos.length ? ' with ' + photos.length + ' photo' + (photos.length > 1 ? 's' : '') : ''), 'good');
+        doneBanner('✅ ' + name + ' registered', (MODEL_TAG[reg.model] || reg.model) + ' · SKU ' + (ns || p.sku) + '. Give it a box: open the part, ➕ Add stock.');
+        $('partName').value = ''; $('partNs').value = ''; $('partPrice').value = ''; $('partWeight').value = '';
+        reg.photos = []; reg.sysSet = false; reg.sys = '';
+        return refresh();
+      });
+    }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); })
+      .then(function () { btn.disabled = false; btn.textContent = '➕ Register part'; regDraw(); });
+  };
+  regDraw();
   /* --- Part photos: read the catalogue file in this browser, shrink each photo, save to the Photos tab --- */
   function jsonAfter(text, marker) {
     var i = text.indexOf(marker); if (i < 0) return null;

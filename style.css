@@ -970,3 +970,22 @@ button.busy::after { content: ''; position: absolute; inset: 0; margin: auto; wi
 button.busy.busytxt { -webkit-text-fill-color: currentColor; padding-left: 40px; }
 button.busy.busytxt > * { opacity: 1; }
 button.busy.busytxt::after { right: auto; left: 12px; width: 18px; height: 18px; }
+
+/* register a new part */
+.regmodels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.regmodels button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; background: #fff; }
+.regmodels button b { font-size: 18px; }
+.regmodels button small { font-size: 11px; color: var(--mute); }
+.regmodels .m-OK4 { border-left-color: var(--ok4); } .regmodels .m-NB3 { border-left-color: var(--nb3); } .regmodels .m-NB2 { border-left-color: var(--nb2); } .regmodels .m-UNI { border-left-color: #9aa1ab; }
+.regmodels button.on { border-color: var(--accent); background: #e9f1fd; box-shadow: 0 0 0 2px var(--accent) inset; }
+.regmodels button.on.m-OK4 { border-left-color: var(--ok4); } .regmodels button.on.m-NB3 { border-left-color: var(--nb3); } .regmodels button.on.m-NB2 { border-left-color: var(--nb2); }
+#regSys .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.regphotos { display: flex; gap: 8px; flex-wrap: wrap; }
+.regph { position: relative; width: 84px; height: 84px; border-radius: 12px; background: #f1f3f5 center/cover no-repeat; border: 1px solid var(--line); }
+.regph button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; font-size: 13px; padding: 0; }
+.regpbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.regpbtns .pvbtn { flex: 1 1 140px; min-height: 46px; font-size: 15px; margin: 0; }
+#regCode { font-family: ui-monospace, Consolas, monospace; }
+html.dark .regmodels button { background: #1d232c; }
+html.dark .regmodels button.on { background: #16304f; }
+@media (max-width: 600px) { .regmodels { grid-template-columns: 1fr 1fr; } }
