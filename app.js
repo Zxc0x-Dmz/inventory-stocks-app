@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.24 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.25 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -893,7 +893,51 @@
   function needLabel() {
     return Object.keys(BOXES).filter(function (k) { var rows = inBox(k); return rows.length && rows.some(function (r) { return !r.label_printed; }); });
   }
+  /* ---- Parts with no price: a notice, and a list to fill the prices in ---- */
+  function noPriceParts(all) {
+    return partRows().filter(function (r) { return !r.p.unknown && price(r.p) == null && (all || r.total > 0); })
+      .sort(function (a, b) { return b.total - a.total || a.p.name.localeCompare(b.p.name); });
+  }
+  function renderPriceBanner() {
+    var n = isSup() ? noPriceParts().length : 0, html = n ? '<button type="button" class="orderbar pricebar" data-npl="1"><b>💶 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no price</b><span>they are not in the stock value</span><i>See list ›</i></button>' : '';
+    ['priceBanner', 'priceBanner2'].forEach(function (id) { if ($(id)) $(id).innerHTML = html; });
+    qsa('[data-npl]').forEach(function (b) { b.onclick = function () { showNoPrice(false); }; });
+  }
+  function showNoPrice(all) {
+    var list = noPriceParts(all);
+    modal('<h3 class="formtitle">💶 Parts with no price</h3>' +
+      '<div class="seg" style="margin-bottom:8px"><button type="button" data-npa="0" class="' + (all ? '' : 'on') + '">In stock (' + noPriceParts(false).length + ')</button><button type="button" data-npa="1" class="' + (all ? 'on' : '') + '">All parts (' + noPriceParts(true).length + ')</button></div>' +
+      '<p class="hint">' + (list.length ? 'Type the unit price in € and tap 💾. The stock value updates at once.' : 'Every part ' + (all ? '' : 'in stock ') + 'has a price. 👍') + '</p>' +
+      '<div class="ordlist nplist">' + list.map(function (r) {
+        return '<div class="ordrow np" data-sku="' + esc(r.p.sku) + '"><span class="pc-ph' + (r.p.photo_id ? '" data-photo="' + esc(r.p.photo_id) + '"' : ' none"') + '></span>' +
+          '<span class="ot"><b>' + esc(r.p.name) + '</b><small class="mono">' + esc(codeOf(r.p)) + ' · ' + esc(MODEL_TAG[r.p.model] || r.p.model) + ' · ' + (r.total > 0 ? r.total + ' pcs' : 'none in stock') + (r.auhQty ? ' (' + r.auhQty + ' in Abu Dhabi)' : '') + '</small></span>' +
+          (isSup() ? '<span class="npin">€ <input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" data-npp="' + esc(r.p.sku) + '"><button type="button" class="pvbtn" data-nps="' + esc(r.p.sku) + '">💾</button></span>' : '') + '</div>';
+      }).join('') + '</div>' +
+      (list.length ? '<button type="button" class="pvbtn" id="npCsv" style="margin-top:8px">⬇ Save this list (CSV)</button>' : '') +
+      '<div class="btns"><button type="button" class="big" data-x="close">Close</button></div>');
+    qsa('#modalBody [data-npa]').forEach(function (b) { b.onclick = function () { showNoPrice(b.dataset.npa === '1'); }; });
+    var save = function (sku) {
+      var inp = document.querySelector('#modalBody [data-npp="' + sku + '"]'), v = inp && inp.value.trim();
+      if (!v || !(Number(v) >= 0)) { if (inp) inp.focus(); return toast('Type the price in €', 'bad'); }
+      api('savePart', { sku: sku, price_eur: String(Math.round(Number(v) * 100) / 100) }).then(function () {
+        P[sku].price_eur = String(Math.round(Number(v) * 100) / 100);
+        var row = document.querySelector('#modalBody .np[data-sku="' + sku + '"]'); if (row) { row.classList.add('done'); row.querySelector('.npin').innerHTML = '<b class="okp">✅ ' + money(Number(v)) + '</b>'; }
+        toast(P[sku].name + ': ' + money(Number(v)), 'good'); renderPriceBanner(); if (current === 'stock') renderStock();
+      }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
+    };
+    qsa('#modalBody [data-nps]').forEach(function (b) { b.onclick = function () { save(b.dataset.nps); }; });
+    qsa('#modalBody [data-npp]').forEach(function (inp) { inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(inp.dataset.npp); } }); });
+    if ($('npCsv')) $('npCsv').onclick = function () {
+      var q = function (v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var lines = [['Model', 'Name', 'NetSuite SKU', 'Pieces in stock', 'Abu Dhabi pcs', 'Unit price (EUR)', 'Internal code'].join(',')];
+      list.forEach(function (r) { lines.push([MODEL_TAG[r.p.model] || r.p.model, r.p.name, codeOf(r.p), r.total, r.auhQty || '', '', r.p.sku].map(q).join(',')); });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'Parts with no price ' + today() + '.csv';
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    };
+    setTimeout(fillPhotos, 0);
+  }
   function renderLabelBanner() {
+    renderPriceBanner();
     var n = isSup() ? needLabel().length : 0;
     $('labelBanner').innerHTML = n ? '<button type="button" class="orderbar labelbar" id="labelOpen"><b>🏷 ' + n + ' box' + (n > 1 ? 'es' : '') + ' with no printed label yet</b><span>print from the Labels tab</span><i>Labels ›</i></button>' : '';
     if ($('labelOpen')) $('labelOpen').onclick = function () {
@@ -1844,7 +1888,9 @@
       '<div class="fact"><small>White boxes with stock</small><b>' + nT.toLocaleString() + '</b><small>' + tt.toLocaleString() + ' pcs</small></div>' +
       (nC ? '<div class="fact"><small>Cartons with stock</small><b>' + nC.toLocaleString() + '</b><small>' + tc.toLocaleString() + ' pcs' + (ta ? ' · ' + ta.toLocaleString() + ' in Abu Dhabi' : '') + '</small></div>' : '') +
       '<div class="fact' + (rows.some(function (r) { return r.low; }) ? ' low' : '') + '"><small>Low stock</small><b>' + rows.filter(function (r) { return r.low; }).length + '</b></div>' +
-      '<div class="fact"><small>Stock value' + (noPrice ? ' (' + noPrice + ' parts have no price)' : '') + '</small><b>' + money(tv) + '</b><small>' + money(tv * AED_PER_EUR, 'AED') + '</small></div>';
+      '<div class="fact"><small>Stock value' + (noPrice ? ' <a href="#" class="nplink" data-npl="1">(' + noPrice + ' parts have no price ›)</a>' : '') + '</small><b>' + money(tv) + '</b><small>' + money(tv * AED_PER_EUR, 'AED') + '</small></div>';
+    qsa('#stockSummary [data-npl]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); showNoPrice(false); }; });
+    renderPriceBanner();
     var show = rows;   // all of them: nothing hidden
     var placesOf = function (r) { return r.bins.concat(r.totes, r.cartons).filter(function (l) { return num(l.qty) > 0; }); };
     var totPlaces = rows.reduce(function (a, r) { return a + placesOf(r).length; }, 0);

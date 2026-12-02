@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.24">
+<link rel="stylesheet" href="style.css?v=3.25">
 </head>
 <body>
 <header class="top">
@@ -102,6 +102,7 @@
     </div>
     <div id="orderBanner"></div>
     <div id="labelBanner"></div>
+    <div id="priceBanner"></div>
     <button type="button" class="packbtn" id="packOpen"><b>📦 Pack a box</b><span>put several parts in one box, no scanning</span></button>
     <p class="secthead">Models</p>
     <div id="modelCards" class="models"></div>
@@ -147,6 +148,7 @@
       <label class="tog"><input type="checkbox" id="lowOnly"> Low stock only</label>
       <label class="tog"><input type="checkbox" id="stockedOnly" checked> Has a bin</label>
     </div>
+    <div id="priceBanner2"></div>
     <div id="stockSummary" class="summary"></div>
     <div class="repbar"><b>Stock report</b><span>Every part in stock (above 0): bins, white boxes and cartons incl. Abu Dhabi, all models, whatever is filtered on screen.</span>
       <div class="btns"><button type="button" class="big ok" id="repXlsx">⬇ Export Excel (Dubai + Abu Dhabi tabs)</button><button type="button" class="big" id="repCsv">⬇ Export CSV</button><button type="button" class="big go" id="repPdf">⬇ Export PDF</button></div></div>
@@ -389,9 +391,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.24"></script>
-<script src="demo-seed.js?v=3.24"></script>
-<script src="walk3d.js?v=3.24"></script>
-<script src="app.js?v=3.24"></script>
+<script src="core.js?v=3.25"></script>
+<script src="demo-seed.js?v=3.25"></script>
+<script src="walk3d.js?v=3.25"></script>
+<script src="app.js?v=3.25"></script>
 </body>
 </html>

@@ -1081,3 +1081,16 @@ html.dark #stockTable td.auhn { color: #d8c8f5; }
 .lbgroup span { flex: 1; font-size: 12.5px; color: var(--mute); }
 .lbgroup .pvbtn { margin: 0; min-height: 34px; }
 html.dark .lbgroup { background: #16304f; } html.dark .lbgroup.g-TOTE { background: #1d232c; }
+
+/* parts with no price */
+.orderbar.pricebar { border-color: #d4a017; background: #fff8e1; color: #6b4a00; }
+.orderbar.pricebar span { color: #8a6400; }
+.nplink { color: #b45309; font-weight: 700; }
+.nplist .np { align-items: center; }
+.nplist .npin { display: flex; align-items: center; gap: 4px; flex: none; font-weight: 700; }
+.nplist .npin input { width: 86px; padding: 8px; text-align: right; }
+.nplist .npin .pvbtn { margin: 0; min-height: 38px; }
+.nplist .np.done { background: #e8f6ee; }
+.nplist .okp { color: #17803d; }
+html.dark .orderbar.pricebar { background: #33290f; color: #f3d48a; border-color: #8a6a1a; }
+@media (max-width: 600px) { .nplist .np { flex-wrap: wrap; } .nplist .npin { width: 100%; justify-content: flex-end; } }
