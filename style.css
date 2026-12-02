@@ -1094,3 +1094,14 @@ html.dark .lbgroup { background: #16304f; } html.dark .lbgroup.g-TOTE { backgrou
 .nplist .okp { color: #17803d; }
 html.dark .orderbar.pricebar { background: #33290f; color: #f3d48a; border-color: #8a6a1a; }
 @media (max-width: 600px) { .nplist .np { flex-wrap: wrap; } .nplist .npin { width: 100%; justify-content: flex-end; } }
+
+.npsearch { margin: 4px 0 6px; }
+.npsearch input { padding: 11px 0; font-size: 16px; }
+
+/* Prices tab */
+#tab-price { max-width: 900px; margin: 0 auto; }
+.prsearch { flex: 1 1 260px; }
+#prSummary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+#prList .np.miss { border-left: 4px solid #d4a017; }
+#prList .npin input { width: 100px; }
+@media (max-width: 600px) { #prSummary { grid-template-columns: 1fr 1fr; } }

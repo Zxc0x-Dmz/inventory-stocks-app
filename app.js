@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.26 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.28 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -453,6 +453,7 @@
     if (current === 'racks') renderRacks();
     if (current === 'ship') renderShip();
     if (current === 'auh') renderAuh();
+    if (current === 'price') renderPrices();
     if (current === 'setup') renderSetup();
     fillPhotos();
   }
@@ -907,13 +908,68 @@
   function renderPriceBanner() {
     var n = isSup() ? noPriceParts().length : 0, html = n ? '<button type="button" class="orderbar pricebar" data-npl="1"><b>💶 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no price</b><span>they are not in the stock value</span><i>See list ›</i></button>' : '';
     ['priceBanner', 'priceBanner2'].forEach(function (id) { if ($(id)) $(id).innerHTML = html; });
-    qsa('[data-npl]').forEach(function (b) { b.onclick = function () { showNoPrice(false); }; });
+    qsa('[data-npl]').forEach(function (b) { b.onclick = function () { openPrices(true); }; });
   }
+  /* ---- PRICES tab: all parts, search, change any unit price in place ---- */
+  var prModel = '', prLimit = 80;
+  function openPrices(noneOnly) { $('prNone').checked = !!noneOnly; $('prStock').checked = !!noneOnly; prLimit = 80; showTab('price'); }
+  function renderPrices() {
+    if (!$('prList')) return;
+    $('prModels').innerHTML = [['', 'All'], ['OK4', '400C'], ['NB3', 'C1'], ['NB2', 'A200'], ['UNI', 'Universal']].map(function (x) {
+      return '<button class="chip' + (prModel === x[0] ? ' on' : '') + '" data-pm="' + x[0] + '">' + (x[0] ? '<i class="sw-' + x[0] + '"></i>' : '') + x[1] + '</button>'; }).join('');
+    qsa('#prModels [data-pm]').forEach(function (c) { c.onclick = function () { prModel = c.dataset.pm; prLimit = 80; renderPrices(); }; });
+    var w = $('prQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean), none = $('prNone').checked, inStock = $('prStock').checked;
+    var all = partRows().filter(function (r) { return !r.p.unknown; });
+    var rows = all.filter(function (r) {
+      if (prModel && r.p.model !== prModel) return false;
+      if (none && price(r.p) != null) return false;
+      if (inStock && !(r.total > 0)) return false;
+      if (!w.length) return true;
+      var h = (r.p.name + ' ' + codeOf(r.p) + ' ' + r.p.sku + ' ' + (MODEL_TAG[r.p.model] || '') + ' ' + (MAP_TAG[r.p.model] || '')).toLowerCase();
+      return w.every(function (x) { return (SEARCH_SAME[x] || [x]).some(function (y) { return h.indexOf(y) >= 0; }); });
+    }).sort(function (a, b) { return (price(a.p) == null) - (price(b.p) == null) ? (price(b.p) == null) - (price(a.p) == null) : b.total - a.total || a.p.name.localeCompare(b.p.name); });
+    var noP = all.filter(function (r) { return price(r.p) == null; }), noPS = noP.filter(function (r) { return r.total > 0; }).length;
+    $('prSummary').innerHTML = '<div class="fact"><small>Parts shown</small><b>' + rows.length + '</b></div><div class="fact"><small>With a price</small><b>' + (all.length - noP.length) + '</b></div>' +
+      '<div class="fact' + (noPS ? ' low' : '') + '"><small>No price (in stock)</small><b>' + noP.length + ' <small>(' + noPS + ')</small></b></div>' +
+      '<div class="fact"><small>Rate</small><b style="font-size:15px">1 € = $ ' + USD_PER_EUR + '</b><small>= AED ' + AED_PER_EUR.toFixed(4) + '</small></div>';
+    var show = rows.slice(0, prLimit);
+    $('prList').innerHTML = show.length ? show.map(function (r) {
+      var pr = price(r.p);
+      return '<div class="ordrow np' + (pr == null ? ' miss' : '') + '" data-sku="' + esc(r.p.sku) + '"><span class="pc-ph' + (r.p.photo_id ? '" data-photo="' + esc(r.p.photo_id) + '"' : ' none"') + '></span>' +
+        '<span class="ot"><b>' + esc(r.p.name) + '</b><small class="mono">' + esc(codeOf(r.p)) + ' · ' + esc(MODEL_TAG[r.p.model] || r.p.model) + ' · ' + (r.total > 0 ? r.total + ' pcs' + (pr != null ? ' · value ' + money(pr * r.total) : '') : 'none in stock') + '</small></span>' +
+        '<span class="npin">€ <input type="number" inputmode="decimal" step="0.01" min="0" placeholder="no price" value="' + (pr == null ? '' : pr) + '" data-prp="' + esc(r.p.sku) + '"><button type="button" class="pvbtn" data-prs="' + esc(r.p.sku) + '">💾</button></span></div>';
+    }).join('') : '<p class="hint">No part matches.</p>';
+    $('prMore').style.display = rows.length > show.length ? '' : 'none'; $('prMore').textContent = 'Show more (' + (rows.length - show.length) + ' left)';
+    var save = function (sku) {
+      var inp = document.querySelector('#prList [data-prp="' + sku + '"]'), v = inp && inp.value.trim(), old = price(P[sku]);
+      if (v === '' && old == null) return toast('Type the price in €', 'bad');
+      if (v !== '' && !(Number(v) >= 0)) return toast('Type the price in €', 'bad');
+      var nv = v === '' ? '' : String(Math.round(Number(v) * 100) / 100);
+      if (nv !== '' && old != null && Number(nv) === old) return toast('Same price as before', 'bad');
+      api('savePart', { sku: sku, price_eur: nv }).then(function () {
+        P[sku].price_eur = nv;
+        var row = document.querySelector('#prList .np[data-sku="' + sku + '"]'); if (row) { row.classList.remove('miss'); row.classList.add('done'); }
+        toast(P[sku].name + ': ' + (nv === '' ? 'price removed' : (old == null ? '' : money(old) + ' → ') + money(Number(nv))), 'good');
+        renderPriceBanner();
+        var r2 = partRows().filter(function (x) { return x.p.sku === sku; })[0], sm = row && row.querySelector('.ot small');
+        if (sm && r2) sm.textContent = codeOf(r2.p) + ' · ' + (MODEL_TAG[r2.p.model] || r2.p.model) + ' · ' + (r2.total > 0 ? r2.total + ' pcs' + (nv !== '' ? ' · value ' + money(Number(nv) * r2.total) : '') : 'none in stock');
+      }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
+    };
+    qsa('#prList [data-prs]').forEach(function (b) { b.onclick = function () { save(b.dataset.prs); }; });
+    qsa('#prList [data-prp]').forEach(function (inp) { inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(inp.dataset.prp); } }); });
+    setTimeout(fillPhotos, 0);
+  }
+  $('prQ').addEventListener('input', function () { prLimit = 80; renderPrices(); });
+  $('prNone').addEventListener('change', function () { prLimit = 80; renderPrices(); });
+  $('prStock').addEventListener('change', function () { prLimit = 80; renderPrices(); });
+  $('prMore').onclick = function () { prLimit += 120; renderPrices(); };
+  var npQ = '';
   function showNoPrice(all) {
     var list = noPriceParts(all);
     modal('<h3 class="formtitle">💶 Parts with no price</h3>' +
       '<div class="seg" style="margin-bottom:8px"><button type="button" data-npa="0" class="' + (all ? '' : 'on') + '">In stock (' + noPriceParts(false).length + ')</button><button type="button" data-npa="1" class="' + (all ? 'on' : '') + '">All parts (' + noPriceParts(true).length + ')</button></div>' +
-      '<p class="hint">' + (list.length ? 'Type the unit price in € and tap 💾. The stock value updates at once.' : 'Every part ' + (all ? '' : 'in stock ') + 'has a price. 👍') + '</p>' +
+      (list.length ? '<label class="search npsearch"><span aria-hidden="true">🔍</span><input id="npQ" type="search" placeholder="Search name, SKU or model…" autocomplete="off" value="' + esc(npQ) + '"></label>' : '') +
+      '<p class="hint" id="npHint">' + (list.length ? 'Type the unit price in € and tap 💾. The stock value updates at once.' : 'Every part ' + (all ? '' : 'in stock ') + 'has a price. 👍') + '</p>' +
       '<div class="ordlist nplist">' + list.map(function (r) {
         return '<div class="ordrow np" data-sku="' + esc(r.p.sku) + '"><span class="pc-ph' + (r.p.photo_id ? '" data-photo="' + esc(r.p.photo_id) + '"' : ' none"') + '></span>' +
           '<span class="ot"><b>' + esc(r.p.name) + '</b><small class="mono">' + esc(codeOf(r.p)) + ' · ' + esc(MODEL_TAG[r.p.model] || r.p.model) + ' · ' + (r.total > 0 ? r.total + ' pcs' : 'none in stock') + (r.auhQty ? ' (' + r.auhQty + ' in Abu Dhabi)' : '') + '</small></span>' +
@@ -922,6 +978,17 @@
       (list.length ? '<button type="button" class="pvbtn" id="npCsv" style="margin-top:8px">⬇ Save this list (CSV)</button>' : '') +
       '<div class="btns"><button type="button" class="big" data-x="close">Close</button></div>');
     qsa('#modalBody [data-npa]').forEach(function (b) { b.onclick = function () { showNoPrice(b.dataset.npa === '1'); }; });
+    var npFilter = function () {   // search inside the list: every word must match (name, SKU, model)
+      var w = npQ.trim().toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+      qsa('#modalBody .np').forEach(function (row) {
+        var pt = P[row.dataset.sku] || {}, h = (pt.name + ' ' + codeOf(pt) + ' ' + pt.sku + ' ' + (MODEL_TAG[pt.model] || '')).toLowerCase();
+        var ok = w.every(function (x) { return (SEARCH_SAME[x] || [x]).some(function (y) { return h.indexOf(y) >= 0; }); });
+        row.style.display = ok ? '' : 'none'; if (ok) shown++;
+      });
+      if ($('npHint') && w.length) $('npHint').textContent = shown ? shown + ' of ' + list.length + ' match. Type the price in € and tap 💾.' : 'Nothing matches "' + npQ.trim() + '".';
+      else if ($('npHint') && list.length) $('npHint').textContent = 'Type the unit price in € and tap 💾. The stock value updates at once.';
+    };
+    if ($('npQ')) { $('npQ').addEventListener('input', function () { npQ = this.value; npFilter(); }); npFilter(); setTimeout(function () { if ($('npQ') && window.innerWidth > 700) $('npQ').focus(); }, 50); }
     var save = function (sku) {
       var inp = document.querySelector('#modalBody [data-npp="' + sku + '"]'), v = inp && inp.value.trim();
       if (!v || !(Number(v) >= 0)) { if (inp) inp.focus(); return toast('Type the price in €', 'bad'); }
@@ -1895,7 +1962,7 @@
       (nC ? '<div class="fact"><small>Cartons with stock</small><b>' + nC.toLocaleString() + '</b><small>' + tc.toLocaleString() + ' pcs' + (ta ? ' · ' + ta.toLocaleString() + ' in Abu Dhabi' : '') + '</small></div>' : '') +
       '<div class="fact' + (rows.some(function (r) { return r.low; }) ? ' low' : '') + '"><small>Low stock</small><b>' + rows.filter(function (r) { return r.low; }).length + '</b></div>' +
       '<div class="fact"><small>Stock value' + (noPrice ? ' <a href="#" class="nplink" data-npl="1">(' + noPrice + ' parts have no price ›)</a>' : '') + '</small><b>' + money(tv) + '</b><small>' + money(tv * AED_PER_EUR, 'AED') + ' · ' + money(tv * USD_PER_EUR, '$') + '</small></div>';
-    qsa('#stockSummary [data-npl]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); showNoPrice(false); }; });
+    qsa('#stockSummary [data-npl]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); openPrices(true); }; });
     renderPriceBanner();
     var show = rows;   // all of them: nothing hidden
     var placesOf = function (r) { return r.bins.concat(r.totes, r.cartons).filter(function (l) { return num(l.qty) > 0; }); };

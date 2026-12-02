@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.26">
+<link rel="stylesheet" href="style.css?v=3.28">
 </head>
 <body>
 <header class="top">
@@ -30,6 +30,7 @@
   <button data-tab="ship"><span>📦</span>Shipments</button>
   <button data-tab="auh"><span>🏭</span>Abu Dhabi</button>
   <button data-tab="stock"><span>☰</span>Stock</button>
+  <button data-tab="price" class="sup-only"><span>💶</span>Prices</button>
   <button data-tab="count"><span>✓</span>Count<i class="tbadge" id="countBadge" hidden></i></button>
   <button data-tab="labels"><span>▤</span>Labels</button>
   <button data-tab="setup"><span>⚙</span><b>Setup</b></button>
@@ -137,6 +138,20 @@
       </div>
       <button id="rsGo" class="big go">Move stock</button>
     </div>
+  </section>
+
+  <!-- PRICES: every part's unit price, searchable, changed in place (supervisors) -->
+  <section id="tab-price" class="tab">
+    <div class="filters">
+      <label class="search prsearch"><span aria-hidden="true">🔍</span><input id="prQ" type="search" placeholder="Search name, SKU or model… e.g. brake lever 400c" autocomplete="off"></label>
+      <div class="chips" id="prModels"></div>
+      <label class="tog"><input type="checkbox" id="prNone"> No price only</label>
+      <label class="tog"><input type="checkbox" id="prStock"> In stock only</label>
+    </div>
+    <div id="prSummary" class="summary"></div>
+    <p class="hint">Type the unit price in € and press <b>Enter</b> or tap 💾. Stock value, reports and Abu Dhabi update at once.</p>
+    <div id="prList" class="ordlist nplist"></div>
+    <button type="button" class="big" id="prMore" style="display:none">Show more</button>
   </section>
 
   <!-- STOCK -->
@@ -398,9 +413,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.26"></script>
-<script src="demo-seed.js?v=3.26"></script>
-<script src="walk3d.js?v=3.26"></script>
-<script src="app.js?v=3.26"></script>
+<script src="core.js?v=3.28"></script>
+<script src="demo-seed.js?v=3.28"></script>
+<script src="walk3d.js?v=3.28"></script>
+<script src="app.js?v=3.28"></script>
 </body>
 </html>
