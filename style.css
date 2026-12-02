@@ -1131,3 +1131,9 @@ html.dark .curbar button, html.dark .curbtn { background: #1d232c; color: #a9cff
 #usTable tfoot td { border-top: 2px solid #14181f; background: #fff8e1; }
 @media (max-width: 600px) { #usSummary { grid-template-columns: 1fr 1fr; } }
 .usbar .seg button { white-space: nowrap; padding: 10px 14px; }
+
+.diag { display: grid; gap: 8px; margin: 6px 0; }
+.diag > div { background: #f4f6f9; border-radius: 10px; padding: 8px 10px; }
+.diag small { display: block; color: var(--mute); font-size: 12px; }
+.diag b { word-break: break-word; }
+html.dark .diag > div { background: #1d232c; }

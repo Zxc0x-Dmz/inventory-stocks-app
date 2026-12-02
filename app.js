@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.31 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.32 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -309,14 +309,15 @@
   function refresh() {
     if (!signedIn()) return Promise.resolve();
     return api('snapshot').then(function (r) {
-      snap = r; online = true;
+      snap = r; online = true; lastErr = '';
       var me = (snap.staff || []).filter(function (x) { return x.name === cfg.user; })[0];
       if (me && me.role !== cfg.role) { cfg.role = me.role; save('inv.cfg', cfg); }
-      applyPending();
-      applyFx(); index(); renderAll(); setStatus();
+      try { applyPending(); applyFx(); index(); renderAll(); }
+      catch (er) { lastErr = 'App error (not the connection): ' + (er && er.message || er); if (window.console) console.error(er); toast(lastErr, 'bad'); }
+      setStatus();
       syncPhotos();
     }).catch(function (e) {
-      online = false; setStatus();
+      online = false; lastErr = (e && e.message) || String(e); lastErrAt = new Date(); setStatus();
       if (e.code === 'AUTH') authLost(e.message);
       else if (snap.version < 0) toast('Cannot reach the stock sheet: ' + e.message, 'bad');
     });
@@ -330,7 +331,7 @@
       online = true;
       if (r.version !== snap.version && !queue.some(function (q) { return q.status === 'wait'; })) return refresh();
       setStatus();
-    }).catch(function (e) { if (e.code === 'AUTH') authLost(e.message); else { online = false; setStatus(); } }).then(function () { pollBusy = false; flush(); });
+    }).catch(function (e) { if (e.code === 'AUTH') authLost(e.message); else { online = false; lastErr = (e && e.message) || String(e); lastErrAt = new Date(); setStatus(); } }).then(function () { pollBusy = false; flush(); });
   }
 
   /* ---------------- offline-safe action queue ---------------- */
@@ -416,6 +417,23 @@
   }
 
   /* ---------------- status / header ---------------- */
+  /* What went wrong last: tap the status label to see it (Offline on a phone is otherwise a mystery). */
+  var lastErr = '', lastErrAt = null;
+  $('status').style.cursor = 'pointer';
+  $('status').onclick = function () {
+    var host = ''; try { host = cfg.url ? new URL(cfg.url).host + ' …' + String(cfg.url).slice(-14) : '(none)'; } catch (e) { host = '(bad address)'; }
+    var w = queue.filter(function (q) { return q.status === 'wait'; }).length, bad = queue.filter(function (q) { return q.status === 'err'; }).length;
+    modal('<h3 class="formtitle">' + (mode() === 'DEMO' ? '🟡 Demo mode' : online ? '🟢 Connected' : '🔴 Offline') + '</h3>' +
+      '<div class="diag">' +
+      '<div><small>Internet on this device</small><b>' + (navigator.onLine ? 'Yes' : 'No (phone says no network)') + '</b></div>' +
+      '<div><small>Last problem</small><b>' + esc(lastErr || 'none') + '</b>' + (lastErrAt ? '<small>' + esc(lastErrAt.toLocaleTimeString()) + '</small>' : '') + '</div>' +
+      '<div><small>Server</small><b class="mono">' + esc(mode() === 'DEMO' ? 'not connected (demo)' : host) + '</b></div>' +
+      '<div><small>Waiting to send</small><b>' + w + (bad ? ' · ' + bad + ' refused' : '') + '</b></div>' +
+      '<div><small>App version</small><b>' + esc(APP_VERSION) + '</b><small>' + esc(navigator.userAgent.slice(0, 90)) + '</small></div></div>' +
+      '<p class="hint">Send a screenshot of this to your supervisor if it stays offline.</p>' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Close</button><button type="button" class="big ok" data-x="stay" id="diagRetry">↻ Try again now</button></div>');
+    $('diagRetry').onclick = function () { $('diagRetry').disabled = true; $('diagRetry').textContent = 'Trying…'; refresh().then(function () { closeModal(); toast(online ? 'Connected ✅' : 'Still offline: ' + lastErr, online ? 'good' : 'bad'); flush(); }); };
+  };
   function setStatus() {
     var w = queue.filter(function (q) { return q.status === 'wait'; }).length, el = $('status'), m = mode();
     var txt, cls;
