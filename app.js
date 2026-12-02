@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.29 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.30 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -23,7 +23,16 @@
     if ($('fxRate') && document.activeElement !== $('fxRate')) $('fxRate').value = USD_PER_EUR;
     if ($('fxAed')) $('fxAed').textContent = '1 € = $ ' + USD_PER_EUR.toFixed(4) + ' = AED ' + AED_PER_EUR.toFixed(4) + ' (1 $ = AED ' + AED_PER_USD + ', fixed)';
   }
-  function price(p) { var v = p && p.price_eur; return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
+  /** A part's price as it was entered: {amt, cur}.  The Parts sheet keeps "8.5" (euro) or "10 USD" / "40 AED". */
+  function priceRaw(p) {
+    var v = p && p.price_eur; if (v === '' || v == null) return null;
+    var m = /^\s*(\d+(?:[.,]\d+)?)\s*(EUR|USD|AED|€|\$)?\s*$/i.exec(String(v)); if (!m) return null;
+    var cur = (m[2] || 'EUR').toUpperCase(); cur = cur === '€' ? 'EUR' : cur === '$' ? 'USD' : cur;
+    return { amt: Number(m[1].replace(',', '.')), cur: cur };
+  }
+  /** Unit price in euro, converted at the current rate (so USD prices follow the rate in Setup). */
+  function price(p) { var r = priceRaw(p); if (!r) return null; return r.cur === 'USD' ? r.amt / USD_PER_EUR : r.cur === 'AED' ? r.amt / AED_PER_EUR : r.amt; }
+  function priceText(p) { var r = priceRaw(p); return !r ? '' : r.cur === 'EUR' ? '€ ' + r.amt.toFixed(2) : (r.cur === 'USD' ? '$ ' : 'AED ') + r.amt.toFixed(2); }
   function money(v, cur) { return v == null ? '—' : (cur || '€') + ' ' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   var QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
   var SCAN_LIB = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
@@ -914,7 +923,9 @@
   var prModel = '', prLimit = 80, prCur = localStorage.getItem('inv.prCur') || 'EUR';
   var CUR = { EUR: { sign: '€', per: function () { return 1; } }, USD: { sign: '$', per: function () { return USD_PER_EUR; } }, AED: { sign: 'AED', per: function () { return AED_PER_EUR; } } };
   function prSetCur(c) { prCur = CUR[c] ? c : 'EUR'; try { localStorage.setItem('inv.prCur', prCur); } catch (e) {} renderPrices(); }
-  function prShow(eur) { return eur == null ? '' : String(Math.round(eur * CUR[prCur].per() * 100) / 100); }   // a € price shown in the chosen currency
+  function prShow(eur, cur) { return eur == null ? '' : String(Math.round(eur * CUR[cur || prCur].per() * 100) / 100); }   // a € price shown in a currency
+  var prRowCur = {};   // currency picked on a row (tap its sign)
+  function rowCur(p) { return prRowCur[p.sku] || (priceRaw(p) || {}).cur || prCur; }
   function openPrices(noneOnly) { $('prNone').checked = !!noneOnly; $('prStock').checked = !!noneOnly; prLimit = 80; showTab('price'); }
   function renderPrices() {
     if (!$('prList')) return;
@@ -936,39 +947,51 @@
       '<div class="fact' + (noPS ? ' low' : '') + '"><small>No price (in stock)</small><b>' + noP.length + ' <small>(' + noPS + ')</small></b></div>' +
       '<div class="fact"><small>Rate</small><b style="font-size:15px">1 € = $ ' + USD_PER_EUR + '</b><small>= AED ' + AED_PER_EUR.toFixed(4) + '</small></div>';
     var show = rows.slice(0, prLimit);
-    $('prCurBar').innerHTML = '<span>Type prices in:</span>' + ['EUR', 'USD', 'AED'].map(function (c) { return '<button type="button" class="' + (prCur === c ? 'on' : '') + '" data-pcur="' + c + '">' + CUR[c].sign + ' ' + c + '</button>'; }).join('') +
-      (prCur !== 'EUR' ? '<small>saved in € (1 € = ' + (prCur === 'USD' ? '$ ' + USD_PER_EUR : 'AED ' + AED_PER_EUR.toFixed(4)) + ')</small>' : '');
+    $('prCurBar').innerHTML = '<span>New prices in:</span>' + ['EUR', 'USD', 'AED'].map(function (c) { return '<button type="button" class="' + (prCur === c ? 'on' : '') + '" data-pcur="' + c + '">' + CUR[c].sign + ' ' + c + '</button>'; }).join('') +
+      '<small>Each part keeps its own currency (tap its sign to change). Totals convert at 1 € = $ ' + USD_PER_EUR + ' = AED ' + AED_PER_EUR.toFixed(4) + '.</small>';
     qsa('#prCurBar [data-pcur]').forEach(function (b) { b.onclick = function () { prSetCur(b.dataset.pcur); }; });
     $('prList').innerHTML = show.length ? show.map(function (r) {
       var pr = price(r.p);
       return '<div class="ordrow np' + (pr == null ? ' miss' : '') + '" data-sku="' + esc(r.p.sku) + '"><span class="pc-ph' + (r.p.photo_id ? '" data-photo="' + esc(r.p.photo_id) + '"' : ' none"') + '></span>' +
         '<span class="ot"><b>' + esc(r.p.name) + '</b><small class="mono">' + esc(codeOf(r.p)) + ' · ' + esc(MODEL_TAG[r.p.model] || r.p.model) + ' · ' + (r.total > 0 ? r.total + ' pcs' + (pr != null ? ' · value ' + money(pr * r.total) : '') : 'none in stock') + '</small></span>' +
-        '<span class="npin"><button type="button" class="curbtn" data-pcy="1" title="Tap to switch € / $ / AED">' + CUR[prCur].sign + '</button><span class="prbox"><input type="number" inputmode="decimal" step="0.01" min="0" placeholder="no price" value="' + prShow(pr) + '" data-prp="' + esc(r.p.sku) + '"><small class="preur">' + (prCur !== 'EUR' && pr != null ? '= ' + money(pr) : '') + '</small></span><button type="button" class="pvbtn" data-prs="' + esc(r.p.sku) + '">💾</button></span></div>';
+        '<span class="npin"><button type="button" class="curbtn" data-pcy="' + esc(r.p.sku) + '" title="Tap to switch € / $ / AED">' + CUR[rowCur(r.p)].sign + '</button><span class="prbox"><input type="number" inputmode="decimal" step="0.01" min="0" placeholder="no price" value="' + prShow(pr, rowCur(r.p)) + '" data-prp="' + esc(r.p.sku) + '"><small class="preur">' + (rowCur(r.p) !== 'EUR' && pr != null ? '= ' + money(pr) : '') + '</small></span><button type="button" class="pvbtn" data-prs="' + esc(r.p.sku) + '">💾</button></span></div>';
     }).join('') : '<p class="hint">No part matches.</p>';
     $('prMore').style.display = rows.length > show.length ? '' : 'none'; $('prMore').textContent = 'Show more (' + (rows.length - show.length) + ' left)';
     var save = function (sku) {
       var inp = document.querySelector('#prList [data-prp="' + sku + '"]'), v = inp && inp.value.trim(), old = price(P[sku]);
       if (v === '' && old == null) return toast('Type the price in €', 'bad');
       if (v !== '' && !(Number(v) >= 0)) return toast('Type the price in €', 'bad');
-      var nv = v === '' ? '' : String(Math.round(Number(v) / CUR[prCur].per() * 10000) / 10000);   // always saved in €
-      if (nv !== '' && prCur === 'EUR') nv = String(Math.round(Number(v) * 100) / 100);
-      if (nv !== '' && old != null && Math.abs(Number(nv) - old) < 0.00005) return toast('Same price as before', 'bad');
-      api('savePart', { sku: sku, price_eur: nv }).then(function () {
-        P[sku].price_eur = nv;
+      var cur = rowCur(P[sku]), amt = v === '' ? null : Math.round(Number(v) * 100) / 100;
+      var nv = amt == null ? '' : cur === 'EUR' ? String(amt) : amt + ' ' + cur;   // kept as typed: "8.5" or "10 USD"
+      var oldRaw = priceRaw(P[sku]);
+      if (amt != null && oldRaw && oldRaw.cur === cur && Math.abs(oldRaw.amt - amt) < 0.005) return toast('Same price as before', 'bad');
+      var send = function (val) { return api('savePart', { sku: sku, price_eur: val }).then(function () { return val; }); };
+      send(nv).catch(function (e) {   // backend not updated yet: it only takes euro numbers, so save the euro amount
+        if (e.business && /must be a number/.test(e.message) && cur !== 'EUR') { var eur = String(Math.round(amt / CUR[cur].per() * 10000) / 10000); toast('Saved as € ' + Number(eur).toFixed(2) + ' (deploy the new backend to keep $ / AED prices).', 'good'); return send(eur); }
+        throw e;
+      }).then(function (saved) {
+        nv = saved; P[sku].price_eur = nv;
         var row = document.querySelector('#prList .np[data-sku="' + sku + '"]'); if (row) { row.classList.remove('miss'); row.classList.add('done'); }
-        toast(P[sku].name + ': ' + (nv === '' ? 'price removed' : (old == null ? '' : money(old) + ' → ') + money(Number(nv)) + (prCur !== 'EUR' ? ' (' + CUR[prCur].sign + ' ' + v + ')' : '')), 'good');
-        var pe = row && row.querySelector('.preur'); if (pe) pe.textContent = prCur !== 'EUR' && nv !== '' ? '= ' + money(Number(nv)) : '';
+        var e2 = price(P[sku]);
+        toast(P[sku].name + ': ' + (nv === '' ? 'price removed' : priceText(P[sku]) + (priceRaw(P[sku]).cur !== 'EUR' ? ' (= ' + money(e2) + ' today)' : '')), 'good');
+        var pe = row && row.querySelector('.preur'); if (pe) pe.textContent = nv !== '' && priceRaw(P[sku]).cur !== 'EUR' ? '= ' + money(e2) : '';
         renderPriceBanner();
         var r2 = partRows().filter(function (x) { return x.p.sku === sku; })[0], sm = row && row.querySelector('.ot small');
-        if (sm && r2) sm.textContent = codeOf(r2.p) + ' · ' + (MODEL_TAG[r2.p.model] || r2.p.model) + ' · ' + (r2.total > 0 ? r2.total + ' pcs' + (nv !== '' ? ' · value ' + money(Number(nv) * r2.total) : '') : 'none in stock');
+        if (sm && r2) sm.textContent = codeOf(r2.p) + ' · ' + (MODEL_TAG[r2.p.model] || r2.p.model) + ' · ' + (r2.total > 0 ? r2.total + ' pcs' + (nv !== '' ? ' · value ' + money(price(r2.p) * r2.total) : '') : 'none in stock');
       }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
     };
     qsa('#prList [data-prs]').forEach(function (b) { b.onclick = function () { save(b.dataset.prs); }; });
     qsa('#prList [data-prp]').forEach(function (inp) {
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(inp.dataset.prp); } });
-      inp.addEventListener('input', function () { var pe = inp.parentNode.querySelector('.preur'), v = Number(inp.value); if (pe) pe.textContent = prCur !== 'EUR' && inp.value !== '' && v >= 0 ? '= ' + money(v / CUR[prCur].per()) : ''; });
+      inp.addEventListener('input', function () { var pe = inp.parentNode.querySelector('.preur'), v = Number(inp.value), c = rowCur(P[inp.dataset.prp]); if (pe) pe.textContent = c !== 'EUR' && inp.value !== '' && v >= 0 ? '= ' + money(v / CUR[c].per()) : ''; });
     });
-    qsa('#prList [data-pcy]').forEach(function (b) { b.onclick = function () { prSetCur({ EUR: 'USD', USD: 'AED', AED: 'EUR' }[prCur]); }; });
+    qsa('#prList [data-pcy]').forEach(function (b) { b.onclick = function () {   // this part's currency: € → $ → AED
+      var sku = b.dataset.pcy, c = { EUR: 'USD', USD: 'AED', AED: 'EUR' }[rowCur(P[sku])], inp = document.querySelector('#prList [data-prp="' + sku + '"]');
+      var typed = inp && inp.value !== '' ? Number(inp.value) / CUR[rowCur(P[sku])].per() : null;   // keep the amount, show it in the new currency
+      prRowCur[sku] = c; b.textContent = CUR[c].sign;
+      if (inp && typed != null) inp.value = prShow(typed, c);
+      if (inp) inp.dispatchEvent(new Event('input')); if (inp) inp.focus();
+    }; });
     setTimeout(fillPhotos, 0);
   }
   $('prQ').addEventListener('input', function () { prLimit = 80; renderPrices(); });
@@ -1592,7 +1615,7 @@
       '<details class="ordlvl"><summary>Order when ' + reorderLevel_(p) + ' or fewer left' + (String(p.reorder_at || '') === '' ? ' (default)' : '') + ' · change</summary>' +
       '<div class="stepper sm"><button type="button" data-step="-1">−</button><input id="ordLevel" type="number" inputmode="numeric" min="0" value="' + reorderLevel_(p) + '"><button type="button" data-step="1">+</button></div>' +
       '<button type="button" class="photobtn" id="ordSave">Save order level</button></details></div></div>' +
-      '<div class="pd-facts"><div><small>Price</small><b>' + (price(p) == null ? '—' : '€ ' + price(p).toFixed(2)) + '</b>' + (price(p) == null ? '' : '<small>AED ' + (price(p) * AED_PER_EUR).toFixed(2) + ' · $ ' + (price(p) * USD_PER_EUR).toFixed(2) + '</small>') + '</div>' +
+      '<div class="pd-facts"><div><small>Price' + (priceRaw(p) && priceRaw(p).cur !== 'EUR' ? ' (' + esc(priceText(p)) + ')' : '') + '</small><b>' + (price(p) == null ? '—' : '€ ' + price(p).toFixed(2)) + '</b>' + (price(p) == null ? '' : '<small>AED ' + (price(p) * AED_PER_EUR).toFixed(2) + ' · $ ' + (price(p) * USD_PER_EUR).toFixed(2) + '</small>') + '</div>' +
       '<div><small>Weight</small><b>' + (num(p.weight_g) > 0 ? esc(p.weight_g) + ' g' : '—') + '</b></div>' +
       '<div><small>HS code</small><b class="mono">' + (p.hs_code ? esc(p.hs_code) : '—') + '</b></div></div>' +
       (p.notes && !/^Catalogue code /.test(p.notes) ? '<p class="hint">' + esc(p.notes.replace(/ · Catalogue code \S+$/, '')) + '</p>' : '');
@@ -3725,8 +3748,8 @@
   $('repCsv').onclick = function () {
     var rows = reportRows(); if (!rows.length) return toast('No parts in stock to export', 'bad');
     var q = function (v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var lines = [['Model', 'Group', 'Name', 'NetSuite SKU', 'Location', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Unit price (EUR)', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'HS code', 'Where in Dubai (box: qty)', 'Where in Abu Dhabi (carton pallet: qty)', 'Internal code'].join(',')];
-    rows.forEach(function (r) { lines.push([MODEL_TAG[r.p.model] || r.p.model, SYSTEMS[r.p.system] || r.p.system, r.p.name, codeOf(r.p), r.loc, r.dxb, r.auh, r.qty, f2(r.price), f2(r.dxbEur), f2(r.auhEur), f2(r.eur), f2(r.aed), f2(r.usd), r.p.hs_code || '', r.whereDxb, r.whereAuh, r.p.sku].map(q).join(',')); });
+    var lines = [['Model', 'Group', 'Name', 'NetSuite SKU', 'Location', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Price as entered', 'Unit price (EUR)', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'HS code', 'Where in Dubai (box: qty)', 'Where in Abu Dhabi (carton pallet: qty)', 'Internal code'].join(',')];
+    rows.forEach(function (r) { lines.push([MODEL_TAG[r.p.model] || r.p.model, SYSTEMS[r.p.system] || r.p.system, r.p.name, codeOf(r.p), r.loc, r.dxb, r.auh, r.qty, priceText(r.p), f2(r.price), f2(r.dxbEur), f2(r.auhEur), f2(r.eur), f2(r.aed), f2(r.usd), r.p.hs_code || '', r.whereDxb, r.whereAuh, r.p.sku].map(q).join(',')); });
     var t = reportTotals(rows);
     lines.push(''); lines.push(['SUMMARY'].join(','));
     lines.push(['Model', 'Group', 'Different parts', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'Parts without a price'].map(q).join(','));
@@ -3758,8 +3781,8 @@
       var w0 = X.utils.aoa_to_sheet(sum); w0['!cols'] = [{ wch: 24 }, { wch: 18 }, { wch: 14 }, { wch: 11 }, { wch: 13 }, { wch: 10 }, { wch: 15 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 12 }];
       X.utils.book_append_sheet(wb, w0, 'Summary');
       var head = ['Model', 'Group', 'Name', 'NetSuite SKU'], cols = [{ wch: 10 }, { wch: 16 }, { wch: 40 }, { wch: 14 }];
-      var all = [head.concat(['Location', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Unit price (EUR)', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'HS code', 'Where in Dubai', 'Where in Abu Dhabi'])];
-      rows.forEach(function (r) { all.push([MODEL_TAG[r.p.model] || r.p.model, SYSTEMS[r.p.system] || r.p.system, r.p.name, codeOf(r.p), r.loc, r.dxb, r.auh, r.qty, r2(r.price), r2(r.dxbEur), r2(r.auhEur), r2(r.eur), r2(r.aed), r2(r.usd), r.p.hs_code || '', r.whereDxb, r.whereAuh]); });
+      var all = [head.concat(['Location', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Price as entered', 'Unit price (EUR)', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'HS code', 'Where in Dubai', 'Where in Abu Dhabi'])];
+      rows.forEach(function (r) { all.push([MODEL_TAG[r.p.model] || r.p.model, SYSTEMS[r.p.system] || r.p.system, r.p.name, codeOf(r.p), r.loc, r.dxb, r.auh, r.qty, priceText(r.p), r2(r.price), r2(r.dxbEur), r2(r.auhEur), r2(r.eur), r2(r.aed), r2(r.usd), r.p.hs_code || '', r.whereDxb, r.whereAuh]); });
       all.push([]); all.push(['TOTAL', '', t.parts + ' parts', '', '', t.dxb, t.auh, t.units, '', r2(t.dxbEur), r2(t.auhEur), r2(t.eur), r2(t.eur * AED_PER_EUR), r2(t.eur * USD_PER_EUR)]);
       var w1 = X.utils.aoa_to_sheet(all); w1['!cols'] = cols.concat([{ wch: 17 }, { wch: 10 }, { wch: 13 }, { wch: 10 }, { wch: 14 }, { wch: 15 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 40 }, { wch: 40 }]);
       X.utils.book_append_sheet(wb, w1, 'All stock');
