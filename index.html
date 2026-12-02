@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.30">
+<link rel="stylesheet" href="style.css?v=3.31">
 </head>
 <body>
 <header class="top">
@@ -31,6 +31,7 @@
   <button data-tab="auh"><span>🏭</span>Abu Dhabi</button>
   <button data-tab="stock"><span>☰</span>Stock</button>
   <button data-tab="price" class="sup-only"><span>💶</span>Prices</button>
+  <button data-tab="used" class="sup-only"><span>📋</span>Used</button>
   <button data-tab="count"><span>✓</span>Count<i class="tbadge" id="countBadge" hidden></i></button>
   <button data-tab="labels"><span>▤</span>Labels</button>
   <button data-tab="setup"><span>⚙</span><b>Setup</b></button>
@@ -153,6 +154,23 @@
     <div id="prCurBar" class="curbar"></div>
     <div id="prList" class="ordlist nplist"></div>
     <button type="button" class="big" id="prMore" style="display:none">Show more</button>
+  </section>
+
+  <!-- USED: record of every take-out (parts consumed on vehicles): who, what, how many, when -->
+  <section id="tab-used" class="tab">
+    <div class="usedhead"><h2>📋 Take-out record</h2><p class="hint">Every part taken out (used on a vehicle): who, how many, when.</p></div>
+    <div class="chips" id="usPeriod"></div>
+    <div class="usdates" id="usDates"><label>From <input type="date" id="usFrom"></label><label>To <input type="date" id="usTo"></label><button type="button" class="pvbtn" id="usGo">Show</button></div>
+    <div class="filters">
+      <input id="usQ" type="search" placeholder="Search part, SKU, vehicle or box" autocomplete="off">
+      <select id="usWho"></select>
+      <div class="chips" id="usModels"></div>
+    </div>
+    <div id="usSummary" class="summary"></div>
+    <div class="usbar"><div class="seg" id="usView"><button type="button" data-uv="list" class="on">Records</button><button type="button" data-uv="who">By person</button><button type="button" data-uv="part">By part</button></div>
+      <button type="button" class="big ok" id="usXlsx" style="margin:0;width:auto;padding:10px 16px">⬇ Excel</button></div>
+    <p class="hint" id="usNote"></p>
+    <div class="tablewrap"><table class="grid" id="usTable"></table></div>
   </section>
 
   <!-- STOCK -->
@@ -414,9 +432,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.30"></script>
-<script src="demo-seed.js?v=3.30"></script>
-<script src="walk3d.js?v=3.30"></script>
-<script src="app.js?v=3.30"></script>
+<script src="core.js?v=3.31"></script>
+<script src="demo-seed.js?v=3.31"></script>
+<script src="walk3d.js?v=3.31"></script>
+<script src="app.js?v=3.31"></script>
 </body>
 </html>

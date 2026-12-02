@@ -1116,3 +1116,18 @@ html.dark .orderbar.pricebar { background: #33290f; color: #f3d48a; border-color
 .prbox { display: flex; flex-direction: column; align-items: flex-end; }
 .prbox .preur { font-size: 11px; color: var(--mute); min-height: 13px; font-weight: 600; }
 html.dark .curbar button, html.dark .curbtn { background: #1d232c; color: #a9cfff; }
+
+/* Used tab (take-out record) */
+#tab-used { max-width: 1100px; margin: 0 auto; }
+.usedhead h2 { margin: 4px 0 0; font-size: 22px; }
+.usdates { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.usdates label { display: flex; gap: 6px; align-items: center; font-weight: 600; font-size: 14px; }
+.usdates input { width: auto; }
+#usWho { width: auto; min-width: 150px; }
+#usSummary { display: grid; grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.usbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 4px 0; }
+.usbar .seg { margin: 0; }
+#usTable tbody tr { cursor: pointer; }
+#usTable tfoot td { border-top: 2px solid #14181f; background: #fff8e1; }
+@media (max-width: 600px) { #usSummary { grid-template-columns: 1fr 1fr; } }
+.usbar .seg button { white-space: nowrap; padding: 10px 14px; }

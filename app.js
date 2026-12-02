@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.30 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.31 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -463,6 +463,7 @@
     if (current === 'ship') renderShip();
     if (current === 'auh') renderAuh();
     if (current === 'price') renderPrices();
+    if (current === 'used') renderUsed();
     if (current === 'setup') renderSetup();
     fillPhotos();
   }
@@ -919,6 +920,122 @@
     ['priceBanner', 'priceBanner2'].forEach(function (id) { if ($(id)) $(id).innerHTML = html; });
     qsa('[data-npl]').forEach(function (b) { b.onclick = function () { openPrices(true); }; });
   }
+  /* ---- USED tab: the take-out record (who took what, how many, when, for which vehicle) ---- */
+  var us = { period: 'month', from: '', to: '', rows: null, key: '', view: 'list', model: '', loading: false, note: '' };
+  function isoDay(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function usRange(k) {
+    var n = new Date(), d0 = new Date(n), d1 = new Date(n);
+    if (k === 'week') { var wd = (n.getDay() + 6) % 7; d0.setDate(n.getDate() - wd); }
+    else if (k === 'month') d0 = new Date(n.getFullYear(), n.getMonth(), 1);
+    else if (k === 'last') { d0 = new Date(n.getFullYear(), n.getMonth() - 1, 1); d1 = new Date(n.getFullYear(), n.getMonth(), 0); }
+    else if (k === 'year') d0 = new Date(n.getFullYear(), 0, 1);
+    return [isoDay(d0), isoDay(d1)];
+  }
+  function usLoad() {
+    if (us.period !== 'custom') { var r = usRange(us.period); us.from = r[0]; us.to = r[1]; }
+    var key = us.from + '|' + us.to; if (us.key === key && us.rows) return renderUsed();
+    us.loading = true; us.note = ''; renderUsed();
+    var wide = function (d, k) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return isoDay(x); };
+    api('usage', { from: wide(us.from, -1), to: wide(us.to, 1), types: 'OUT' }).then(function (r) { us.rows = r.rows || []; us.key = key; })
+      .catch(function (e) {
+        if (!(e.business && /Unknown request/.test(e.message || ''))) throw e;
+        // backend not updated yet: the last 500 movements only
+        return api('history', { limit: 500 }).then(function (r) {
+          us.rows = (r.rows || []).filter(function (m) { return m.type === 'OUT'; }); us.key = key;
+          us.note = '⚠ Showing only the last 500 movements. Deploy the new backend to see the full record for any period.';
+        });
+      })
+      .catch(function (e) { us.rows = []; us.note = e.business ? e.message : 'Loading needs a connection. Try again.'; })
+      .then(function () { us.loading = false; renderUsed(); });
+  }
+  function usLines() {
+    var q = $('usQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean), who = $('usWho').value;
+    return (us.rows || []).map(function (m) {
+      var pt = P[m.sku] || { name: '⚠ Unknown part ' + m.sku, model: '', sku: m.sku }, qn = Math.abs(num(m.qty)), pr = price(pt);
+      var dt = new Date(m.ts), when = isNaN(dt) ? String(m.ts).replace('T', ' ').slice(0, 16) : isoDay(dt) + ' ' + ('0' + dt.getHours()).slice(-2) + ':' + ('0' + dt.getMinutes()).slice(-2);   // local time
+      return { m: m, p: pt, qty: qn, eur: pr == null ? null : pr * qn, when: when, who: m.mechanic || '—', veh: m.vehicle || '', box: m.from_loc || '' };
+    }).filter(function (x) {
+      var d = x.when.slice(0, 10); if (d < us.from || d > us.to) return false;
+      if (who && x.who !== who) return false;
+      if (us.model && x.p.model !== us.model) return false;
+      if (!q.length) return true;
+      var h = (x.p.name + ' ' + codeOf(x.p) + ' ' + x.p.sku + ' ' + x.veh + ' ' + x.box + ' ' + x.who + ' ' + (MODEL_TAG[x.p.model] || '')).toLowerCase();
+      return q.every(function (w) { return (SEARCH_SAME[w] || [w]).some(function (y) { return h.indexOf(y) >= 0; }); });
+    }).sort(function (a, b) { return a.m.ts < b.m.ts ? 1 : -1; });
+  }
+  function usGroup(lines, keyFn) {
+    var g = {};
+    lines.forEach(function (x) { var k = keyFn(x), o = g[k] = g[k] || { k: k, x: x, n: 0, qty: 0, eur: 0, noPrice: 0, vehs: {}, parts: {}, last: '' };
+      o.n++; o.qty += x.qty; o.eur += x.eur || 0; if (x.eur == null) o.noPrice++; if (x.veh) o.vehs[x.veh] = 1; o.parts[x.p.sku] = 1; if (x.when > o.last) o.last = x.when; });
+    return Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.qty - a.qty; });
+  }
+  function renderUsed() {
+    if (!$('usTable')) return;
+    $('usPeriod').innerHTML = [['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['last', 'Last month'], ['year', 'This year'], ['custom', '📅 Pick dates']].map(function (x) {
+      return '<button class="chip' + (us.period === x[0] ? ' on' : '') + '" data-up="' + x[0] + '">' + x[1] + '</button>'; }).join('');
+    qsa('#usPeriod [data-up]').forEach(function (b) { b.onclick = function () { us.period = b.dataset.up; if (us.period !== 'custom') usLoad(); else renderUsed(); }; });
+    $('usDates').style.display = us.period === 'custom' ? '' : 'none';
+    if (!$('usFrom').value) { var r0 = usRange('month'); $('usFrom').value = r0[0]; $('usTo').value = r0[1]; }
+    $('usModels').innerHTML = [['', 'All'], ['OK4', '400C'], ['NB3', 'C1'], ['NB2', 'A200'], ['UNI', 'Universal']].map(function (x) { return '<button class="chip' + (us.model === x[0] ? ' on' : '') + '" data-um="' + x[0] + '">' + (x[0] ? '<i class="sw-' + x[0] + '"></i>' : '') + x[1] + '</button>'; }).join('');
+    qsa('#usModels [data-um]').forEach(function (b) { b.onclick = function () { us.model = b.dataset.um; renderUsed(); }; });
+    qsa('#usView [data-uv]').forEach(function (b) { b.classList.toggle('on', b.dataset.uv === us.view); });
+    if (us.loading) { $('usSummary').innerHTML = ''; $('usNote').textContent = 'Loading the take-outs ' + us.from + ' → ' + us.to + '…'; $('usTable').innerHTML = ''; return; }
+    if (!us.rows) { usLoad(); return; }
+    var people = {}; (us.rows || []).forEach(function (m) { people[m.mechanic || '—'] = 1; });
+    var cw = $('usWho').value; $('usWho').innerHTML = '<option value="">Everyone</option>' + Object.keys(people).sort().map(function (n) { return '<option' + (n === cw ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+    var L = usLines(), tq = L.reduce(function (a, x) { return a + x.qty; }, 0), te = L.reduce(function (a, x) { return a + (x.eur || 0); }, 0), np = L.filter(function (x) { return x.eur == null; }).length;
+    var wp = {}; L.forEach(function (x) { wp[x.who] = 1; });
+    $('usSummary').innerHTML = '<div class="fact"><small>Period</small><b style="font-size:15px">' + esc(us.from) + ' → ' + esc(us.to) + '</b></div><div class="fact"><small>Take-outs</small><b>' + L.length + '</b></div>' +
+      '<div class="fact"><small>Pieces used</small><b>' + tq.toLocaleString() + '</b></div><div class="fact"><small>Value' + (np ? ' (' + np + ' with no price)' : '') + '</small><b>' + money(te) + '</b><small>' + money(te * AED_PER_EUR, 'AED') + ' · ' + money(te * USD_PER_EUR, '$') + '</small></div>' +
+      '<div class="fact"><small>People</small><b>' + Object.keys(wp).length + '</b></div>';
+    $('usNote').textContent = us.note || (L.length ? '' : 'No take-outs in this period.');
+    var h = '';
+    if (us.view === 'list') {
+      h = '<thead><tr><th>Date & time</th><th>Who</th><th>Part</th><th>SKU</th><th>Model</th><th class="n">Qty</th><th>Box</th><th>Vehicle</th><th class="n">Value €</th></tr></thead><tbody>' +
+        L.map(function (x) { return '<tr data-sku="' + esc(x.p.sku) + '"><td class="mono">' + esc(x.when) + '</td><td><b>' + esc(x.who) + '</b></td><td>' + esc(x.p.name) + '</td><td class="mono">' + esc(codeOf(x.p)) + '</td><td>' + esc(MODEL_TAG[x.p.model] || x.p.model || '') + '</td><td class="n">' + x.qty + '</td><td class="mono">' + esc(x.box) + '</td><td class="mono">' + esc(x.veh || '—') + '</td><td class="n">' + (x.eur == null ? '—' : x.eur.toFixed(2)) + '</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td colspan="5"><b>TOTAL · ' + L.length + ' take-outs</b></td><td class="n"><b>' + tq + '</b></td><td colspan="2"></td><td class="n"><b>' + te.toFixed(2) + '</b></td></tr></tfoot>';
+    } else if (us.view === 'who') {
+      var G = usGroup(L, function (x) { return x.who; });
+      h = '<thead><tr><th>Who</th><th class="n">Take-outs</th><th class="n">Different parts</th><th class="n">Pieces</th><th class="n">Vehicles</th><th class="n">Value €</th><th>Last take-out</th></tr></thead><tbody>' +
+        G.map(function (o) { return '<tr data-who="' + esc(o.k) + '"><td><b>' + esc(o.k) + '</b></td><td class="n">' + o.n + '</td><td class="n">' + Object.keys(o.parts).length + '</td><td class="n">' + o.qty + '</td><td class="n">' + Object.keys(o.vehs).length + '</td><td class="n">' + o.eur.toFixed(2) + '</td><td class="mono">' + esc(o.last) + '</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td><b>TOTAL</b></td><td class="n"><b>' + L.length + '</b></td><td></td><td class="n"><b>' + tq + '</b></td><td></td><td class="n"><b>' + te.toFixed(2) + '</b></td><td></td></tr></tfoot>';
+    } else {
+      var G2 = usGroup(L, function (x) { return x.p.sku; });
+      h = '<thead><tr><th>Part</th><th>SKU</th><th>Model</th><th class="n">Times</th><th class="n">Pieces</th><th class="n">Value €</th><th>Last taken</th></tr></thead><tbody>' +
+        G2.map(function (o) { return '<tr data-sku="' + esc(o.k) + '"><td>' + esc(o.x.p.name) + '</td><td class="mono">' + esc(codeOf(o.x.p)) + '</td><td>' + esc(MODEL_TAG[o.x.p.model] || o.x.p.model || '') + '</td><td class="n">' + o.n + '</td><td class="n"><b>' + o.qty + '</b></td><td class="n">' + o.eur.toFixed(2) + '</td><td class="mono">' + esc(o.last) + '</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td colspan="3"><b>TOTAL · ' + G2.length + ' parts</b></td><td class="n"><b>' + L.length + '</b></td><td class="n"><b>' + tq + '</b></td><td class="n"><b>' + te.toFixed(2) + '</b></td><td></td></tr></tfoot>';
+    }
+    $('usTable').innerHTML = h;
+    qsa('#usTable tr[data-who]').forEach(function (tr) { tr.onclick = function () { $('usWho').value = tr.dataset.who; us.view = 'list'; renderUsed(); }; });
+    qsa('#usTable tbody tr[data-sku]').forEach(function (tr) { tr.onclick = function () { if (P[tr.dataset.sku]) partDetail(tr.dataset.sku); }; });
+  }
+  $('usGo').onclick = function () { if (!$('usFrom').value || !$('usTo').value) return toast('Pick both dates', 'bad'); us.from = $('usFrom').value; us.to = $('usTo').value; if (us.from > us.to) { var t = us.from; us.from = us.to; us.to = t; } us.period = 'custom'; usLoad(); };
+  $('usQ').addEventListener('input', renderUsed); $('usWho').addEventListener('change', renderUsed);
+  qsa('#usView [data-uv]').forEach(function (b) { b.onclick = function () { us.view = b.dataset.uv; renderUsed(); }; });
+  $('usXlsx').onclick = function () {
+    var L = usLines(); if (!L.length) return toast('No take-outs to export', 'bad');
+    var btn = this; btn.disabled = true;
+    loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js').then(function () {
+      var X = window.XLSX, wb = X.utils.book_new(), r2 = function (v) { return v == null ? '' : Math.round(v * 100) / 100; };
+      var rec = [['Take-out record · ' + us.from + ' to ' + us.to], [], ['Date', 'Time', 'Who', 'Part', 'NetSuite SKU', 'Model', 'Qty', 'Box', 'Vehicle', 'Unit price (EUR)', 'Value (EUR)', 'Value (AED)', 'Value (USD)']];
+      L.forEach(function (x) { var pr = price(x.p); rec.push([x.when.slice(0, 10), x.when.slice(11), x.who, x.p.name, codeOf(x.p), MODEL_TAG[x.p.model] || x.p.model || '', x.qty, x.box, x.veh, r2(pr), r2(x.eur), r2(x.eur == null ? null : x.eur * AED_PER_EUR), r2(x.eur == null ? null : x.eur * USD_PER_EUR)]); });
+      var tq = L.reduce(function (a, x) { return a + x.qty; }, 0), te = L.reduce(function (a, x) { return a + (x.eur || 0); }, 0);
+      rec.push([]); rec.push(['TOTAL', '', L.length + ' take-outs', '', '', '', tq, '', '', '', r2(te), r2(te * AED_PER_EUR), r2(te * USD_PER_EUR)]);
+      var w1 = X.utils.aoa_to_sheet(rec); w1['!cols'] = [{ wch: 11 }, { wch: 7 }, { wch: 16 }, { wch: 40 }, { wch: 14 }, { wch: 10 }, { wch: 6 }, { wch: 13 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
+      X.utils.book_append_sheet(wb, w1, 'Records');
+      var byWho = [['Who', 'Take-outs', 'Different parts', 'Pieces', 'Vehicles', 'Value (EUR)', 'Last take-out']];
+      usGroup(L, function (x) { return x.who; }).forEach(function (o) { byWho.push([o.k, o.n, Object.keys(o.parts).length, o.qty, Object.keys(o.vehs).length, r2(o.eur), o.last]); });
+      var w2 = X.utils.aoa_to_sheet(byWho); w2['!cols'] = [{ wch: 18 }, { wch: 10 }, { wch: 14 }, { wch: 8 }, { wch: 9 }, { wch: 12 }, { wch: 17 }];
+      X.utils.book_append_sheet(wb, w2, 'By person');
+      var byPart = [['Part', 'NetSuite SKU', 'Model', 'Times', 'Pieces', 'Value (EUR)', 'Last taken']];
+      usGroup(L, function (x) { return x.p.sku; }).forEach(function (o) { byPart.push([o.x.p.name, codeOf(o.x.p), MODEL_TAG[o.x.p.model] || o.x.p.model || '', o.n, o.qty, r2(o.eur), o.last]); });
+      var w3 = X.utils.aoa_to_sheet(byPart); w3['!cols'] = [{ wch: 40 }, { wch: 14 }, { wch: 10 }, { wch: 7 }, { wch: 8 }, { wch: 12 }, { wch: 17 }];
+      X.utils.book_append_sheet(wb, w3, 'By part');
+      X.writeFile(wb, 'Take-outs ' + us.from + ' to ' + us.to + '.xlsx');
+      toast('Excel saved: Records, By person, By part', 'good');
+    }).catch(function () { toast('The Excel export needs internet the first time. Try again.', 'bad'); })
+      .then(function () { btn.disabled = false; });
+  };
   /* ---- PRICES tab: all parts, search, change any unit price in place ---- */
   var prModel = '', prLimit = 80, prCur = localStorage.getItem('inv.prCur') || 'EUR';
   var CUR = { EUR: { sign: '€', per: function () { return 1; } }, USD: { sign: '$', per: function () { return USD_PER_EUR; } }, AED: { sign: 'AED', per: function () { return AED_PER_EUR; } } };
@@ -1633,7 +1750,7 @@
       if (mode === 'MOVE') h += '<label class="lbl">From which box?</label>' + boxChips(st, function (l) { return num(l.qty) > 0; }) + boxInput('Move to a', st);
       if (mode === 'ADD') h += boxInput('Put it in a', st);
       h += qtyField(1);
-      if (mode === 'RETURN') h += vehField(false);
+      if (mode === 'RETURN' || mode === 'OUT') h += vehField(false);   // which scooter / bike the part went to (kept in the take-out record)
       if (mode === 'SCRAP') h += '<label class="lbl" for="noteInput">What is wrong? (optional)</label><input id="noteInput" placeholder="e.g. cracked in transit">';
       h += '<div class="btns"><button type="button" class="big" id="doBack">Back</button><button type="button" class="big ' + (mode === 'SCRAP' ? 'bad' : mode === 'OUT' ? 'go' : 'ok') + '" id="doGo">' + title + '</button></div>' +
         '<p class="hint">Logged under your name: ' + esc(cfg.user || '-') + '</p>';

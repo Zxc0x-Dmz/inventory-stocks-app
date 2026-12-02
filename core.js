@@ -24,7 +24,7 @@ var ADMIN_NAME = 'Admin';
 var ROLES = { mechanic: 'Mechanic', supervisor: 'Supervisor' };
 /** Only supervisors may run these.  Mechanics can take, return, damaged, receive, restock, seal, count and add new parts
  *  (changing an existing part is checked in savePart). */
-var SUPERVISOR_OPS = { deleteBox: 1, resolveCount: 1, saveLocation: 1, saveLocations: 1, addStaff: 1, setStaff: 1, saveMap: 1, saveSetting: 1 };
+var SUPERVISOR_OPS = { usage: 1, deleteBox: 1, resolveCount: 1, saveLocation: 1, saveLocations: 1, addStaff: 1, setStaff: 1, saveMap: 1, saveSetting: 1 };
 /** These never need a sign-in (the sign-in screen needs the list of names). */
 var PUBLIC_OPS = { staffNames: 1 };
 
@@ -489,6 +489,17 @@ Core.prototype.history = function (p) {
   return { ok: true, rows: rows.slice(-n).reverse() };
 };
 
+/** Take-out record: every movement of the given kinds (default OUT) from p.from to p.to (YYYY-MM-DD, both included).  Supervisors. */
+Core.prototype.usage = function (p) {
+  var from = String(p.from || '0000-00-00'), to = String(p.to || '9999-12-31'), types = {};
+  String(p.types || 'OUT').split(',').forEach(function (t) { types[t.trim().toUpperCase()] = 1; });
+  var rows = this.s.rows('Movements').filter(function (r) {
+    var d = String(r.ts || '').slice(0, 10);
+    return types[String(r.type).toUpperCase()] && d >= from && d <= to;
+  });
+  return { ok: true, rows: rows.slice(-20000), from: from, to: to };
+};
+
 /** Names shown on the sign-in screen (active people only). */
 Core.prototype.staffNames = function () {
   var names = this.s.rows('Staff').filter(function (r) { return r.name && r.pin_hash && isActive_(r); })
@@ -564,6 +575,7 @@ Core.prototype.handle = function (op, p, who) {
     case 'setPlace': return this.setPlace(p);
     case 'deleteBox': return this.deleteBox(p);
     case 'history': return this.history(p);
+    case 'usage': return this.usage(p);
     case 'addStaff': return this.addStaff(p);
     case 'setStaff': return this.setStaff(p, who);
   }
