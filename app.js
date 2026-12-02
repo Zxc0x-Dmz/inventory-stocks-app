@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.23 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.24 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;
@@ -4040,7 +4040,7 @@
   }
   function labelPool() {
     var q = $('labelSearch').value.trim().toLowerCase();
-    if (lbMode === 'RKBOX') return rkboxPool();
+    if (lbMode === 'RKBOX') { var rp = rkboxPool(); return rp.filter(function (b) { return b.type !== 'TOTE'; }).concat(rp.filter(function (b) { return b.type === 'TOTE'; })); }
     if (lbMode === 'RACK') return RACKS.filter(function (r) { return !q || r.loc.toLowerCase().indexOf(q) >= 0; });
     if (lbMode === 'PART') {
       var words = q ? q.split(/\s+/) : [], stockOnly = $('labelNew').checked, order = { OK4: 0, NB3: 1, NB2: 2, UNI: 3 };
@@ -4115,7 +4115,14 @@
       var base = { BIN: 'Bin labels', TOTE: 'White box labels', PART: 'Parts labels', RACK: 'Rack signs', RKBOX: 'Rack + parts' }[x.dataset.lb];
       x.textContent = base + (segN[x.dataset.lb] ? ' (' + segN[x.dataset.lb] + ' new)' : '');
     });
-    $('labelList').innerHTML = pool.length ? pool.map(function (b) {
+    var grpHead = function (b, i) {   // "Rack + parts": a line and a heading between the blue bins and the white boxes
+      if (lbMode !== 'RKBOX') return '';
+      var t = b.type === 'TOTE' ? 'TOTE' : 'BIN'; if (i > 0 && (pool[i - 1].type === 'TOTE' ? 'TOTE' : 'BIN') === t) return '';
+      var n = pool.filter(function (x) { return (x.type === 'TOTE' ? 'TOTE' : 'BIN') === t; }).length;
+      return '<div class="lbgroup g-' + t + '"><b>' + (t === 'TOTE' ? '⬜ White boxes' : '🟦 Blue bins') + '</b><span>' + n + ' label' + (n === 1 ? '' : 's') + (t === 'TOTE' ? ' · printed on their own sheet' : ' · sticker sheet') + '</span><button type="button" class="pvbtn" data-lbg="' + t + '">☑ Tick all</button><button type="button" class="pvbtn" data-lbg0="' + t + '">☐ None</button></div>';
+    };
+    $('labelList').innerHTML = pool.length ? pool.map(function (b, i) {
+      return grpHead(b, i) + (function () {
       if (b.empty) return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(b.loc) + '"' + (lbSel[b.loc] ? ' checked' : '') + '><span class="lqrp" data-qr="' + esc(b.loc) + '"></span><span class="swatch sw-' + esc(b.model) + '" style="height:22px"></span><div class="grow"><div class="t1"><span class="mono">' + esc(b.loc) + '</span> · <i>empty now</i></div><div class="t2">Label kept, reprint any time · qty 0</div></div>' +
         '<button type="button" class="pvbtn" data-pv="' + esc(b.loc) + '">👁 Preview</button><button type="button" class="pvbtn" data-wh="' + esc(b.loc) + '">📍 Where</button>' + (b.printed ? '<span class="pill done">Printed ' + esc(b.printed) + '</span>' : '<span class="pill err">Not printed yet</span>') + '</label>';
       var p = P[b.rows[0].sku], mixed = b.rows.length > 1;
@@ -4124,9 +4131,14 @@
         (mixed ? esc(b.rows.map(function (l) { return P[l.sku].name + ' (' + num(l.qty) + ')'; }).join(', ')) : 'SKU ' + esc(codeOf(p)) + (b.type === 'TOTE' ? ' · qty ' + num(b.rows[0].qty) : '')) + '</div></div>' +
         '<button type="button" class="pvbtn" data-pv="' + esc(b.loc) + '">👁 Preview</button><button type="button" class="pvbtn" data-wh="' + esc(b.loc) + '">📍 Where</button>' +
         (b.rows.some(function (r) { return !r.label_printed; }) ? '<span class="pill err">Not printed yet</span>' : '<span class="pill done">Printed ' + esc(b.rows[0].label_printed) + ' · reprint</span>') + '</label>';
+      })();
     }).join('') : lbMode === 'RKBOX' ? '<p class="hint">No boxes on this rack yet.</p>' : '<p class="hint">' + ($('labelNew').checked ? 'All ' + (lbMode === 'BIN' ? 'blue bin' : 'white box') + ' labels are printed. Untick "Only labels not printed yet" to print one again.' : 'No ' + (lbMode === 'BIN' ? 'blue bins' : 'white boxes') + ' set up yet. They appear here after Add stock.') + '</p>';
     qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected labels (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
     $('labelPrint').textContent = 'Print selected labels (' + n + ')';
+    qsa('#labelList [data-lbg], #labelList [data-lbg0]').forEach(function (bt) { bt.onclick = function (e) {
+      e.preventDefault(); var t = bt.dataset.lbg || bt.dataset.lbg0, on = !!bt.dataset.lbg;
+      pool.forEach(function (x) { if ((x.type === 'TOTE' ? 'TOTE' : 'BIN') === t) lbSel[x.loc] = on; }); renderLabels();
+    }; });
     fillQrs();
     qsa('#labelList [data-wh]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); whereBox(b.dataset.wh); }; });
     qsa('#labelList [data-pv]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); previewOne(b.dataset.pv); }; });
