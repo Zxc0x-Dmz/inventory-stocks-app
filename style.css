@@ -1105,3 +1105,14 @@ html.dark .orderbar.pricebar { background: #33290f; color: #f3d48a; border-color
 #prList .np.miss { border-left: 4px solid #d4a017; }
 #prList .npin input { width: 100px; }
 @media (max-width: 600px) { #prSummary { grid-template-columns: 1fr 1fr; } }
+
+/* Prices: currency switch */
+.curbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; }
+.curbar span { font-weight: 700; font-size: 14px; margin-right: 2px; }
+.curbar button { border: 1.5px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 12px; font-weight: 800; }
+.curbar button.on { background: #1e6fd9; border-color: #1e6fd9; color: #fff; }
+.curbar small { color: var(--mute); }
+.curbtn { min-width: 44px; height: 40px; border: 1.5px solid #c9d6ea; background: #f5f9ff; color: #0b4ea3; border-radius: 10px; font-weight: 800; font-size: 15px; padding: 0 8px; }
+.prbox { display: flex; flex-direction: column; align-items: flex-end; }
+.prbox .preur { font-size: 11px; color: var(--mute); min-height: 13px; font-weight: 600; }
+html.dark .curbar button, html.dark .curbtn { background: #1d232c; color: #a9cfff; }

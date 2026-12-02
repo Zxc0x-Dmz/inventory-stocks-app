@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.28 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.29 (2026-12-02)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -911,7 +911,10 @@
     qsa('[data-npl]').forEach(function (b) { b.onclick = function () { openPrices(true); }; });
   }
   /* ---- PRICES tab: all parts, search, change any unit price in place ---- */
-  var prModel = '', prLimit = 80;
+  var prModel = '', prLimit = 80, prCur = localStorage.getItem('inv.prCur') || 'EUR';
+  var CUR = { EUR: { sign: '€', per: function () { return 1; } }, USD: { sign: '$', per: function () { return USD_PER_EUR; } }, AED: { sign: 'AED', per: function () { return AED_PER_EUR; } } };
+  function prSetCur(c) { prCur = CUR[c] ? c : 'EUR'; try { localStorage.setItem('inv.prCur', prCur); } catch (e) {} renderPrices(); }
+  function prShow(eur) { return eur == null ? '' : String(Math.round(eur * CUR[prCur].per() * 100) / 100); }   // a € price shown in the chosen currency
   function openPrices(noneOnly) { $('prNone').checked = !!noneOnly; $('prStock').checked = !!noneOnly; prLimit = 80; showTab('price'); }
   function renderPrices() {
     if (!$('prList')) return;
@@ -933,30 +936,39 @@
       '<div class="fact' + (noPS ? ' low' : '') + '"><small>No price (in stock)</small><b>' + noP.length + ' <small>(' + noPS + ')</small></b></div>' +
       '<div class="fact"><small>Rate</small><b style="font-size:15px">1 € = $ ' + USD_PER_EUR + '</b><small>= AED ' + AED_PER_EUR.toFixed(4) + '</small></div>';
     var show = rows.slice(0, prLimit);
+    $('prCurBar').innerHTML = '<span>Type prices in:</span>' + ['EUR', 'USD', 'AED'].map(function (c) { return '<button type="button" class="' + (prCur === c ? 'on' : '') + '" data-pcur="' + c + '">' + CUR[c].sign + ' ' + c + '</button>'; }).join('') +
+      (prCur !== 'EUR' ? '<small>saved in € (1 € = ' + (prCur === 'USD' ? '$ ' + USD_PER_EUR : 'AED ' + AED_PER_EUR.toFixed(4)) + ')</small>' : '');
+    qsa('#prCurBar [data-pcur]').forEach(function (b) { b.onclick = function () { prSetCur(b.dataset.pcur); }; });
     $('prList').innerHTML = show.length ? show.map(function (r) {
       var pr = price(r.p);
       return '<div class="ordrow np' + (pr == null ? ' miss' : '') + '" data-sku="' + esc(r.p.sku) + '"><span class="pc-ph' + (r.p.photo_id ? '" data-photo="' + esc(r.p.photo_id) + '"' : ' none"') + '></span>' +
         '<span class="ot"><b>' + esc(r.p.name) + '</b><small class="mono">' + esc(codeOf(r.p)) + ' · ' + esc(MODEL_TAG[r.p.model] || r.p.model) + ' · ' + (r.total > 0 ? r.total + ' pcs' + (pr != null ? ' · value ' + money(pr * r.total) : '') : 'none in stock') + '</small></span>' +
-        '<span class="npin">€ <input type="number" inputmode="decimal" step="0.01" min="0" placeholder="no price" value="' + (pr == null ? '' : pr) + '" data-prp="' + esc(r.p.sku) + '"><button type="button" class="pvbtn" data-prs="' + esc(r.p.sku) + '">💾</button></span></div>';
+        '<span class="npin"><button type="button" class="curbtn" data-pcy="1" title="Tap to switch € / $ / AED">' + CUR[prCur].sign + '</button><span class="prbox"><input type="number" inputmode="decimal" step="0.01" min="0" placeholder="no price" value="' + prShow(pr) + '" data-prp="' + esc(r.p.sku) + '"><small class="preur">' + (prCur !== 'EUR' && pr != null ? '= ' + money(pr) : '') + '</small></span><button type="button" class="pvbtn" data-prs="' + esc(r.p.sku) + '">💾</button></span></div>';
     }).join('') : '<p class="hint">No part matches.</p>';
     $('prMore').style.display = rows.length > show.length ? '' : 'none'; $('prMore').textContent = 'Show more (' + (rows.length - show.length) + ' left)';
     var save = function (sku) {
       var inp = document.querySelector('#prList [data-prp="' + sku + '"]'), v = inp && inp.value.trim(), old = price(P[sku]);
       if (v === '' && old == null) return toast('Type the price in €', 'bad');
       if (v !== '' && !(Number(v) >= 0)) return toast('Type the price in €', 'bad');
-      var nv = v === '' ? '' : String(Math.round(Number(v) * 100) / 100);
-      if (nv !== '' && old != null && Number(nv) === old) return toast('Same price as before', 'bad');
+      var nv = v === '' ? '' : String(Math.round(Number(v) / CUR[prCur].per() * 10000) / 10000);   // always saved in €
+      if (nv !== '' && prCur === 'EUR') nv = String(Math.round(Number(v) * 100) / 100);
+      if (nv !== '' && old != null && Math.abs(Number(nv) - old) < 0.00005) return toast('Same price as before', 'bad');
       api('savePart', { sku: sku, price_eur: nv }).then(function () {
         P[sku].price_eur = nv;
         var row = document.querySelector('#prList .np[data-sku="' + sku + '"]'); if (row) { row.classList.remove('miss'); row.classList.add('done'); }
-        toast(P[sku].name + ': ' + (nv === '' ? 'price removed' : (old == null ? '' : money(old) + ' → ') + money(Number(nv))), 'good');
+        toast(P[sku].name + ': ' + (nv === '' ? 'price removed' : (old == null ? '' : money(old) + ' → ') + money(Number(nv)) + (prCur !== 'EUR' ? ' (' + CUR[prCur].sign + ' ' + v + ')' : '')), 'good');
+        var pe = row && row.querySelector('.preur'); if (pe) pe.textContent = prCur !== 'EUR' && nv !== '' ? '= ' + money(Number(nv)) : '';
         renderPriceBanner();
         var r2 = partRows().filter(function (x) { return x.p.sku === sku; })[0], sm = row && row.querySelector('.ot small');
         if (sm && r2) sm.textContent = codeOf(r2.p) + ' · ' + (MODEL_TAG[r2.p.model] || r2.p.model) + ' · ' + (r2.total > 0 ? r2.total + ' pcs' + (nv !== '' ? ' · value ' + money(Number(nv) * r2.total) : '') : 'none in stock');
       }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
     };
     qsa('#prList [data-prs]').forEach(function (b) { b.onclick = function () { save(b.dataset.prs); }; });
-    qsa('#prList [data-prp]').forEach(function (inp) { inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(inp.dataset.prp); } }); });
+    qsa('#prList [data-prp]').forEach(function (inp) {
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(inp.dataset.prp); } });
+      inp.addEventListener('input', function () { var pe = inp.parentNode.querySelector('.preur'), v = Number(inp.value); if (pe) pe.textContent = prCur !== 'EUR' && inp.value !== '' && v >= 0 ? '= ' + money(v / CUR[prCur].per()) : ''; });
+    });
+    qsa('#prList [data-pcy]').forEach(function (b) { b.onclick = function () { prSetCur({ EUR: 'USD', USD: 'AED', AED: 'EUR' }[prCur]); }; });
     setTimeout(fillPhotos, 0);
   }
   $('prQ').addEventListener('input', function () { prLimit = 80; renderPrices(); });

@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.28">
+<link rel="stylesheet" href="style.css?v=3.29">
 </head>
 <body>
 <header class="top">
@@ -149,7 +149,8 @@
       <label class="tog"><input type="checkbox" id="prStock"> In stock only</label>
     </div>
     <div id="prSummary" class="summary"></div>
-    <p class="hint">Type the unit price in € and press <b>Enter</b> or tap 💾. Stock value, reports and Abu Dhabi update at once.</p>
+    <p class="hint">Type the unit price and press <b>Enter</b> or tap 💾. Tap the <b>€</b> sign to switch to <b>$</b> or <b>AED</b>. Stock value, reports and Abu Dhabi update at once.</p>
+    <div id="prCurBar" class="curbar"></div>
     <div id="prList" class="ordlist nplist"></div>
     <button type="button" class="big" id="prMore" style="display:none">Show more</button>
   </section>
@@ -413,9 +414,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.28"></script>
-<script src="demo-seed.js?v=3.28"></script>
-<script src="walk3d.js?v=3.28"></script>
-<script src="app.js?v=3.28"></script>
+<script src="core.js?v=3.29"></script>
+<script src="demo-seed.js?v=3.29"></script>
+<script src="walk3d.js?v=3.29"></script>
+<script src="app.js?v=3.29"></script>
 </body>
 </html>
