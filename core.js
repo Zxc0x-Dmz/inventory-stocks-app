@@ -374,6 +374,7 @@ Core.prototype.putSetting_ = function (key, value, by) {
 
 /** Known shared settings and their check.  countPlan = when the cycle counts happen (see app.js countPlan()). */
 var SETTING_CHECKS = {
+  usdPerEur: function (v) { return typeof v === 'number' && v > 0.5 && v < 3; },   // exchange rate: US dollars for 1 euro
   countPlan: function (v) {
     var d = /^\d{4}-\d\d-\d\d$/;
     return v && typeof v === 'object' && { '1w': 1, '2w': 1, '1m': 1, '2m': 1, '3m': 1 }[v.cycleEvery] && d.test(v.cycleStart || '') &&
@@ -385,7 +386,7 @@ Core.prototype.saveSetting = function (p) {
   var check = SETTING_CHECKS[String(p.key || '')], v = p.value;
   if (!check) fail_('Unknown setting ' + p.key);
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
-  if (!check(v)) fail_('This count plan is not complete');
+  if (!check(v)) fail_(p.key === 'usdPerEur' ? 'The rate must be a number like 1.12' : 'This count plan is not complete');
   return this.putSetting_(String(p.key), JSON.stringify(v), p.by);
 };
 

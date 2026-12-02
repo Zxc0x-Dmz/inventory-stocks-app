@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.25">
+<link rel="stylesheet" href="style.css?v=3.26">
 </head>
 <body>
 <header class="top">
@@ -310,6 +310,13 @@
       <button id="bulkGo" class="big">Load lines</button>
       <div id="bulkOut" class="hint"></div>
     </div>
+    <div class="panel sup-only" id="fxPanel">
+      <h3>💱 Exchange rate</h3>
+      <p class="hint">Prices are in euro (€). Values are also shown in US dollars and AED.</p>
+      <label class="lbl" for="fxRate">US dollars for 1 euro</label>
+      <div class="row2"><div><input id="fxRate" type="number" inputmode="decimal" step="0.0001" min="0.5" max="3"></div><div><button type="button" class="big" id="fxSave" style="margin:0">💾 Save rate</button></div></div>
+      <p class="hint" id="fxAed"></p>
+    </div>
     <div class="panel" id="regPanel">
       <h3>➕ Register a new part</h3>
       <p class="hint sup-hide">You can add a part that is not in the list yet. A supervisor gives it a bin, and changes existing parts.</p>
@@ -391,9 +398,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.25"></script>
-<script src="demo-seed.js?v=3.25"></script>
-<script src="walk3d.js?v=3.25"></script>
-<script src="app.js?v=3.25"></script>
+<script src="core.js?v=3.26"></script>
+<script src="demo-seed.js?v=3.26"></script>
+<script src="walk3d.js?v=3.26"></script>
+<script src="app.js?v=3.26"></script>
 </body>
 </html>
