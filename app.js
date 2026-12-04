@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.37 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.38 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -1820,8 +1820,18 @@
     if (mainPh && photosOf(p).length) { mainPh.dataset.pv = '1'; mainPh.onclick = function (e) { e.stopPropagation(); photoViewer(p.sku, p.photo_id); }; }
     qsa('#modalBody [data-kind]').forEach(function (b) { b.onclick = function () { var q = $('fQty').value; sel.kind = b.dataset.kind; sel.pick = null; renderPart(); $('fQty').value = q; }; });
     qsa('#modalBody [data-pick]').forEach(function (b) { b.onclick = function () {
-      sel.pick = b.dataset.pick; $('boxInput').value = sel.pick; boxDest();
+      var code = b.dataset.pick, prev = sel.pick;
+      if (mixOthers(code, sel.sku).length && sel.mixOk !== code) {   // a box with other parts: ask before choosing it
+        sel.pick = code; $('boxInput').value = code; boxDest();
+        return askMix(code, function () { sel.mixOk = code; toast('OK, it goes into ' + code + ' with the other parts', 'good'); }, function () { mixToNew(); });
+      }
+      sel.pick = code; $('boxInput').value = sel.pick; boxDest();
     }; });
+    mixToNew = function () {   // back to a new box of the same kind
+      var auto = nextCode(sel.kind, (P[sel.sku] || {}).model); sel.pick = auto; sel.mixOk = null;
+      if ($('boxInput')) { $('boxInput').value = auto; boxDest(); }
+      toast('OK, a new ' + KIND[sel.kind].name.toLowerCase() + ' ' + auto, 'good');
+    };
     /* Only ONE choice is lit: the tile whose code is in the label box.  Typing or scanning another label turns the tiles off,
      * and a line says exactly where the stock goes (that box is what gets saved). */
     var boxDest = function () {
@@ -1852,7 +1862,7 @@
         askPlace(box, function () { openPart(sku, box); });
       };
       $('doAuh').onclick = function () { askAddAuh(p.sku); };
-      $('doAdd').onclick = function () { sel.mode = 'ADD'; sel.pick = null; sel.kind = sel.box ? kindOf(sel.box) : 'BIN'; renderPart(); };
+      $('doAdd').onclick = function () { sel.mode = 'ADD'; sel.pick = null; sel.mixOk = null; sel.kind = sel.box ? kindOf(sel.box) : 'BIN'; renderPart(); };
       if ($('doRemove')) $('doRemove').onclick = function () { var sku = p.sku, box = sel.box; askRemove(sku, box); };
       if ($('doEditPart')) $('doEditPart').onclick = function () { askEditPart(p.sku); };
       if ($('doDelBox')) $('doDelBox').onclick = function () { var box = sel.box || ((BY[p.sku] || [])[0] || {}).loc; if (!box) return toast('Tap a box first', 'bad'); askDeleteBox(box); };
@@ -1942,6 +1952,21 @@
     reader.readAsDataURL(file);
   }
 
+  /** Parts in box `code` other than `sku` (mixing them needs a yes). */
+  function mixOthers(code, sku) { return BOXES[normLoc_(code)] ? inBox(code).filter(function (r) { return r.sku !== sku && num(r.qty) > 0; }) : []; }
+  /** Yellow question in the Add / Move form, before anything is saved: mix this part into a box that holds other parts? */
+  function askMix(code, onYes, onNo) {
+    var others = mixOthers(code, sel.sku), old = $('mixAsk'); if (old) old.remove();
+    if (!others.length) return onYes();
+    var d = document.createElement('div'); d.id = 'mixAsk'; d.className = 'mixask';
+    d.innerHTML = '<b>⚠ Mix it with box <span class="mono">' + esc(code) + '</span>?</b><p>It already holds: ' + others.map(function (r) { return esc(P[r.sku].name) + ' <b>(' + num(r.qty) + ' pcs)</b>'; }).join(', ') + '.<br>' + esc((P[sel.sku] || {}).name || 'This part') + ' will be in the same box.</p>' +
+      '<div class="mixbtns"><button type="button" class="big bad" id="mixYes">Yes, mix them in ' + esc(code) + '</button><button type="button" class="big" id="mixNo">No, use a new box</button></div>';
+    var btns = document.querySelector('#modalBody .btns'); if (btns) btns.parentNode.insertBefore(d, btns); else $('modalBody').appendChild(d);
+    d.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('mixYes').onclick = function () { d.remove(); onYes(); };
+    $('mixNo').onclick = function () { d.remove(); onNo(); };
+  }
+  var mixToNew = function () {};
   function submitPart() {
     var p = P[sel.sku], mode = sel.mode, qty = Math.round(num($('fQty').value));
     if (!signedIn()) return showSignIn();
@@ -1950,6 +1975,7 @@
     if (mode === 'ADD' || mode === 'MOVE') {
       var to = normLoc_($('boxInput').value);
       if (!KIND[sel.kind].re.test(to)) { $('boxInput').focus(); return toast('A ' + KIND[sel.kind].name.toLowerCase() + ' label looks like ' + KIND[sel.kind].eg + (sel.kind === 'BIN' ? ' (or R1-S1-B02-A)' : ''), 'bad'); }
+      if (sel.mixOk !== to && mixOthers(to, p.sku).length) return askMix(to, function () { sel.mixOk = to; submitPart(); }, function () { mixToNew(); });
       if (mode === 'ADD') {
         item = { id: uid(), type: 'RECEIVE', sku: p.sku, loc: to, qty: qty, device: cfg.device };
         enqueue('putAway', item, '+' + qty + ' ' + p.name + ' → ' + KIND[sel.kind].name.toLowerCase() + ' ' + to);

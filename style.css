@@ -1162,3 +1162,11 @@ html.dark .orderbar.placebar { background: #2a2140; color: #d8c8f5; border-color
 .pickbox.newbig { flex: 1 1 100%; min-height: 72px; border-width: 2.5px; }
 .pickbox.newbig b { font-size: 22px; }
 .picklbl { margin-top: 10px; font-size: 13px; color: var(--mute); }
+
+/* mixing parts in one box: ask first */
+.mixask { margin: 10px 0; padding: 12px; border: 2px solid #e0a800; background: #fff8e1; color: #5c4300; border-radius: 12px; }
+.mixask p { margin: 6px 0 10px; font-size: 14px; }
+.mixbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mixbtns .big { margin: 0; font-size: 15px; padding: 12px 8px; }
+html.dark .mixask { background: #33290f; color: #f3d48a; border-color: #8a6a1a; }
+@media (max-width: 520px) { .mixbtns { grid-template-columns: 1fr; } }
