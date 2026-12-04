@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.43 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.44 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -4419,7 +4419,7 @@
       var off = RACKS.filter(function (x) { return !rackOn(mm, x.loc); }).map(function (x) { return { loc: x.loc, no: x.loc, off: true }; });
       var digits = function (t) { var d = /^r?\s*0*(\d+)$/i.exec(String(t).trim()); return d ? d[1] : null; };
       var qd = digits(q);
-      return on.concat(off).filter(function (r) {
+      return (on.length ? on : off).filter(function (r) {   // only the racks on your map (all 40 numbers when there is no map yet)
         if (!q) return true;
         if (qd) return digits(r.no) === qd;   // "R13", "r13" or "13": exactly rack number 13
         return r.no.toLowerCase().indexOf(q) >= 0;
@@ -4477,7 +4477,7 @@
     if (lbMode === 'RACK') {
       $('labelList').innerHTML = pool.map(function (r) {
         var n = snap.locations.filter(function (l) { return normLoc_(l.loc).indexOf(r.loc + '-') === 0; }).length;
-        return '<label class="item rk-' + (mkParts(rackModel[r.loc])[0] || 'none') + '"><input type="checkbox" style="width:auto" data-lb="' + r.loc + '"' + (lbSel[r.loc] ? ' checked' : '') + '><div class="grow"><div class="t1"><span class="rsno">Rack ' + esc(r.no || rackNoOf(r.loc)) + '</span>' + ((r.no || rackNoOf(r.loc)) !== r.loc ? ' <small class="rscode">app code ' + esc(r.loc) + '</small>' : '') + (r.off ? ' <small class="rscode">not on the map</small>' : '') + '</div><div class="t2">' + n + ' bins with ' + esc(r.loc) + '- codes</div></div><label class="rkcp" title="How many stickers of this rack">× <input type="number" min="1" max="50" inputmode="numeric" data-cp="' + r.loc + '" value="' + rackCopies(r.loc) + '"></label><select class="rksel" data-rm="' + r.loc + '">' + RACK_MODELS.map(function (x) { return '<option value="' + x[0] + '"' + ((rackModel[r.loc] || '') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select><button type="button" class="pvbtn" data-pr="' + r.loc + '">👁 Preview</button></label>';
+        return '<label class="item rk-' + (mkParts(rackModel[r.loc])[0] || 'none') + '"><input type="checkbox" style="width:auto" data-lb="' + r.loc + '"' + (lbSel[r.loc] ? ' checked' : '') + '><div class="grow"><div class="t1"><span class="rsno">Rack ' + esc(r.no || rackNoOf(r.loc)) + '</span></div><div class="t2">' + (function () { var bx = Object.keys(rackOcc(r.loc)).length; return bx + ' box' + (bx === 1 ? '' : 'es') + ' on this rack'; })() + '</div></div><label class="rkcp" title="How many stickers of this rack">× <input type="number" min="1" max="50" inputmode="numeric" data-cp="' + r.loc + '" value="' + rackCopies(r.loc) + '"></label><select class="rksel" data-rm="' + r.loc + '">' + RACK_MODELS.map(function (x) { return '<option value="' + x[0] + '"' + ((rackModel[r.loc] || '') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select><button type="button" class="pvbtn" data-pr="' + r.loc + '">👁 Preview</button></label>';
       }).join('');
       qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected signs (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
       qsa('#labelList [data-pr]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); previewRack(b.dataset.pr); }; });
