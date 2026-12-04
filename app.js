@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.32 (2026-12-02)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.33 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -939,7 +939,7 @@
     qsa('[data-npl]').forEach(function (b) { b.onclick = function () { openPrices(true); }; });
   }
   /* ---- USED tab: the take-out record (who took what, how many, when, for which vehicle) ---- */
-  var us = { period: 'month', from: '', to: '', rows: null, key: '', view: 'list', model: '', loading: false, note: '' };
+  var us = { period: 'month', from: '', to: '', rows: null, key: '', view: 'part', model: '', loading: false, note: '' };
   function isoDay(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function usRange(k) {
     var n = new Date(), d0 = new Date(n), d1 = new Date(n);
@@ -1009,9 +1009,9 @@
     $('usNote').textContent = us.note || (L.length ? '' : 'No take-outs in this period.');
     var h = '';
     if (us.view === 'list') {
-      h = '<thead><tr><th>Date & time</th><th>Who</th><th>Part</th><th>SKU</th><th>Model</th><th class="n">Qty</th><th>Box</th><th>Vehicle</th><th class="n">Value €</th></tr></thead><tbody>' +
-        L.map(function (x) { return '<tr data-sku="' + esc(x.p.sku) + '"><td class="mono">' + esc(x.when) + '</td><td><b>' + esc(x.who) + '</b></td><td>' + esc(x.p.name) + '</td><td class="mono">' + esc(codeOf(x.p)) + '</td><td>' + esc(MODEL_TAG[x.p.model] || x.p.model || '') + '</td><td class="n">' + x.qty + '</td><td class="mono">' + esc(x.box) + '</td><td class="mono">' + esc(x.veh || '—') + '</td><td class="n">' + (x.eur == null ? '—' : x.eur.toFixed(2)) + '</td></tr>'; }).join('') +
-        '</tbody><tfoot><tr><td colspan="5"><b>TOTAL · ' + L.length + ' take-outs</b></td><td class="n"><b>' + tq + '</b></td><td colspan="2"></td><td class="n"><b>' + te.toFixed(2) + '</b></td></tr></tfoot>';
+      h = '<thead><tr><th>Date & time</th><th>Who</th><th></th><th>Part</th><th>SKU</th><th>Model</th><th class="n">Qty</th><th class="n">Unit €</th><th>Box</th><th>Vehicle</th><th class="n">Value €</th></tr></thead><tbody>' +
+        L.map(function (x) { var PT = x.p, up = price(PT); return '<tr data-sku="' + esc(x.p.sku) + '"><td class="mono">' + esc(x.when) + '</td><td><b>' + esc(x.who) + '</b></td>' + '<td class="usph"><span class="pc-ph' + (PT.photo_id ? '" data-photo="' + esc(PT.photo_id) + '"' : ' none"') + '></span></td>' + '<td>' + esc(x.p.name) + '</td><td class="mono">' + esc(codeOf(x.p)) + '</td><td>' + esc(MODEL_TAG[x.p.model] || x.p.model || '') + '</td><td class="n">' + x.qty + '</td><td class="n">' + (up == null ? '—' : up.toFixed(2)) + '</td><td class="mono">' + esc(x.box) + '</td><td class="mono">' + esc(x.veh || '—') + '</td><td class="n">' + (x.eur == null ? '—' : x.eur.toFixed(2)) + '</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td colspan="6"><b>TOTAL · ' + L.length + ' take-outs</b></td><td class="n"><b>' + tq + '</b></td><td colspan="3"></td><td class="n"><b>' + te.toFixed(2) + '</b></td></tr></tfoot>';
     } else if (us.view === 'who') {
       var G = usGroup(L, function (x) { return x.who; });
       h = '<thead><tr><th>Who</th><th class="n">Take-outs</th><th class="n">Different parts</th><th class="n">Pieces</th><th class="n">Vehicles</th><th class="n">Value €</th><th>Last take-out</th></tr></thead><tbody>' +
@@ -1019,11 +1019,13 @@
         '</tbody><tfoot><tr><td><b>TOTAL</b></td><td class="n"><b>' + L.length + '</b></td><td></td><td class="n"><b>' + tq + '</b></td><td></td><td class="n"><b>' + te.toFixed(2) + '</b></td><td></td></tr></tfoot>';
     } else {
       var G2 = usGroup(L, function (x) { return x.p.sku; });
-      h = '<thead><tr><th>Part</th><th>SKU</th><th>Model</th><th class="n">Times</th><th class="n">Pieces</th><th class="n">Value €</th><th>Last taken</th></tr></thead><tbody>' +
-        G2.map(function (o) { return '<tr data-sku="' + esc(o.k) + '"><td>' + esc(o.x.p.name) + '</td><td class="mono">' + esc(codeOf(o.x.p)) + '</td><td>' + esc(MODEL_TAG[o.x.p.model] || o.x.p.model || '') + '</td><td class="n">' + o.n + '</td><td class="n"><b>' + o.qty + '</b></td><td class="n">' + o.eur.toFixed(2) + '</td><td class="mono">' + esc(o.last) + '</td></tr>'; }).join('') +
-        '</tbody><tfoot><tr><td colspan="3"><b>TOTAL · ' + G2.length + ' parts</b></td><td class="n"><b>' + L.length + '</b></td><td class="n"><b>' + tq + '</b></td><td class="n"><b>' + te.toFixed(2) + '</b></td><td></td></tr></tfoot>';
+      h = '<thead><tr><th></th><th>Part used</th><th>Model</th><th class="n">How many</th><th class="n">Unit cost €</th><th class="n">Total cost €</th><th class="n">Times taken</th><th>Last taken</th></tr></thead><tbody>' +
+        G2.map(function (o) { var PT = o.x.p, up = price(PT);
+          return '<tr data-sku="' + esc(o.k) + '" class="uspart">' + '<td class="usph usphbig"><span class="pc-ph' + (PT.photo_id ? '" data-photo="' + esc(PT.photo_id) + '"' : ' none"') + '></span></td>' + '<td><b>' + esc(PT.name) + '</b><small class="mono">' + esc(codeOf(PT)) + (priceRaw(PT) && priceRaw(PT).cur !== 'EUR' ? ' · ' + esc(priceText(PT)) : '') + '</small></td><td>' + esc(MODEL_TAG[PT.model] || PT.model || '') + '</td>' +
+            '<td class="n usbig">' + o.qty + '</td><td class="n">' + (up == null ? '<span class="pill err">no price</span>' : up.toFixed(2)) + '</td><td class="n usbig">' + (up == null ? '—' : o.eur.toFixed(2)) + '</td><td class="n">' + o.n + '</td><td class="mono">' + esc(o.last) + '</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td></td><td colspan="2"><b>TOTAL · ' + G2.length + ' parts</b></td><td class="n"><b>' + tq + '</b></td><td></td><td class="n"><b>' + te.toFixed(2) + '</b><small> · ' + money(te * AED_PER_EUR, 'AED') + '</small></td><td class="n"><b>' + L.length + '</b></td><td></td></tr></tfoot>';
     }
-    $('usTable').innerHTML = h;
+    $('usTable').innerHTML = h; setTimeout(fillPhotos, 0);
     qsa('#usTable tr[data-who]').forEach(function (tr) { tr.onclick = function () { $('usWho').value = tr.dataset.who; us.view = 'list'; renderUsed(); }; });
     qsa('#usTable tbody tr[data-sku]').forEach(function (tr) { tr.onclick = function () { if (P[tr.dataset.sku]) partDetail(tr.dataset.sku); }; });
   }
@@ -1045,8 +1047,8 @@
       usGroup(L, function (x) { return x.who; }).forEach(function (o) { byWho.push([o.k, o.n, Object.keys(o.parts).length, o.qty, Object.keys(o.vehs).length, r2(o.eur), o.last]); });
       var w2 = X.utils.aoa_to_sheet(byWho); w2['!cols'] = [{ wch: 18 }, { wch: 10 }, { wch: 14 }, { wch: 8 }, { wch: 9 }, { wch: 12 }, { wch: 17 }];
       X.utils.book_append_sheet(wb, w2, 'By person');
-      var byPart = [['Part', 'NetSuite SKU', 'Model', 'Times', 'Pieces', 'Value (EUR)', 'Last taken']];
-      usGroup(L, function (x) { return x.p.sku; }).forEach(function (o) { byPart.push([o.x.p.name, codeOf(o.x.p), MODEL_TAG[o.x.p.model] || o.x.p.model || '', o.n, o.qty, r2(o.eur), o.last]); });
+      var byPart = [['Part', 'NetSuite SKU', 'Model', 'How many', 'Unit cost (EUR)', 'Total cost (EUR)', 'Total cost (AED)', 'Times taken', 'Last taken']];
+      usGroup(L, function (x) { return x.p.sku; }).forEach(function (o) { var up = price(o.x.p); byPart.push([o.x.p.name, codeOf(o.x.p), MODEL_TAG[o.x.p.model] || o.x.p.model || '', o.qty, r2(up), up == null ? '' : r2(o.eur), up == null ? '' : r2(o.eur * AED_PER_EUR), o.n, o.last]); });
       var w3 = X.utils.aoa_to_sheet(byPart); w3['!cols'] = [{ wch: 40 }, { wch: 14 }, { wch: 10 }, { wch: 7 }, { wch: 8 }, { wch: 12 }, { wch: 17 }];
       X.utils.book_append_sheet(wb, w3, 'By part');
       X.writeFile(wb, 'Take-outs ' + us.from + ' to ' + us.to + '.xlsx');

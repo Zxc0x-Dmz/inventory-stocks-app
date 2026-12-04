@@ -1137,3 +1137,12 @@ html.dark .curbar button, html.dark .curbtn { background: #1d232c; color: #a9cff
 .diag small { display: block; color: var(--mute); font-size: 12px; }
 .diag b { word-break: break-word; }
 html.dark .diag > div { background: #1d232c; }
+
+/* Used tab: pictures */
+#usTable td.usph { width: 46px; padding: 4px 6px; }
+#usTable td.usph .pc-ph { display: block; width: 40px; height: 40px; border-radius: 8px; background: #f1f3f5 center/cover no-repeat; }
+#usTable td.usph.usphbig .pc-ph { width: 64px; height: 64px; border-radius: 10px; }
+#usTable tr.uspart td { vertical-align: middle; }
+#usTable tr.uspart small { display: block; color: var(--mute); }
+#usTable td.n.usbig { font-size: 17px; font-weight: 800; }
+.usbar .seg button { flex: 0 0 auto; }
