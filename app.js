@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.35 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.36 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -1735,17 +1735,20 @@
   function boxInput(label, st) {
     var k = sel.kind, mine = st.locs.filter(function (l) { return kindOf(l.loc) === k; });
     var auto = nextCode(k, (P[sel.sku] || {}).model);
-    if (!sel.pick || kindOf(sel.pick) !== k) sel.pick = (mine[0] || {}).loc || auto;
+    if (!sel.pick || kindOf(sel.pick) !== k) sel.pick = auto;   // new stock goes into a NEW box unless you pick one that already exists
     var chip = function (id, top, sub, cls) {
       return '<button type="button" class="pickbox' + (cls || '') + (id === sel.pick ? ' on' : '') + '" data-pick="' + esc(id) + '"><small>' + top + '</small><b class="mono">' + esc(id) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</button>';
     };
     var h = '<label class="lbl">' + label + '</label><div class="kinds">' + ['BIN', 'TOTE'].map(function (x) {
         return '<button type="button" class="kindbtn ' + KIND[x].cls + (x === k ? ' on' : '') + '" data-kind="' + x + '"><i></i>' + KIND[x].name + '</button>';
       }).join('') + '</div><div class="picks">';
-    mine.forEach(function (l) { h += chip(l.loc, 'Same ' + KIND[k].name.toLowerCase(), num(l.qty) + ' pcs already' + (inBox(l.loc).length > 1 ? ' · ' + inBox(l.loc).length + ' parts inside' : '')); });
-    sharedBoxes(k, (P[sel.sku] || {}).model, mine).forEach(function (b) { h += chip(b.loc, 'Shared ' + KIND[k].name.toLowerCase(), b.n + ' part' + (b.n > 1 ? 's' : '') + ' inside', ' shared'); });
-    if (mine.every(function (l) { return l.loc !== auto; })) h += chip(auto, mine.length ? 'Or a new one' : 'New ' + KIND[k].name.toLowerCase(), 'next free number', ' new');
+    if (mine.every(function (l) { return l.loc !== auto; })) h += chip(auto, '＋ New ' + KIND[k].name.toLowerCase(), 'next free number · label to print', ' new newbig');
     h += '</div>';
+    var shared = sharedBoxes(k, (P[sel.sku] || {}).model, mine);
+    if (mine.length) h += '<label class="lbl picklbl">Or add to a ' + KIND[k].name.toLowerCase() + ' that already has this part (' + mine.length + ')</label><div class="picks">' +
+      mine.map(function (l) { return chip(l.loc, 'Already has it', num(l.qty) + ' pcs' + (inBox(l.loc).length > 1 ? ' · ' + inBox(l.loc).length + ' parts inside' : '')); }).join('') + '</div>';
+    if (shared.length) h += '<label class="lbl picklbl">Or share a ' + KIND[k].name.toLowerCase() + ' with other parts</label><div class="picks">' +
+      shared.map(function (b) { return chip(b.loc, 'Shared', b.n + ' part' + (b.n > 1 ? 's' : '') + ' inside', ' shared'); }).join('') + '</div>';
     h += '<details class="more typebox"><summary>Or scan / type a label</summary><div class="scanrow"><input id="boxInput" class="scan" placeholder="e.g. ' + KIND[k].eg + '" value="' + esc(sel.pick) + '" autocomplete="off" autocapitalize="characters"><button type="button" class="cam" data-cam="boxInput" title="Scan box label">📷</button></div></details>';
     return h;
   }
