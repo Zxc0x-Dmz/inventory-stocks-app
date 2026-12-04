@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.47 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.48 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -1296,6 +1296,27 @@
     } else fallback();
     return stop;
   }
+  /** Print the labels of these boxes in one go (blue bin stickers + white box labels), then ask if they printed OK. */
+  function printBoxLabels(locs, after) {
+    var chosen = locs.map(function (k) { return labelBox(k); }).filter(Boolean);
+    if (!chosen.length) return toast('Nothing to print', 'bad');
+    withQr().then(function () {
+      $('printArea').innerHTML = labelPages('RKBOX', chosen);
+      setTimeout(function () {
+        window.print();
+        modal('<h3 class="formtitle">Did the ' + chosen.length + ' labels print OK?</h3><p class="hint">' + esc(locs.slice(0, 40).join(', ')) + (locs.length > 40 ? ' …' : '') + '</p><p class="hint">Yes: they count as having a sticker (stick them on the boxes).</p>' +
+          '<div class="btns"><button type="button" class="big" data-x="no">No, keep them on the list</button><button type="button" class="big ok" data-x="yes">Yes, mark printed</button></div>', function (x) {
+          if (x !== 'yes') { if (after) after(); return; }
+          var i = 0, next = function () {
+            if (i >= locs.length) { toast(locs.length + ' labels marked printed', 'good'); renderLabelBanner(); return refresh().then(function () { if (after) after(); }); }
+            var c = locs.slice(i, i + 400); i += c.length;
+            return api('markPrinted', { locs: c }).then(function () { c.forEach(function (k) { (BOXES[k] || []).forEach(function (r) { r.label_printed = today(); }); }); return next(); });
+          };
+          next().catch(function (e) { toast(e.business ? e.message : 'Needs a connection. Try again.', 'bad'); });
+        });
+      }, 150);
+    });
+  }
   function stickerCheck() {
     var R = stkRound();
     if (!R) {   // not running: explain and start
@@ -1314,6 +1335,7 @@
       $('stkList').innerHTML = miss.length ? miss.slice(0, 250).map(function (k) { var pl = placeOf(k), r = pl && rackOn(mapData(), pl.rack), rows = inBox(k);
         return '<div class="stkrow" data-row="' + esc(k) + '"><span class="nostk">NOT SCANNED</span><b class="mono">' + esc(k) + '</b><small>' + (r ? 'Rack ' + esc(rackNo(r)) + ' · shelf ' + pl.shelf + ' · box ' + pl.slot : 'no rack') + (rows[0] ? ' · ' + esc(P[rows[0].sku].name) : '') + '</small><button type="button" class="pvbtn" data-stky="' + esc(k) + '">✅ Has it</button></div>'; }).join('') : '<p class="hint">🎉 Every box is scanned.</p>';
       qsa('#stkList [data-stky]').forEach(function (b) { b.onclick = function () { mark(b.dataset.stky, 'tap'); }; });
+      if ($('stkPrintAll')) { $('stkPrintAll').textContent = '🖨 Print these ' + miss.length + ' labels'; $('stkPrintAll').style.display = miss.length ? '' : 'none'; }
     };
     var mark = function (code, how) {
       var loc = boxFromScan(code);
@@ -1333,7 +1355,7 @@
       '<div class="stkcambtns"><button type="button" class="big go" id="stkCamGo">📷 Open the scanner</button></div>' +
       '<div class="scanrow"><input id="stkQ" class="scan" placeholder="Or type a box code, then Enter" autocomplete="off" autocapitalize="characters"></div>' +
       '<p class="hint" id="stkMsg">Scan the QR on each box. The camera stays open: just move to the next box.</p><div class="stklog" id="stkLog"></div>' +
-      '<label class="lbl">Not scanned yet · rack by rack</label><div class="stklist" id="stkList"></div>' +
+      '<div class="stkhead"><label class="lbl">Not scanned yet · rack by rack</label><button type="button" class="pvbtn go" id="stkPrintAll">🖨 Print these labels</button></div><div class="stklist" id="stkList"></div>' +
       '<div class="btns three"><button type="button" class="big" data-x="close">Close (continue later)</button><button type="button" class="big bad" data-x="stay" id="stkFinish">🏁 Finish the check</button><button type="button" class="big" data-x="stay" id="stkCancel">✕ Cancel the check</button></div>');
     list();
     var camOn = function () {
@@ -1342,6 +1364,7 @@
     };
     var camOff = function () { if (stkStop) { stkStop(); stkStop = null; } if ($('stkCamGo')) $('stkCamGo').textContent = '📷 Open the scanner'; if ($('stkCam')) $('stkCam').classList.remove('on'); };
     $('stkCamGo').onclick = function () { if (stkStop) camOff(); else camOn(); };
+    $('stkPrintAll').onclick = function () { camOff(); printBoxLabels(stkNotScanned(), function () { if (stkRound()) stickerCheck(); }); };
     $('stkQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); mark(this.value, 'type'); this.value = ''; } });
     $('stkCancel').onclick = function () {
       if (!confirm('Cancel this sticker check? Nothing gets flagged. Boxes you scanned stay marked as having a sticker.')) return;

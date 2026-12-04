@@ -1241,3 +1241,7 @@ html.dark .bmr-warn { background: #33290f; color: #f3d48a; }
 .stkaim { position: absolute; inset: 20% 18%; border: 3px solid #3ddc84; border-radius: 14px; box-shadow: 0 0 0 999px rgba(0,0,0,.3); pointer-events: none; }
 .stkcambtns .big { margin: 4px 0 8px; }
 .stkbar.run { border-color: #1e6fd9; background: #eef5fe; }
+.stkhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.stkhead .lbl { margin: 0; }
+.stkhead .pvbtn { margin: 0; }
+.stkhead .pvbtn.go { background: #1e6fd9; color: #fff; border-color: #1e6fd9; }
