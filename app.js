@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.45 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.46 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -605,6 +605,7 @@
     setTimeout(fillPhotos, 0);
   }
   function closeModal() {
+    if (stkStop) { stkStop(); stkStop = null; }   // the sticker-check camera
     var wasPic = !!$('picRes');
     $('modal').classList.add('hidden'); $('modalBody').innerHTML = '';
     if (wasPic && picState && !picState.hidden) { picState.hidden = true; picPill(); }   // photo search closed by tapping outside / Back: keep it going as the bar
@@ -1214,7 +1215,10 @@
   function renderLabelBanner() {
     renderPriceBanner(); renderPlaceBanner();
     var n = isSup() ? needLabel().length : 0;
-    $('labelBanner').innerHTML = n ? '<div class="orderbar labelbar stkbar"><b>🏷 ' + n + ' box' + (n > 1 ? 'es have' : ' has') + ' no sticker yet</b><span>print them together, or check the racks</span><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button><button type="button" class="pvbtn go" id="labelOpen">🖨 Print them ›</button></span></div>' : '<div class="orderbar labelbar stkbar ok"><b>🏷 Every box has a sticker</b><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button></span></div>';
+    var RD = stkRound(), nsc = RD ? stkNotScanned().length : 0;
+    $('labelBanner').innerHTML = RD ? '<div class="orderbar labelbar stkbar run"><b>🔎 Sticker check running</b><span>' + (stkBoxes().length - nsc) + ' of ' + stkBoxes().length + ' scanned · ' + nsc + ' not scanned yet</span><span class="stkbtns"><button type="button" class="pvbtn go" id="stkCheck">📷 Continue scanning</button></span></div>'
+      : n ? '<div class="orderbar labelbar stkbar"><b>🏷 ' + n + ' box' + (n > 1 ? 'es have' : ' has') + ' no sticker yet</b><span>print them together, or check the racks</span><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button><button type="button" class="pvbtn go" id="labelOpen">🖨 Print them ›</button></span></div>'
+      : '<div class="orderbar labelbar stkbar ok"><b>🏷 Every box has a sticker</b><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button></span></div>';
     if ($('stkCheck')) $('stkCheck').onclick = function () { stickerCheck(); };
     if ($('labelOpen')) $('labelOpen').onclick = function () {
       var bins = needLabel().filter(function (k) { return kindOf(k) === 'BIN'; }).length;
@@ -1224,40 +1228,120 @@
       showTab('labels');
     };
   }
-  /** 🔎 Sticker check: walk the racks, scan each box that HAS its sticker (✅), or type / tap the ones that don't (❌). */
-  var stkMode = 'yes', stkLog = [];
-  function stickerCheck() {
-    var draw = function () {
-      var missing = needLabel().sort(function (a, b) { var m0 = mapData(), pa = placeOf(a), pb = placeOf(b), ra = pa && rackOn(m0, pa.rack), rb = pb && rackOn(m0, pb.rack);
-        if (!!ra !== !!rb) return ra ? -1 : 1; return (ra && rb ? rackCmp(ra, rb) || pa.shelf - pb.shelf || pa.slot - pb.slot : 0) || a.localeCompare(b, undefined, { numeric: true }); });
-      modal('<h3 class="formtitle">🔎 Sticker check</h3><p class="hint">Walk the racks. <b>Scan</b> each box that has its sticker. A box with <b>no</b> sticker can\'t be scanned: switch to ❌, then type its code or tap it below.</p>' +
-        '<div class="seg" id="stkSeg"><button type="button" data-sm="yes" class="' + (stkMode === 'yes' ? 'on' : '') + '">✅ Has sticker</button><button type="button" data-sm="no" class="' + (stkMode === 'no' ? 'on' : '') + '">❌ No sticker</button></div>' +
-        '<div class="scanrow"><input id="stkQ" class="scan" placeholder="Scan or type a box code, then Enter" autocomplete="off" autocapitalize="characters"><button type="button" class="cam" data-cam="stkQ" title="Scan with the camera">📷</button></div>' +
-        '<p class="hint" id="stkMsg"></p>' +
-        (stkLog.length ? '<div class="stklog">' + stkLog.slice(0, 8).map(function (x) { return '<span class="' + (x.yes ? 'y' : 'n') + '">' + (x.yes ? '✅ ' : '❌ ') + esc(x.loc) + '</span>'; }).join('') + '</div>' : '') +
-        '<label class="lbl">Boxes with no sticker yet (' + missing.length + ') · rack by rack</label><div class="stklist">' +
-        (missing.length ? missing.slice(0, 200).map(function (k) { var pl = placeOf(k), r = pl && rackOn(mapData(), pl.rack), rows = inBox(k);
-          return '<div class="stkrow"><span class="nostk">NO STICKER</span><b class="mono">' + esc(k) + '</b><small>' + (r ? 'Rack ' + esc(rackNo(r)) + ' · shelf ' + pl.shelf + ' · box ' + pl.slot : 'no rack') + (rows[0] ? ' · ' + esc(P[rows[0].sku].name) : '') + '</small><button type="button" class="pvbtn" data-stky="' + esc(k) + '">✅ Has it</button></div>'; }).join('') : '<p class="hint">🎉 None. Every box has its sticker.</p>') + '</div>' +
-        '<div class="btns"><button type="button" class="big" data-x="close">Close</button>' + (missing.length ? '<button type="button" class="big go" data-x="stay" id="stkPrint">🖨 Print the ' + missing.length + ' missing</button>' : '') + '</div>');
-      qsa('#stkSeg [data-sm]').forEach(function (b) { b.onclick = function () { stkMode = b.dataset.sm; draw(); }; });
-      qsa('#modalBody [data-cam]').forEach(function (b) { b.onclick = function () { openCam(b.dataset.cam); }; });
-      var go = function (code, yes) {
-        code = normLoc_(code); if (!code) return;
-        if (!BOXES[code]) { $('stkMsg').innerHTML = '<span class="bad">⚠ ' + esc(code) + ' is not a box in the app.</span>'; beep(false); return; }
-        $('stkMsg').textContent = 'Saving ' + code + '…';
-        tagSticker(code, yes).then(function (r) {
-          stkLog.unshift({ loc: code, yes: yes }); beep(true); renderLabelBanner();
-          draw(); $('stkMsg').innerHTML = (yes ? '✅ <b>' + esc(code) + '</b> has its sticker.' : '❌ <b>' + esc(code) + '</b> marked: no sticker. It is in the print list.') + (r && r.local ? ' <small>(saved on this device until the backend is updated)</small>' : '');
-          setTimeout(function () { if ($('stkQ')) $('stkQ').focus(); }, 50);
-        }).catch(function (e) { $('stkMsg').textContent = e.business ? e.message : 'Needs a connection. Try again.'; beep(false); });
-      };
-      $('stkQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(this.value, stkMode === 'yes'); } });
-      $('stkQ').addEventListener('input', function (e) { if (e.isTrusted) return; go(this.value, stkMode === 'yes'); });   // a camera scan applies at once
-      qsa('#modalBody [data-stky]').forEach(function (b) { b.onclick = function () { go(b.dataset.stky, true); }; });
-      if ($('stkPrint')) $('stkPrint').onclick = function () { closeModal(); if ($('labelOpen')) $('labelOpen').click(); };
-      setTimeout(function () { if ($('stkQ') && window.innerWidth > 700) $('stkQ').focus(); }, 50);
+  /* 🔎 Sticker check = a scan round.  Start it, walk the racks with the camera open and scan every box you see:
+   * each scanned box counts as "has its sticker".  Boxes not scanned when you tap Finish get flagged NO STICKER
+   * (they go into "Print them").  The round is kept on this device: inv.stkRound = {start: 'YYYY-MM-DD'}. */
+  function stkEnd() { try { delete memStore['inv.stkRound']; } catch (e) {} try { localStorage.removeItem('inv.stkRound'); } catch (e) {} }
+  function stkRound() { var r = load('inv.stkRound', null); return r && r.start ? r : null; }
+  function stkScanned(loc) { var r = stkRound(), rows = BOXES[normLoc_(loc)] || []; return !!r && rows.length > 0 && rows.every(function (x) { return x.label_printed && String(x.label_printed) >= r.start; }); }
+  function stkBoxes() { return Object.keys(BOXES).filter(function (k) { return !isCarton_(k) && (BOXES[k] || []).length; }); }
+  function stkNotScanned() {
+    var m0 = mapData();
+    return stkBoxes().filter(function (k) { return !stkScanned(k); }).sort(function (a, b) { var pa = placeOf(a), pb = placeOf(b), ra = pa && rackOn(m0, pa.rack), rb = pb && rackOn(m0, pb.rack);
+      if (!!ra !== !!rb) return ra ? -1 : 1; return (ra && rb ? rackCmp(ra, rb) || pa.shelf - pb.shelf || pa.slot - pb.slot : 0) || a.localeCompare(b, undefined, { numeric: true }); });
+  }
+  /** A box code from whatever the camera read (the label's QR holds the box code). */
+  function boxFromScan(text) {
+    var t = String(text || '').trim(), c = normLoc_(t); if (BOXES[c]) return c;
+    var m = /([A-Z0-9]{1,5}-[A-Z]?\d{1,4}(?:-[A-Z]\d{1,3}(?:-[A-Z]\d{1,3})?)?(?:-[A-Z])?)/i.exec(t.toUpperCase());
+    return m && BOXES[normLoc_(m[1])] ? normLoc_(m[1]) : '';
+  }
+  /** Camera that keeps scanning: calls onCode(text) for every code it reads, until stop() is called. */
+  var stkStop = null;
+  function contScan(box, onCode, onErr) {
+    var stopped = false, stream = null, timer = null, h5 = null, seen = {};
+    var hit = function (txt) { var now = Date.now(); if (seen[txt] && now - seen[txt] < 4000) return; seen[txt] = now; onCode(txt); };
+    var stop = function () { stopped = true; clearTimeout(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; if (h5) { try { h5.stop().catch(function () {}); } catch (e) {} h5 = null; } box.innerHTML = ''; };
+    if (!window.isSecureContext || !navigator.mediaDevices) { onErr('The camera needs the installed app or an https page.'); return stop; }
+    var fallback = function () {
+      box.innerHTML = '<div id="stkReader"></div>';
+      loadScript(SCAN_LIB).then(function () { if (stopped) return; h5 = new Html5Qrcode('stkReader'); return h5.start({ facingMode: 'environment' }, { fps: 10, qrbox: 230 }, function (t) { hit(t); }); })
+        .catch(function (e) { onErr('Camera not available: ' + (e && e.message || e)); });
     };
-    draw();
+    if ('BarcodeDetector' in window) {
+      BarcodeDetector.getSupportedFormats().then(function (sup) {
+        var det = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39', 'data_matrix'].filter(function (f) { return sup.indexOf(f) >= 0; }) });
+        return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false }).then(function (st) {
+          if (stopped) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+          stream = st; box.innerHTML = '<video playsinline muted autoplay></video><div class="stkaim"></div>'; var v = box.querySelector('video'); v.srcObject = st;
+          return v.play().then(function () {
+            var tick = function () { if (stopped) return; det.detect(v).then(function (codes) { (codes || []).forEach(function (c) { hit(c.rawValue); }); }).catch(function () {}).then(function () { timer = setTimeout(tick, 150); }); };
+            tick();
+          });
+        });
+      }).catch(function (e) { if (e && e.name === 'NotAllowedError') onErr('Camera permission was refused. Allow it in the settings.'); else fallback(); });
+    } else fallback();
+    return stop;
+  }
+  function stickerCheck() {
+    var R = stkRound();
+    if (!R) {   // not running: explain and start
+      var n = stkBoxes().length;
+      modal('<h3 class="formtitle">🔎 Sticker check</h3><p>Walk the racks with the camera open and <b>scan every box you see</b>. Each scan = that box has its sticker.</p>' +
+        '<p>When you tap <b>Finish</b>, every box you <b>did not scan</b> (' + n + ' boxes to check) is flagged <span class="nostk">NO STICKER</span> and goes into <b>Print them</b>.</p>' +
+        '<p class="hint">You can stop and continue later. A box whose label can\'t be read: type its code, or tap ✅ Has it in the list.</p>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big go" data-x="stay" id="stkStart">▶ Start the check</button></div>');
+      $('stkStart').onclick = function () { save('inv.stkRound', { start: today(), at: new Date().toISOString() }); renderLabelBanner(); stickerCheck(); };
+      return;
+    }
+    var log = [];
+    var list = function () {
+      var miss = stkNotScanned(), tot = stkBoxes().length;
+      $('stkCount').innerHTML = '<b>' + (tot - miss.length) + '</b> of ' + tot + ' scanned · <b class="bad">' + miss.length + '</b> not scanned yet';
+      $('stkList').innerHTML = miss.length ? miss.slice(0, 250).map(function (k) { var pl = placeOf(k), r = pl && rackOn(mapData(), pl.rack), rows = inBox(k);
+        return '<div class="stkrow" data-row="' + esc(k) + '"><span class="nostk">NOT SCANNED</span><b class="mono">' + esc(k) + '</b><small>' + (r ? 'Rack ' + esc(rackNo(r)) + ' · shelf ' + pl.shelf + ' · box ' + pl.slot : 'no rack') + (rows[0] ? ' · ' + esc(P[rows[0].sku].name) : '') + '</small><button type="button" class="pvbtn" data-stky="' + esc(k) + '">✅ Has it</button></div>'; }).join('') : '<p class="hint">🎉 Every box is scanned.</p>';
+      qsa('#stkList [data-stky]').forEach(function (b) { b.onclick = function () { mark(b.dataset.stky, 'tap'); }; });
+    };
+    var mark = function (code, how) {
+      var loc = boxFromScan(code);
+      if (!loc) { $('stkMsg').innerHTML = '<span class="bad">⚠ "' + esc(String(code).slice(0, 30)) + '" is not a box in the app.</span>'; beep(false); return; }
+      if (stkScanned(loc)) { $('stkMsg').innerHTML = '✔ <b>' + esc(loc) + '</b> was already scanned.'; return; }
+      beep(true); log.unshift(loc);
+      $('stkMsg').innerHTML = '✅ <b>' + esc(loc) + '</b> has its sticker.';
+      $('stkLog').innerHTML = log.slice(0, 10).map(function (x) { return '<span class="y">✅ ' + esc(x) + '</span>'; }).join('');
+      (BOXES[loc] || []).forEach(function (r) { r.label_printed = today(); });   // counts at once; the server is told below
+      var row = document.querySelector('#stkList [data-row="' + loc + '"]'); if (row) row.remove(); list();
+      api('markPrinted', { locs: [loc] }).then(function () { var ns = noStickLocal(); if (ns[loc]) { delete ns[loc]; save('inv.noSticker', ns); } renderLabelBanner(); })
+        .catch(function (e) { (BOXES[loc] || []).forEach(function (r) { r.label_printed = ''; }); list(); $('stkMsg').innerHTML = '<span class="bad">' + esc(loc) + ' not saved: ' + esc(e.business ? e.message : 'no connection') + '. Scan it again.</span>'; });
+    };
+    modal('<h3 class="formtitle">🔎 Sticker check <small class="stkdate">started ' + esc(R.start) + '</small></h3>' +
+      '<p class="hint" id="stkCount"></p>' +
+      '<div class="stkcam" id="stkCam"></div>' +
+      '<div class="stkcambtns"><button type="button" class="big go" id="stkCamGo">📷 Open the scanner</button></div>' +
+      '<div class="scanrow"><input id="stkQ" class="scan" placeholder="Or type a box code, then Enter" autocomplete="off" autocapitalize="characters"></div>' +
+      '<p class="hint" id="stkMsg">Scan the QR on each box. The camera stays open: just move to the next box.</p><div class="stklog" id="stkLog"></div>' +
+      '<label class="lbl">Not scanned yet · rack by rack</label><div class="stklist" id="stkList"></div>' +
+      '<div class="btns three"><button type="button" class="big" data-x="close">Close (continue later)</button><button type="button" class="big bad" data-x="stay" id="stkFinish">🏁 Finish the check</button><button type="button" class="big" data-x="stay" id="stkCancel">✕ Cancel the check</button></div>');
+    list();
+    var camOn = function () {
+      $('stkCamGo').textContent = '■ Stop the scanner'; $('stkCam').classList.add('on');
+      stkStop = contScan($('stkCam'), function (t) { mark(t, 'scan'); }, function (msg) { $('stkMsg').innerHTML = '<span class="bad">' + esc(msg) + '</span>'; camOff(); });
+    };
+    var camOff = function () { if (stkStop) { stkStop(); stkStop = null; } if ($('stkCamGo')) $('stkCamGo').textContent = '📷 Open the scanner'; if ($('stkCam')) $('stkCam').classList.remove('on'); };
+    $('stkCamGo').onclick = function () { if (stkStop) camOff(); else camOn(); };
+    $('stkQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); mark(this.value, 'type'); this.value = ''; } });
+    $('stkCancel').onclick = function () {
+      if (!confirm('Cancel this sticker check? Nothing gets flagged. Boxes you scanned stay marked as having a sticker.')) return;
+      camOff(); stkEnd(); closeModal(); renderLabelBanner(); renderAll(); toast('Sticker check cancelled', 'good');
+    };
+    $('stkFinish').onclick = function () {
+      var miss = stkNotScanned();
+      if (!miss.length) { camOff(); stkEnd(); closeModal(); renderLabelBanner(); renderAll(); return toast('🎉 Every box has its sticker. Check finished.', 'good'); }
+      if (!confirm(miss.length + ' boxes were not scanned. Flag them all as NO STICKER (to print their labels)?')) return;
+      camOff(); var btn = $('stkFinish'), i = 0, local = false; btn.disabled = true;
+      var next = function () {
+        if (i >= miss.length) {
+          stkEnd(); closeModal(); renderLabelBanner(); renderAll();
+          doneBanner('🏁 Sticker check finished', miss.length + ' boxes flagged NO STICKER. Tap 🖨 Print them on the Parts tab.' + (local ? ' (Saved on this device: deploy the new backend to share it.)' : ''));
+          return;
+        }
+        var chunk = miss.slice(i, i + 400); i += chunk.length; btn.textContent = 'Flagging ' + i + ' of ' + miss.length + '…';
+        api('markNoSticker', { locs: chunk }).catch(function (e) { if (!(e.business && /Unknown request/.test(e.message || ''))) throw e; var ns = noStickLocal(); chunk.forEach(function (k) { ns[k] = today(); }); save('inv.noSticker', ns); local = true; })
+          .then(function () { chunk.forEach(function (k) { (BOXES[k] || []).forEach(function (r) { r.label_printed = ''; }); }); next(); })
+          .catch(function (e) { btn.disabled = false; btn.textContent = '🏁 Finish the check'; toast(e.business ? e.message : 'Needs a connection. Try again.', 'bad'); });
+      };
+      next();
+    };
   }
   function renderTake() {
     renderOrderBanner();
@@ -2737,7 +2821,7 @@
   function renderBoxes() {
     $('boxKindChips').innerHTML = [['', 'All boxes'], ['BIN', 'Blue bins'], ['TOTE', 'White boxes']].map(function (x) {
       return '<button class="chip' + (boxKind === x[0] ? ' on' : '') + '" data-bk="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
-      '<button class="chip nostkchip' + (boxNoStk ? ' on' : '') + '" id="boxNoStk">NO STICKER (' + needLabel().length + ')</button>';
+      '<button class="chip nostkchip' + (boxNoStk ? ' on' : '') + '" id="boxNoStk">' + (stkRound() ? 'NOT SCANNED (' + stkNotScanned().length + ')' : 'NO STICKER (' + needLabel().length + ')') + '</button>';
     $('boxNoStk').onclick = function () { boxNoStk = !boxNoStk; boxLimit = 60; renderBoxes(); };
     $('boxModelChips').innerHTML = [['', 'All models']].concat(PACK_MODELS).map(function (x) {
       return '<button class="chip' + (boxModel === x[0] ? ' on' : '') + '" data-bm="' + x[0] + '">' + (x[0] ? '<i class="sw-' + x[0] + '"></i>' : '') + x[1] + '</button>'; }).join('');
@@ -2751,7 +2835,7 @@
       if (!b.rows.length) return false;
       if (!empties && b.total <= 0) return false;
       if (boxKind && b.type !== boxKind) return false;
-      if (boxNoStk && hasSticker(b.loc)) return false;
+      if (boxNoStk && (stkRound() ? stkScanned(b.loc) : hasSticker(b.loc))) return false;
       if (boxModel && b.model !== boxModel) return false;
       if (words.length) {
         var hay = (b.loc + ' ' + b.rows.map(function (l) { var p = P[l.sku]; return p.name + ' ' + p.sku + ' ' + (p.ns_sku || '') + ' ' + codeOf(p); }).join(' ')).toLowerCase();
@@ -2780,7 +2864,7 @@
     };
     $('boxList').innerHTML = show.length ? show.map(function (b) {
       return '<div class="boxcard m-' + esc(b.model) + '"><div class="bh"><span class="lqrp" data-qr="' + esc(b.loc) + '" title="See the sticker"></span>' +
-        '<div><div class="code">' + esc(b.loc) + (hasSticker(b.loc) ? '' : ' <span class="nostk" title="This box has no sticker: print its label">NO STICKER</span>') + (function () { var pl = placeOf(b.loc), r = pl && rackOn(bm, pl.rack); return r ? ' <span class="rkbadge" title="Rack ' + esc(rackNo(r)) + ', shelf ' + pl.shelf + ', box ' + pl.slot + '">' + esc(rackNo(r)) + '</span>' : ' <span class="rkbadge none">no rack</span>'; })() + '</div><div class="meta">' + KIND[b.type === 'TOTE' ? 'TOTE' : 'BIN'].name + ' · ' + esc(MODEL_TAG[b.model] || b.model) + (b.rows.length > 1 ? ' · mixed, ' + b.rows.length + ' parts' : '') + '</div></div>' +
+        '<div><div class="code">' + esc(b.loc) + (stkRound() && !stkScanned(b.loc) ? ' <span class="nostk" title="Not scanned in the sticker check yet">NOT SCANNED</span>' : hasSticker(b.loc) ? '' : ' <span class="nostk" title="This box has no sticker: print its label">NO STICKER</span>') + (function () { var pl = placeOf(b.loc), r = pl && rackOn(bm, pl.rack); return r ? ' <span class="rkbadge" title="Rack ' + esc(rackNo(r)) + ', shelf ' + pl.shelf + ', box ' + pl.slot + '">' + esc(rackNo(r)) + '</span>' : ' <span class="rkbadge none">no rack</span>'; })() + '</div><div class="meta">' + KIND[b.type === 'TOTE' ? 'TOTE' : 'BIN'].name + ' · ' + esc(MODEL_TAG[b.model] || b.model) + (b.rows.length > 1 ? ' · mixed, ' + b.rows.length + ' parts' : '') + '</div></div>' +
         '<div class="tot">' + b.total + '<small>pieces</small></div></div>' +
         '<div class="bplace"><span>📍 ' + (placeOf(b.loc) ? esc(placeText(placeOf(b.loc))) : '<i>Place on the map not set</i>') + '</span><button type="button" class="pvbtn" data-place="' + esc(b.loc) + '">' + (placeOf(b.loc) ? 'Change' : 'Set place') + '</button>' +
         (placeOf(b.loc) ? '<button type="button" class="pvbtn" data-way="' + esc(b.loc) + '">🧭 Way</button>' : '') + '</div>' + miniRack(b.loc) + '<div class="rows">' +
