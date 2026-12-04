@@ -1177,3 +1177,23 @@ html.dark .mixask { background: #33290f; color: #f3d48a; border-color: #8a6a1a; 
 .rkedbtn.on { background: #1e6fd9; color: #fff; border-color: #1e6fd9; }
 .rkedbar { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #eef5fe; color: #0f4fa3; font-size: 13.5px; }
 html.dark .rkedbar { background: #16304f; color: #a9cfff; }
+
+/* ===== 3.40 Selected = unmistakable: solid dark blue, white text, thick border, ring, check mark ===== */
+:root { --sel: #0b4ea3; --selring: 0 0 0 3px rgba(11,78,163,.28), 0 3px 10px rgba(11,78,163,.25); }
+.rsrow .rs.on, .rsrow .rs.on:hover {
+  background: var(--sel) !important; color: #fff !important; border: 3px solid var(--sel) !important;
+  box-shadow: var(--selring); transform: translateY(-1px); }
+.rsrow .rs.on::before { content: '✓ '; font-weight: 900; }
+.chip.on { box-shadow: var(--selring); }
+.chip.on::before { content: '✓ '; font-weight: 900; }
+#regSys .chip.on, .curbar button.on, .rcv .seg2 button.on, .rkedbtn.on { box-shadow: var(--selring); }
+.seg button.on { background: var(--sel); color: #fff; box-shadow: var(--selring); }
+.pickbox.on, .boxchip.on, .regmodels button.on, .kindbtn.on, .mapedit .tools button.on, #mapLayers .lyr.on {
+  border-width: 3px !important; border-color: var(--sel) !important; background: #d6e6fb !important; box-shadow: var(--selring) !important; position: relative; }
+.pickbox.on::after, .boxchip.on::after, .regmodels button.on::after, .kindbtn.on::after {
+  content: '✓'; position: absolute; top: 6px; right: 8px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--sel); color: #fff; font-size: 13px; font-weight: 900; line-height: 22px; text-align: center; }
+.pickbox.on b, .kindbtn.on, .regmodels button.on b { color: var(--sel); }
+html.dark .pickbox.on, html.dark .boxchip.on, html.dark .regmodels button.on, html.dark .kindbtn.on { background: #1f4a85 !important; }
+html.dark .pickbox.on b, html.dark .kindbtn.on, html.dark .regmodels button.on b { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .rsrow .rs.on { transform: none; } }
