@@ -24,7 +24,7 @@ var ADMIN_NAME = 'Admin';
 var ROLES = { mechanic: 'Mechanic', supervisor: 'Supervisor' };
 /** Only supervisors may run these.  Mechanics can take, return, damaged, receive, restock, seal, count and add new parts
  *  (changing an existing part is checked in savePart). */
-var SUPERVISOR_OPS = { usage: 1, deleteBox: 1, resolveCount: 1, saveLocation: 1, saveLocations: 1, addStaff: 1, setStaff: 1, saveMap: 1, saveSetting: 1 };
+var SUPERVISOR_OPS = { deletePart: 1, usage: 1, deleteBox: 1, resolveCount: 1, saveLocation: 1, saveLocations: 1, addStaff: 1, setStaff: 1, saveMap: 1, saveSetting: 1 };
 /** These never need a sign-in (the sign-in screen needs the list of names). */
 var PUBLIC_OPS = { staffNames: 1 };
 
@@ -417,6 +417,20 @@ Core.prototype.markPrinted = function (p) {
   return { ok: true, marked: n, version: this.s.version() };
 };
 
+/** Delete a part from the catalogue (supervisor).  Only when it has NO stock anywhere.  Its empty lines in boxes go too;
+ *  the boxes themselves stay (with their other parts).  p = {sku} */
+Core.prototype.deletePart = function (p) {
+  var sku = String(p.sku || '').toUpperCase(), part = this.findPart_(sku), self = this;
+  if (!part) fail_('No part ' + sku);
+  var rows = this.s.rows('Locations').filter(function (r) { return String(r.sku).toUpperCase() === sku; });
+  var pcs = rows.reduce(function (a, r) { return a + Math.round(num_(r.qty)); }, 0);
+  if (pcs !== 0) fail_(part.name + ' still has ' + pcs + ' pcs in stock. Move or fix them first.');
+  rows.slice().forEach(function (r) { self.s.clear('Locations', r); });
+  this.s.clear('Parts', part);
+  this.s.bump();
+  return { ok: true, deleted: sku, lines: rows.length, version: this.s.version() };
+};
+
 /** Sticker check: these boxes have NO sticker (clears the printed date, so they show in "print labels").  p = {locs} */
 Core.prototype.markNoSticker = function (p) {
   var self = this, n = 0;
@@ -582,6 +596,7 @@ Core.prototype.handle = function (op, p, who) {
     case 'savePart': return this.savePart(p, who);
     case 'setReorder': return this.setReorder(p);
     case 'markNoSticker': return this.markNoSticker(p);
+    case 'deletePart': return this.deletePart(p);
     case 'markPrinted': return this.markPrinted(p);
     case 'saveMap': return this.saveMap(p);
     case 'saveSetting': return this.saveSetting(p);

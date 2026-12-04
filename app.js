@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.52 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.53 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -1763,6 +1763,22 @@
     };
     draw();
   }
+  /** Supervisor: delete a part from the catalogue.  Only when it has no stock; its empty lines in boxes go too (the boxes stay). */
+  function askDeletePart(sku) {
+    var p = P[sku]; if (!p) return;
+    var locs = (BY[sku] || []), pcs = locs.reduce(function (a, l) { return a + num(l.qty); }, 0);
+    if (pcs !== 0) return modal('<h3 class="formtitle">🗑 Cannot delete yet</h3><p><b>' + esc(p.name) + '</b> still has <b>' + pcs + ' pcs</b> in stock (' + esc(locs.filter(function (l) { return num(l.qty); }).map(function (l) { return l.loc + ': ' + num(l.qty); }).join(', ')) + ').</p><p class="hint">Move the pieces to the right part or fix the quantity to 0 first. A part with stock is never deleted.</p><div class="btns"><button type="button" class="big" data-x="close">OK</button></div>');
+    modal('<h3 class="formtitle">🗑 Delete part?</h3><p><b>' + esc(p.name) + '</b> · ' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + '</p>' +
+      '<div class="warn">It is removed from the parts list. ' + (locs.length ? 'Its empty line' + (locs.length > 1 ? 's' : '') + ' in ' + esc(locs.map(function (l) { return l.loc; }).join(', ')) + ' go' + (locs.length > 1 ? '' : 'es') + ' too; the box' + (locs.length > 1 ? 'es stay' : ' stays') + ' with ' + (locs.length > 1 ? 'their' : 'its') + ' other parts. ' : '') + 'History keeps its old movements. This cannot be undone.</div>' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big bad" data-x="stay" id="dpGo">🗑 Delete part</button></div>');
+    var armed = false;
+    $('dpGo').onclick = function () {
+      if (!armed) { armed = true; this.textContent = 'Tap again to delete'; return; }
+      this.disabled = true;
+      api('deletePart', { sku: sku }).then(function () { closeModal(); sel = null; toast(p.name + ' deleted', 'good'); return refresh(); })
+        .catch(function (e) { $('dpGo').disabled = false; toast(/Unknown request/.test(e.message || '') ? 'The server needs the new backend (Core.gs, New version) first.' : (e.business ? e.message : 'Needs a connection. Try again.'), 'bad'); });
+    };
+  }
   /** Supervisor: change a part's name and the SKU people see (the NetSuite code).  The hidden app code (p.sku) stays,
    *  so boxes, history and labels keep pointing at the same part. */
   function askEditPart(sku) {
@@ -2017,7 +2033,7 @@
         (st.locs.length ? '<div class="wayrow"><button type="button" class="photobtn wayBtn" id="doWay">🧭 Show me the way</button><button type="button" class="photobtn" id="doPlace">📍 Box place</button>' + (sel.box && !isCarton_(sel.box) ? '<button type="button" class="photobtn" id="doKind">⇄ ' + (kindOf(sel.box) === 'TOTE' ? 'Make it a blue bin' : 'Make it a white box') + '</button>' : '') + '</div>' : '') +
         '<div class="bigacts"><button type="button" class="big go" id="doOut">− Take out</button><button type="button" class="big ok" id="doAdd">+ Add stock</button></div>' +
         '<button type="button" class="big auhbtn" id="doAuh">🏭 Add to Abu Dhabi warehouse' + (function () { var a = (BY[p.sku] || []).filter(function (l) { return isCarton_(l.loc) && siteOf(l.loc).site === 'AUH'; }).reduce(function (x, l) { return x + num(l.qty); }, 0); return a ? ' <small>(' + a + ' there now)</small>' : ''; })() + '</button>' +
-        '<details class="more"><summary>More</summary><div class="moreacts"><button type="button" data-mode="RETURN">↩ Return</button><button type="button" data-mode="SCRAP">✕ Damaged</button><button type="button" data-mode="MOVE">⇄ Move to another box</button>' + (isSup() ? '<button type="button" id="doRemove" class="rmv">✏ Fix quantity (mistake)</button><button type="button" id="doDelBox" class="rmv">🗑 Delete this box</button><button type="button" id="doEditPart">✏ Edit name / SKU</button>' : '') + '</div></details>';
+        '<details class="more"><summary>More</summary><div class="moreacts"><button type="button" data-mode="RETURN">↩ Return</button><button type="button" data-mode="SCRAP">✕ Damaged</button><button type="button" data-mode="MOVE">⇄ Move to another box</button>' + (isSup() ? '<button type="button" id="doRemove" class="rmv">✏ Fix quantity (mistake)</button><button type="button" id="doDelBox" class="rmv">🗑 Delete this box</button><button type="button" id="doEditPart">✏ Edit name / SKU</button><button type="button" id="doDelPart" class="rmv">🗑 Delete part</button>' : '') + '</div></details>';
     } else {
       var title = { OUT: 'Take out', ADD: 'Add stock', RETURN: 'Return unused parts', SCRAP: 'Write off damaged parts', MOVE: 'Move to another box' }[mode];
       h += '<h4 class="formtitle">' + title + '</h4>';
@@ -2104,6 +2120,7 @@
       $('doAdd').onclick = function () { sel.mode = 'ADD'; sel.pick = null; sel.mixOk = null; sel.kind = sel.box ? kindOf(sel.box) : 'BIN'; renderPart(); };
       if ($('doRemove')) $('doRemove').onclick = function () { var sku = p.sku, box = sel.box; askRemove(sku, box); };
       if ($('doEditPart')) $('doEditPart').onclick = function () { askEditPart(p.sku); };
+      if ($('doDelPart')) $('doDelPart').onclick = function () { askDeletePart(p.sku); };
       if ($('doDelBox')) $('doDelBox').onclick = function () { var box = sel.box || ((BY[p.sku] || [])[0] || {}).loc; if (!box) return toast('Tap a box first', 'bad'); askDeleteBox(box); };
       qsa('#modalBody [data-mode]').forEach(function (b) {
         b.onclick = function () {
