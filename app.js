@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.33 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.34 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -584,7 +584,7 @@
   function camDone(text) {
     beep(true); closeCam();
     if (handlers[camTarget]) handlers[camTarget](text);
-    else if ($(camTarget)) { $(camTarget).value = camTarget === 'vehInput' ? vehicleFrom(text) : String(text).trim().toUpperCase(); }
+    else if ($(camTarget)) { $(camTarget).value = camTarget === 'vehInput' ? vehicleFrom(text) : String(text).trim().toUpperCase(); $(camTarget).dispatchEvent(new Event('input', { bubbles: true })); }
   }
 
   /* ---------------- modal ---------------- */
@@ -1802,9 +1802,25 @@
     if (mainPh && photosOf(p).length) { mainPh.dataset.pv = '1'; mainPh.onclick = function (e) { e.stopPropagation(); photoViewer(p.sku, p.photo_id); }; }
     qsa('#modalBody [data-kind]').forEach(function (b) { b.onclick = function () { var q = $('fQty').value; sel.kind = b.dataset.kind; sel.pick = null; renderPart(); $('fQty').value = q; }; });
     qsa('#modalBody [data-pick]').forEach(function (b) { b.onclick = function () {
-      sel.pick = b.dataset.pick; $('boxInput').value = sel.pick;
-      qsa('#modalBody [data-pick]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      sel.pick = b.dataset.pick; $('boxInput').value = sel.pick; boxDest();
     }; });
+    /* Only ONE choice is lit: the tile whose code is in the label box.  Typing or scanning another label turns the tiles off,
+     * and a line says exactly where the stock goes (that box is what gets saved). */
+    var boxDest = function () {
+      var inp = $('boxInput'); if (!inp) return;
+      var code = normLoc_(inp.value), kind = sel.kind, ok = code && KIND[kind].re.test(code), rows = ok ? inBox(code) : [];
+      qsa('#modalBody [data-pick]').forEach(function (x) { x.classList.toggle('on', ok && normLoc_(x.dataset.pick) === code); });
+      if (ok) sel.pick = code;
+      var d = $('boxDestLine'); if (!d) { d = document.createElement('p'); d.id = 'boxDestLine'; d.className = 'boxdest'; var sr = inp.closest('.scanrow') || inp; sr.parentNode.insertBefore(d, sr.nextSibling); }
+      var details = inp.closest('details'); if (details && code && !(qsa('#modalBody [data-pick].on').length)) details.open = true;
+      if (!code) { d.className = 'boxdest bad'; d.textContent = 'Type or scan a ' + KIND[kind].name.toLowerCase() + ' label, or tap one above.'; }
+      else if (!ok) { d.className = 'boxdest bad'; d.textContent = '⚠ ' + code + ' is not a ' + KIND[kind].name.toLowerCase() + ' label (looks like ' + KIND[kind].eg + ').'; }
+      else if (BOXES[code]) { var mineQ = rows.filter(function (r) { return r.sku === sel.sku; })[0];
+        d.className = 'boxdest ok'; d.innerHTML = '➜ Goes into <b class="mono">' + esc(code) + '</b> · existing ' + esc(KIND[kindOf(code)].name.toLowerCase()) + (rows.length ? ' · ' + (mineQ ? 'has ' + num(mineQ.qty) + ' of this part' + (rows.length > 1 ? ' + ' + (rows.length - 1) + ' other part' + (rows.length > 2 ? 's' : '') : '') : rows.length + ' other part' + (rows.length > 1 ? 's' : '') + ' inside: ' + esc(rows.map(function (r) { return P[r.sku].name; }).slice(0, 2).join(', '))) : ' · empty') + (placeOf(code) ? ' · ' + esc(placeText(placeOf(code))) : ''); }
+      else { d.className = 'boxdest new'; d.innerHTML = '➜ Goes into <b class="mono">' + esc(code) + '</b> · <b>new</b> ' + esc(KIND[kind].name.toLowerCase()) + ' (not used yet)'; }
+      if ($('doGo') && mode === 'ADD') $('doGo').textContent = 'Add stock' + (ok ? ' → ' + code : '');
+    };
+    if ($('boxInput')) { $('boxInput').addEventListener('input', boxDest); boxDest(); }
     if (!mode) {
       $('doOut').onclick = function () {
         if (!st.locs.some(function (l) { return num(l.qty) > 0; }) && !st.locs.length) return toast('No stock of this part yet. Use Add stock first.', 'bad');

@@ -1146,3 +1146,10 @@ html.dark .diag > div { background: #1d232c; }
 #usTable tr.uspart small { display: block; color: var(--mute); }
 #usTable td.n.usbig { font-size: 17px; font-weight: 800; }
 .usbar .seg button { flex: 0 0 auto; }
+
+/* Add stock: where the stock goes */
+.boxdest { margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.boxdest.ok { background: #e8f6ee; color: #14532d; }
+.boxdest.new { background: #eef5fe; color: #0f4fa3; }
+.boxdest.bad { background: #fff4d6; color: #6b4a00; }
+html.dark .boxdest.ok { background: #12301f; color: #9be3b8; } html.dark .boxdest.new { background: #16304f; color: #a9cfff; } html.dark .boxdest.bad { background: #33290f; color: #f3d48a; }
