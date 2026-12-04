@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.49 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.50 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -609,6 +609,24 @@
     if (handlers[camTarget]) handlers[camTarget](text);
     else if ($(camTarget)) { $(camTarget).value = camTarget === 'vehInput' ? vehicleFrom(text) : String(text).trim().toUpperCase(); $(camTarget).dispatchEvent(new Event('input', { bubbles: true })); }
   }
+
+  /* ---------------- 🔔 notices: one bell in the top bar, a pop-up with every notice (like Facebook) ---------------- */
+  var BELL_IDS = ['orderBanner', 'labelBanner', 'placeBanner', 'priceBanner', 'emptyBanner'];
+  function bellClose() { if ($('bellPanel')) $('bellPanel').classList.add('hidden'); }
+  function bellCount() {
+    var n = 0; BELL_IDS.forEach(function (id) { var el = $(id); if (el && el.firstElementChild && !el.querySelector('.ok')) n++; });
+    if ($('bellN')) { $('bellN').textContent = n ? String(n) : ''; $('bellN').style.display = n ? '' : 'none'; }
+    if ($('bellEmpty')) $('bellEmpty').style.display = n ? 'none' : '';
+  }
+  (function bellSetup() {
+    var panel = $('bellPanel'); if (!panel) return;
+    BELL_IDS.forEach(function (id) { var el = $(id); if (el) panel.appendChild(el); });   // the notices move from the Parts page into the bell
+    new MutationObserver(bellCount).observe(panel, { childList: true, subtree: true });
+    $('bellBtn').onclick = function (e) { e.stopPropagation(); panel.classList.toggle('hidden'); bellCount(); };
+    panel.addEventListener('click', function (e) { if (e.target.closest('button') && !e.target.closest('#bellHead')) setTimeout(bellClose, 0); });
+    document.addEventListener('click', function (e) { if (!panel.classList.contains('hidden') && !e.target.closest('#bellPanel') && !e.target.closest('#bellBtn')) bellClose(); });
+    bellCount();
+  })();
 
   /* ---------------- modal ---------------- */
   var modalCb = null;
@@ -1235,8 +1253,41 @@
       toast('Tap a box to set its place on a rack', 'good');
     };
   }
+  /** Blue bins and white boxes with nothing in them (cartons are left out). */
+  function emptyBoxes() {
+    var m0 = mapData();
+    return Object.keys(BOXES).filter(function (k) { return !isCarton_(k) && (BOXES[k] || []).length && !inBox(k).some(function (l) { return num(l.qty) > 0; }); })
+      .sort(function (a, b) { var pa = placeOf(a), pb = placeOf(b), ra = pa && rackOn(m0, pa.rack), rb = pb && rackOn(m0, pb.rack);
+        if (!!ra !== !!rb) return ra ? -1 : 1; return (ra && rb ? rackCmp(ra, rb) || pa.shelf - pb.shelf || pa.slot - pb.slot : 0) || a.localeCompare(b, undefined, { numeric: true }); });
+  }
+  function renderEmptyBanner() {
+    if (!$('emptyBanner')) return;
+    var n = emptyBoxes().length;
+    $('emptyBanner').innerHTML = n ? '<button type="button" class="orderbar emptybar" id="emptyOpen"><b>🗑 ' + n + ' empty box' + (n > 1 ? 'es' : '') + '</b><span>blue bins / white boxes with nothing inside</span><i>See list ›</i></button>' : '';
+    if ($('emptyOpen')) $('emptyOpen').onclick = function () { bellClose(); showEmptyBoxes(); };
+  }
+  function showEmptyBoxes() {
+    var list = emptyBoxes(), m0 = mapData();
+    modal('<h3 class="formtitle">🗑 Empty boxes (' + list.length + ')</h3><p class="hint">Blue bins and white boxes with nothing inside. Delete the ones you don\'t use any more. Their codes are never given to a new box again.</p>' +
+      '<div class="stklist">' + (list.length ? list.map(function (k) { var pl = placeOf(k), r = pl && rackOn(m0, pl.rack);
+        return '<div class="stkrow" data-erow="' + esc(k) + '"><b class="mono">' + esc(k) + '</b><small>' + esc(KIND[kindOf(k)].name) + ' · ' + (r ? 'Rack ' + esc(rackNo(r)) + ' · shelf ' + pl.shelf + ' · box ' + pl.slot : 'no rack') + '</small>' + (isSup() ? '<button type="button" class="pvbtn del" data-edel="' + esc(k) + '">🗑 Delete</button>' : '') + '</div>'; }).join('') : '<p class="hint">No empty boxes. 👍</p>') + '</div>' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Close</button>' + (isSup() && list.length ? '<button type="button" class="big bad" data-x="stay" id="edelAll">🗑 Delete all ' + list.length + '</button>' : '') + '</div>');
+    var del = function (codes, btn, done) {
+      var i = 0, next = function () {
+        if (i >= codes.length) { toast(codes.length + ' empty box' + (codes.length > 1 ? 'es' : '') + ' deleted', 'good'); return refresh().then(done); }
+        var c = codes[i++]; if (btn) btn.textContent = 'Deleting ' + i + ' of ' + codes.length + '…'; rememberCode(c);
+        return api('deleteBox', { loc: c, device: cfg.device }).then(function () { var row = document.querySelector('[data-erow="' + c + '"]'); if (row) row.remove(); return next(); });
+      };
+      next().catch(function (e) { if (btn) btn.disabled = false; toast(e.business ? e.message : 'Needs a connection. Try again.', 'bad'); });
+    };
+    qsa('#modalBody [data-edel]').forEach(function (b) { b.onclick = function () { b.disabled = true; del([b.dataset.edel], null, function () { renderEmptyBanner(); }); }; });
+    if ($('edelAll')) $('edelAll').onclick = function () {
+      if (!confirm('Delete all ' + list.length + ' empty boxes? Their codes will not be used again.')) return;
+      this.disabled = true; del(list, this, function () { closeModal(); renderEmptyBanner(); });
+    };
+  }
   function renderLabelBanner() {
-    renderPriceBanner(); renderPlaceBanner();
+    renderPriceBanner(); renderPlaceBanner(); renderEmptyBanner();
     var n = isSup() ? needLabel().length : 0;
     var RD = stkRound(), nsc = RD ? stkNotScanned().length : 0;
     $('labelBanner').innerHTML = RD ? '<div class="orderbar labelbar stkbar run"><b>🔎 Sticker check running</b><span>' + (stkBoxes().length - nsc) + ' of ' + stkBoxes().length + ' scanned · ' + nsc + ' not scanned yet</span><span class="stkbtns"><button type="button" class="pvbtn go" id="stkCheck">📷 Continue scanning</button></span></div>'
@@ -1813,7 +1864,7 @@
         enqueue('moveStock', { id: uid(), type: 'TRANSFER', sku: r.sku, from: loc, to: nc, loc: loc, to_loc: nc, qty: num(r.qty), device: cfg.device }, '⇄ ' + num(r.qty) + ' ' + P[r.sku].name + ' ' + loc + ' → ' + nc);
       });
       if (place) enqueue('setPlace', { id: uid(), loc: nc, place: place }, '📍 ' + nc + ' → ' + place);
-      if (isSup()) enqueue('deleteBox', { id: uid(), loc: loc, device: cfg.device }, '🗑 ' + loc);
+      if (isSup()) { rememberCode(loc); enqueue('deleteBox', { id: uid(), loc: loc, device: cfg.device }, '🗑 ' + loc); }
       closeModal(); sel = null; renderAll();
       toast(loc + ' → ' + name[to] + ' ' + nc + '. Print its label in Labels.', 'good');
       doneBanner('✅ ' + loc + ' is now ' + name[to] + ' ' + nc, rows.length ? rows.map(function (r) { return num(r.qty) + ' pcs ' + P[r.sku].name; }).join(' · ') : '');
@@ -1831,7 +1882,7 @@
     $('delGo').onclick = function () {
       if (!armed) { armed = true; $('delGo').textContent = 'Tap again to delete ' + loc; return; }
       $('delGo').disabled = true;
-      api('deleteBox', { loc: loc, device: cfg.device }).then(function () {
+      (rememberCode(loc), api('deleteBox', { loc: loc, device: cfg.device })).then(function () {
         closeModal(); sel = null; toast(loc + ' deleted.', 'good'); return refresh();
       }).catch(function (e) {
         $('delGo').disabled = false;
@@ -1887,16 +1938,28 @@
   /* Where to put a part: the app makes the label code, so nobody has to think one up.
    * The code says which vehicle it is for and counts up per model: C1-B001, C1-B002 ... (blue bins), C1-T001 ... (white boxes);
    * A200-..., OK-... (OKAI 400C) and UNI-... (shared parts) the same.  Labels are printed later from the Labels tab. */
+  /** Highest number ever used per code start (C1-B, A200-T, CT- …), deleted boxes included: server setting boxHigh + this device. */
+  function boxHigh() {
+    var row = ((snap && snap.settings) || []).filter(function (x) { return x.key === 'boxHigh'; })[0], srv = {};
+    try { srv = row ? JSON.parse(row.value) || {} : {}; } catch (e) { srv = {}; }
+    var loc = load('inv.boxHigh', {}), out = {};
+    Object.keys(srv).concat(Object.keys(loc)).forEach(function (k) { out[k] = Math.max(num(srv[k]), num(loc[k]), out[k] || 0); });
+    return out;
+  }
+  function rememberCode(code) {   // this device remembers deleted codes too (until the backend keeps them)
+    var m = /^(.*?)(\d+)$/.exec(normLoc_(code)); if (!m) return;
+    var h = load('inv.boxHigh', {}); h[m[1]] = Math.max(num(h[m[1]]), Number(m[2])); save('inv.boxHigh', h);
+  }
   function nextCode(kind, model) {
-    var pre = (CODE_MODEL[model] || 'UNI') + '-' + (kind === 'TOTE' ? 'T' : 'B'), max = 0, free = null;
+    var pre = (CODE_MODEL[model] || 'UNI') + '-' + (kind === 'TOTE' ? 'T' : 'B'), max = num(boxHigh()[pre]), free = null;
     snap.locations.forEach(function (l) {
       var id = normLoc_(l.loc); if (id.indexOf(pre) !== 0) return;
       var n = Number(id.slice(pre.length)); if (!(n > 0)) return;
       max = Math.max(max, n);
-      if (!free && !l.sku && num(l.qty) === 0 && !inBox(id).length) free = id;   // a box that has a code but no part in it
+      // an empty box is NOT re-used for a new box: a new box always gets a new number (empty boxes: 🔔 → delete them)
     });
     queue.forEach(function (q) { var to = q.p && normLoc_(q.p.loc || q.p.to || ''); if (to && to.indexOf(pre) === 0) max = Math.max(max, Number(to.slice(pre.length)) || 0); });   // not sent yet
-    return free || normLoc_(pre + (max + 1));
+    return normLoc_(pre + ('00' + (max + 1)).slice(-Math.max(3, String(max + 1).length)));
   }
   /** Boxes of this kind and model that already hold other parts: a part can be put in with them (mixed box).
    *  Newest codes first, at most 6. */
@@ -2608,7 +2671,7 @@
     });
   }
   function nextCarton(extra) {
-    var mx = 0; Object.keys(BOXES).concat(extra || []).forEach(function (k) { var m = /^CT-(\d+)$/.exec(k); if (m) mx = Math.max(mx, Number(m[1])); });
+    var mx = num(boxHigh()['CT-']); Object.keys(BOXES).concat(extra || []).forEach(function (k) { var m = /^CT-(\d+)$/.exec(k); if (m) mx = Math.max(mx, Number(m[1])); });
     return 'CT-' + ('000' + (mx + 1)).slice(-4);
   }
   function renderShip() {
@@ -4996,7 +5059,7 @@
           return refresh();
         }
         $('clrGo').textContent = 'Deleting ' + (done + 1) + ' of ' + list.length + '…';
-        api('deleteBox', { loc: list[done], device: cfg.device }).then(function () { done++; next(); })
+        (rememberCode(list[done]), api('deleteBox', { loc: list[done], device: cfg.device })).then(function () { done++; next(); })
           .catch(function (e) { $('clrGo').disabled = false; $('clrGo').textContent = '🧹 Try again'; list = list.slice(done); done = 0; toast((e.business ? e.message : 'Deleting needs a connection.') + ' (stopped, tap again to go on)', 'bad'); refresh(); });
       };
       next();
@@ -5015,7 +5078,7 @@
       var next = function () {
         if (done >= list.length) { closeModal(); resetPick(); toast(list.length + ' boxes deleted.', 'good'); return refresh(); }
         $('spDelGo').textContent = 'Deleting ' + (done + 1) + ' of ' + list.length + '…';
-        api('deleteBox', { loc: list[done], device: cfg.device }).then(function () { done++; next(); })
+        (rememberCode(list[done]), api('deleteBox', { loc: list[done], device: cfg.device })).then(function () { done++; next(); })
           .catch(function (e) { $('spDelGo').disabled = false; toast((e.business ? e.message : 'Deleting needs a connection.') + ' (' + done + ' deleted)', 'bad'); refresh(); });
       };
       next();

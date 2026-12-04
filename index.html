@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.49">
+<link rel="stylesheet" href="style.css?v=3.50">
 </head>
 <body>
 <header class="top">
@@ -18,8 +18,10 @@
   <div class="status" id="status" title="Connection">
     <span class="dot"></span><span id="statusText">Starting…</span>
   </div>
+  <button class="bell" id="bellBtn" title="Notices" type="button">🔔<i id="bellN" style="display:none"></i></button>
   <button class="me" id="meBtn" title="Signed-in person"></button>
 </header>
+<div id="bellPanel" class="bellpanel hidden"><div id="bellHead"><b>🔔 Notices</b><button type="button" class="pvbtn" onclick="document.getElementById('bellPanel').classList.add('hidden')">✕</button></div><p class="hint" id="bellEmpty">Nothing needs your attention. 👍</p></div>
 
 <nav class="tabs" id="tabs">
   <button data-tab="take" class="on"><span>▦</span><b>Parts</b></button>
@@ -104,6 +106,7 @@
     </div>
     <div id="orderBanner"></div>
     <div id="labelBanner"></div>
+    <div id="emptyBanner"></div>
     <div id="placeBanner"></div>
     <div id="priceBanner"></div>
     <button type="button" class="packbtn" id="packOpen"><b>📦 Pack a box</b><span>put several parts in one box, no scanning</span></button>
@@ -434,9 +437,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.49"></script>
-<script src="demo-seed.js?v=3.49"></script>
-<script src="walk3d.js?v=3.49"></script>
-<script src="app.js?v=3.49"></script>
+<script src="core.js?v=3.50"></script>
+<script src="demo-seed.js?v=3.50"></script>
+<script src="walk3d.js?v=3.50"></script>
+<script src="app.js?v=3.50"></script>
 </body>
 </html>

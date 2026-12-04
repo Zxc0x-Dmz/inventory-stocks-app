@@ -245,6 +245,10 @@ Core.prototype.deleteBox = function (p) {
     if (r.sku && q !== 0) self.log_({ id: 'DEL-' + id + '-' + r.sku + '-' + Date.now(), ts: now, type: 'ADJUST', sku: r.sku, to_loc: id, qty: -q, mechanic: p.by, note: 'Box deleted (mistake), had ' + q, device: p.device });
     self.s.clear('Locations', r);
   });
+  // remember the highest number per code start, so a deleted code is never given to a new box again
+  var mm = /^(.*?)(\d+)$/.exec(id);
+  if (mm) { var hr = this.settingsRows_().filter(function (x) { return x.key === 'boxHigh'; })[0], hv = {}; try { hv = hr ? JSON.parse(hr.value) || {} : {}; } catch (e) { hv = {}; }
+    if (!(num_(hv[mm[1]]) >= Number(mm[2]))) { hv[mm[1]] = Number(mm[2]); this.putSetting_('boxHigh', JSON.stringify(hv), p.by); } }
   this.s.bump();
   return { ok: true, deleted: id, version: this.s.version() };
 };
