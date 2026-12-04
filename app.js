@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.46 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.47 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -69,13 +69,36 @@
   var prefs = load('inv.prefs', {});
   function applyPrefs() { document.documentElement.classList.toggle('dark', !!prefs.dark); var mc = document.querySelector('meta[name="theme-color"]'); if (mc) mc.setAttribute('content', prefs.dark ? '#0a0d11' : '#14181f'); }
   applyPrefs();
+  /* Sound: ONE audio player for the whole app.  Phones only allow sound after a tap, so it is unlocked on the first tap
+   * anywhere; after that, beeps also work from the camera scanner (which is not a tap). */
+  var audioCtx = null;
+  function audio() {
+    if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; try { audioCtx = new AC(); } catch (e) { return null; } }
+    if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume().catch(function () {});
+    return audioCtx;
+  }
+  ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, function unlock() {
+      var a = audio(); if (!a) return;
+      try { var b = a.createBuffer(1, 1, 22050), src = a.createBufferSource(); src.buffer = b; src.connect(a.destination); src.start(0); } catch (e) {}   // a silent blip opens the sound on iOS / Android
+      if (a.state === 'running') ['pointerdown', 'touchstart', 'keydown'].forEach(function (e2) { document.removeEventListener(e2, unlock, true); });
+    }, true);
+  });
+  function tone(a, f, t0, dur, vol) {
+    var o = a.createOscillator(), g = a.createGain();
+    o.type = 'square'; o.frequency.value = f; o.connect(g); g.connect(a.destination);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
   function beep(ok) {
     if (prefs.sound !== false) try {
-      var a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
-      o.frequency.value = ok === false ? 220 : 1320; o.connect(g); g.connect(a.destination); g.gain.value = .08;
-      o.start(); o.stop(a.currentTime + (ok === false ? .35 : .09));
+      var a = audio();
+      if (a) { var t = a.currentTime + 0.01;
+        if (ok === false) { tone(a, 220, t, 0.28, 0.35); tone(a, 180, t + 0.3, 0.28, 0.35); }   // low double buzz: problem
+        else { tone(a, 1760, t, 0.08, 0.3); tone(a, 2350, t + 0.1, 0.1, 0.3); }                 // bright bi-beep: scanned
+      }
     } catch (e) {}
-    if (navigator.vibrate) navigator.vibrate(ok === false ? [80, 60, 80] : 60);
+    if (navigator.vibrate) try { navigator.vibrate(ok === false ? [90, 60, 90] : 70); } catch (e) {}
   }
 
   /* ---------------- config & transport ---------------- */
