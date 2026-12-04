@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.34 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.35 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -1181,8 +1181,23 @@
     };
     setTimeout(fillPhotos, 0);
   }
+  /** Boxes that have no spot on a rack (cartons live in the workshop or Abu Dhabi, so they don't count). */
+  function noPlaceBoxes() {
+    var m = mapData();
+    return Object.keys(BOXES).filter(function (k) { if (isCarton_(k) || !(BOXES[k] || []).length) return false; /* same rule as the Racks tab list: empty boxes need a spot too */ var pl = placeOf(k); return !pl || !rackOn(m, pl.rack); });
+  }
+  function renderPlaceBanner() {
+    if (!$('placeBanner')) return;
+    var n = noPlaceBoxes().length;
+    $('placeBanner').innerHTML = n ? '<button type="button" class="orderbar placebar" id="placeOpen"><b>📍 ' + n + ' box' + (n > 1 ? 'es have' : ' has') + ' no place on a rack</b><span>registered, but nobody knows where they are kept</span><i>Set places ›</i></button>' : '';
+    if ($('placeOpen')) $('placeOpen').onclick = function () {
+      rkOpen.__none = true; $('rkSearch').value = ''; showTab('racks');
+      setTimeout(function () { var d = document.querySelector('#rkList [data-rk="__none"]'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 80);
+      toast('Tap a box to set its place on a rack', 'good');
+    };
+  }
   function renderLabelBanner() {
-    renderPriceBanner();
+    renderPriceBanner(); renderPlaceBanner();
     var n = isSup() ? needLabel().length : 0;
     $('labelBanner').innerHTML = n ? '<button type="button" class="orderbar labelbar" id="labelOpen"><b>🏷 ' + n + ' box' + (n > 1 ? 'es' : '') + ' with no printed label yet</b><span>print from the Labels tab</span><i>Labels ›</i></button>' : '';
     if ($('labelOpen')) $('labelOpen').onclick = function () {

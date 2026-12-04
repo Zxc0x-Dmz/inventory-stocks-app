@@ -1153,3 +1153,7 @@ html.dark .diag > div { background: #1d232c; }
 .boxdest.new { background: #eef5fe; color: #0f4fa3; }
 .boxdest.bad { background: #fff4d6; color: #6b4a00; }
 html.dark .boxdest.ok { background: #12301f; color: #9be3b8; } html.dark .boxdest.new { background: #16304f; color: #a9cfff; } html.dark .boxdest.bad { background: #33290f; color: #f3d48a; }
+
+.orderbar.placebar { border-color: #7b5ea7; background: #f6f1fc; color: #4a2f78; }
+.orderbar.placebar span { color: #5b3f8a; }
+html.dark .orderbar.placebar { background: #2a2140; color: #d8c8f5; border-color: #4a3a6b; }
