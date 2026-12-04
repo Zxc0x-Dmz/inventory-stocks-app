@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.36 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.37 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -2042,7 +2042,7 @@
   var rsRack = null;
   function rsRacksHtml() {
     var m = mapData(); if (!m.racks.length) return '';
-    var racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var racks = m.racks.slice().sort(rackCmp);
     var last = localStorage.getItem('inv.lastRack');
     if (!rsRack || !rackOn(m, rsRack)) rsRack = (last && rackOn(m, last)) ? last : racks[0].id;
     var r = rackOn(m, rsRack);
@@ -2209,7 +2209,7 @@
   /* ---- Export all racks: rack → shelf (bottom first) → place (left first) → box → parts and pieces.  Empty places are listed too. ---- */
   function shelfKindText(L, i) { var x = L[i]; return isTopLayer(L, i) ? 'small bins (stacked)' : x.t === 'TOTE' ? 'white boxes' : x.size === 'S' ? 'small blue bins' : x.size === 'M' ? 'medium blue bins' : 'blue bins'; }
   function rackExportData() {
-    var m = mapData(), racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var m = mapData(), racks = m.racks.slice().sort(rackCmp);
     return racks.map(function (r) {
       var L = layersOf(r), occ = rackOcc(r.id), boxes = 0, pcs = 0;
       var shelves = L.map(function (x, i) {
@@ -2344,7 +2344,7 @@
     });
     var hay = function (b) { return (b.loc + ' ' + b.rows.map(function (r) { var p = P[r.sku]; return p.name + ' ' + codeOf(p) + ' ' + p.sku; }).join(' ')).toLowerCase(); };
     var match = function (b) { var h = hay(b); return words.every(function (w) { return h.indexOf(w) >= 0; }); };
-    var racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var racks = m.racks.slice().sort(rackCmp);
     var totB = 0, totP = 0, shown = 0;
     var boxRow = function (b) {
       return '<div class="rkrow"><button type="button" class="rkbox" data-rkw="' + esc(b.loc) + '"><span class="mono">' + (b.pl ? '<small style="color:#9aa1ab">' + b.pl.slot + '·</small> ' : '') + esc(b.loc) + '</span><span class="rkparts">' +
@@ -2777,6 +2777,9 @@
     });
   }
   function rackNo(r) { return (r && r.num) || (r && r.id) || ''; }
+  /** Racks in order 1, 2, 3 … 10, 11 (by the number people see, then by id), the same everywhere in the app. */
+  function rackCmp(a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true, sensitivity: 'base' }) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }); }
+  function racksSorted(m) { return ((m && m.racks) || []).slice().sort(rackCmp); }
   function rackNoOf(id) { var m = typeof mapData === 'function' ? mapData() : null; return rackNo(m && rackOn(m, id)) || id; }
   function rackOn(m, id) { return m.racks.filter(function (r) { return r.id === id; })[0]; }
   function rackModelOf(r) { return (r && r.model) || rackModel[r && r.id] || ''; }
@@ -3253,7 +3256,7 @@
 
   /* ---- Where a box sits ---- */
   function askPlace(loc, after) {
-    var m = mapData(), cur = placeOf(loc) || {}, racks = m.racks.length ? m.racks.map(function (r) { return r.id; }) : RACKS.map(function (r) { return r.loc; });
+    var m = mapData(), cur = placeOf(loc) || {}, racks = m.racks.length ? racksSorted(m).map(function (r) { return r.id; }) : RACKS.map(function (r) { return r.loc; });
     var last = localStorage.getItem('inv.lastRack');   // a new box starts on the rack you used last time
     var rk = cur.rack && racks.indexOf(cur.rack) >= 0 ? cur.rack : (last && racks.indexOf(last) >= 0 ? last : racks[0]);
     var me = normLoc_(loc), was = placeOf(loc);
@@ -3311,7 +3314,7 @@
         '<span class="ic">' + icon + '</span><span class="nm"><b>' + name + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></div>';
     };
     rows.push('<div class="lgrp">Entrance</div>' + row('door', m.door, '🚪', 'Entrance', '', true));
-    var racks = m.racks.slice().sort(function (a, b) { return a.id.localeCompare(b.id); });
+    var racks = racksSorted(m);
     rows.push('<div class="lgrp">Racks (' + racks.length + ')</div>' + racks.map(function (r) {
       var L = layersOf(r), white = L.filter(function (x) { return x.t === 'TOTE'; }).length;
       return row('r' + r.id, r, '<i class="sw" style="background:' + mkCol(rackModelOf(r)) + '"></i>', r.id + (r.name ? ' · ' + esc(r.name) : ''),
@@ -3514,7 +3517,7 @@
     return RACKS.map(function (x) { var o = rackOn(m, x.loc); return '<option value="' + x.loc + '"' + (x.loc === cur ? ' selected' : '') + '>' + x.loc + (o && x.loc !== cur ? ' ⇄ swap' + (o.name ? ' (' + esc(o.name) + ')' : '') : '') + '</option>'; }).join('');
   }
   function rackNumbers(m) {
-    var list = m.racks.slice().sort(function (a, b) { return Number(a.id.slice(1)) - Number(b.id.slice(1)); });
+    var list = racksSorted(m);
     modal('<h3 class="formtitle">🔢 Rack numbers</h3><p class="hint">Type the number you want on each rack (any text, two racks may have the same one). Boxes stay on their rack. Then <b>Save draft</b> and <b>Deploy to live</b>.</p>' +
       '<div class="rnlist">' + list.map(function (r) {
         return '<div class="rnrow"><span class="grow">' + (r.name ? esc(r.name) : '<i>no name</i>') + (r.model ? ' <small>' + esc(MODEL_TAG[r.model] || r.model) + '</small>' : '') + '<br><small>code ' + esc(r.id) + '</small></span><input data-rn="' + esc(r.id) + '" value="' + esc(rackNo(r)) + '" style="width:90px"></div>';
@@ -4388,7 +4391,7 @@
   function renderLabels() {
     var rkb = lbMode === 'RKBOX';
     $('lbRackPick').innerHTML = rkb ? (function () {
-      var m = mapData(), racks = m.racks.slice().sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+      var m = mapData(), racks = m.racks.slice().sort(rackCmp);
       labelPool();   // picks the rack
       return '<label class="lbl">Rack · all its box labels on one print</label><div class="rsrow">' + racks.map(function (x) { return '<button type="button" class="rs' + (x.id === lbRack ? ' on' : '') + '" data-lbr="' + esc(x.id) + '" style="border-color:' + mkCol(rackModelOf(x)) + '">' + esc(rackNo(x)) + '</button>'; }).join('') + '</div>';
     })() : '';
@@ -4774,7 +4777,7 @@
    *  Waits for 💾 Save. */
   function askMovePicked() {
     var m = mapData(), A = rackOn(m, rkPick.rack), spots = rkPick.spots.slice(), how = 'swap', sh = 1;
-    var racks = m.racks.filter(function (x) { return x.id !== A.id; }).sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var racks = m.racks.filter(function (x) { return x.id !== A.id; }).sort(rackCmp);
     var rk = racks[0] ? racks[0].id : A.id;
     var draw = function () {
       var r = rackOn(m, rk), L = layersOf(r); sh = Math.min(sh, L.length);
@@ -4966,7 +4969,7 @@
   /** Fix a mix-up: every box on rack A goes to the same shelf and place on rack B, and B's boxes go to A.
    *  A box whose shelf / place does not exist on the other rack goes to the first free place there.  Waits for 💾 Save. */
   function askSwapRacks(aId) {
-    var m = mapData(), racks = m.racks.filter(function (x) { return x.id !== aId; }).sort(function (a, b) { return String(rackNo(a)).localeCompare(String(rackNo(b)), undefined, { numeric: true }); });
+    var m = mapData(), racks = m.racks.filter(function (x) { return x.id !== aId; }).sort(rackCmp);
     var A = rackOn(m, aId), bId = '';
     var boxesOn = function (id) { var o = rackOcc(id); return Object.keys(o).map(function (k) { var x = k.split('/'); return { box: o[k], shelf: Number(x[0]), slot: Number(x[1]) }; }); };
     var draw = function () {
