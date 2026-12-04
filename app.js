@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.55 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.56 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -794,7 +794,7 @@
     var facts = '';
     if (loc) {
       var low = loc.type === 'BIN' && num(loc.min) > 0 && num(loc.qty) <= num(loc.min);
-      facts += '<div class="fact"><small>' + (loc.type === 'TOTE' ? 'White box' : 'Blue bin') + '</small><b class="mono">' + esc(loc.loc) + '</b></div>';
+      facts += '<div class="fact"><small>' + boxKindName(loc.loc) + '</small><b class="mono">' + esc(loc.loc) + '</b></div>';
       if (!opts.blind) facts += '<div class="fact' + (low ? ' low' : '') + '"><small>' + (loc.type === 'TOTE' ? 'In tote' : 'In bin') + '</small><b>' + num(loc.qty) + '</b></div>';
       if (!opts.blind && loc.type === 'BIN') facts += '<div class="fact"><small>Min</small><b>' + num(loc.min) + '</b></div>';
       if (loc.type === 'TOTE' && loc.sealed_date) facts += '<div class="fact"><small>Sealed</small><b style="font-size:15px">' + esc(loc.sealed_date) + '</b></div>';
@@ -1987,21 +1987,24 @@
       .map(function (k) { return { loc: k, n: inBox(k).length }; });
   }
   function boxInput(label, st) {
-    var k = sel.kind, mine = st.locs.filter(function (l) { return kindOf(l.loc) === k; });
+    var k = sel.kind, sp = k === 'BIN' ? sel.spot || '' : '', kn = sp ? SPOTS[sp].name : KIND[k].name;
+    var mine = st.locs.filter(function (l) { return kindOf(l.loc) === k && (!sp || spotOf(l.loc) === sp); });
     var auto = nextCode(k, (P[sel.sku] || {}).model);
     if (!sel.pick || kindOf(sel.pick) !== k) sel.pick = auto;   // new stock goes into a NEW box unless you pick one that already exists
     var chip = function (id, top, sub, cls) {
       return '<button type="button" class="pickbox' + (cls || '') + (id === sel.pick ? ' on' : '') + '" data-pick="' + esc(id) + '"><small>' + top + '</small><b class="mono">' + esc(id) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</button>';
     };
     var h = '<label class="lbl">' + label + '</label><div class="kinds">' + ['BIN', 'TOTE'].map(function (x) {
-        return '<button type="button" class="kindbtn ' + KIND[x].cls + (x === k ? ' on' : '') + '" data-kind="' + x + '"><i></i>' + KIND[x].name + '</button>';
+        return '<button type="button" class="kindbtn ' + KIND[x].cls + (x === k && !sp ? ' on' : '') + '" data-kind="' + x + '"><i></i>' + KIND[x].name + '</button>';
+      }).join('') + Object.keys(SPOTS).map(function (x) {
+        return '<button type="button" class="kindbtn kspot' + (x === sp ? ' on' : '') + '" data-kind="BIN" data-spot="' + x + '">' + SPOTS[x].icon + ' ' + SPOTS[x].name + '</button>';
       }).join('') + (sel.mode === 'ADD' ? '<button type="button" class="kindbtn kauh" id="addAuh">🏭 Abu Dhabi</button>' : '') + '</div><div class="picks">';
-    if (mine.every(function (l) { return l.loc !== auto; })) h += chip(auto, '＋ New ' + KIND[k].name.toLowerCase(), 'next free number · label to print', ' new newbig');
+    if (mine.every(function (l) { return l.loc !== auto; })) h += chip(auto, '＋ New ' + kn.toLowerCase(), sp ? 'next free number · then pick the ' + kn.toLowerCase() + ' spot' : 'next free number · label to print', ' new newbig');
     h += '</div>';
-    var shared = sharedBoxes(k, (P[sel.sku] || {}).model, mine);
-    if (mine.length) h += '<label class="lbl picklbl">Or add to a ' + KIND[k].name.toLowerCase() + ' that already has this part (' + mine.length + ')</label><div class="picks">' +
+    var shared = sharedBoxes(k, (P[sel.sku] || {}).model, mine).filter(function (b) { return !sp || spotOf(b.loc) === sp; });
+    if (mine.length) h += '<label class="lbl picklbl">Or add to a ' + kn.toLowerCase() + ' that already has this part (' + mine.length + ')</label><div class="picks">' +
       mine.map(function (l) { return chip(l.loc, 'Already has it', num(l.qty) + ' pcs' + (inBox(l.loc).length > 1 ? ' · ' + inBox(l.loc).length + ' parts inside' : '')); }).join('') + '</div>';
-    if (shared.length) h += '<label class="lbl picklbl">Or share a ' + KIND[k].name.toLowerCase() + ' with other parts</label><div class="picks">' +
+    if (shared.length) h += '<label class="lbl picklbl">Or share a ' + kn.toLowerCase() + ' with other parts</label><div class="picks">' +
       shared.map(function (b) { return chip(b.loc, 'Shared', b.n + ' part' + (b.n > 1 ? 's' : '') + ' inside', ' shared'); }).join('') + '</div>';
     h += '<details class="more typebox"><summary>Or scan / type a label</summary><div class="scanrow"><input id="boxInput" class="scan" placeholder="e.g. ' + KIND[k].eg + '" value="' + esc(sel.pick) + '" autocomplete="off" autocapitalize="characters"><button type="button" class="cam" data-cam="boxInput" title="Scan box label">📷</button></div></details>';
     return h;
@@ -2073,7 +2076,8 @@
     var mainPh = document.querySelector('#modalBody .pd-ph[data-photo]');
     if (mainPh && photosOf(p).length) { mainPh.dataset.pv = '1'; mainPh.onclick = function (e) { e.stopPropagation(); photoViewer(p.sku, p.photo_id); }; }
     if ($('addAuh')) $('addAuh').onclick = function () { askAddAuh(sel.sku); };   // Add stock → straight into the Abu Dhabi warehouse list
-    qsa('#modalBody [data-kind]').forEach(function (b) { b.onclick = function () { var q = $('fQty').value; sel.kind = b.dataset.kind; sel.pick = null; renderPart(); $('fQty').value = q; }; });
+    qsa('#modalBody [data-kind]').forEach(function (b) { b.onclick = function () { var q = $('fQty').value; sel.kind = b.dataset.kind; sel.spot = b.dataset.spot || ''; sel.pick = null; renderPart();
+      if (sel.spot && !mapData().racks.some(function (r) { return layersOf(r).some(function (x, i) { return layerSpot(r, i) === sel.spot; }); })) toast('No ' + SPOTS[sel.spot].name.toLowerCase() + ' spots on the map yet. Add them in Map → ✏ Edit (🗄 Drawer cabinet / ▦ Wall bins).', 'bad'); $('fQty').value = q; }; });
     qsa('#modalBody [data-pick]').forEach(function (b) { b.onclick = function () {
       var code = b.dataset.pick, prev = sel.pick;
       if (mixOthers(code, sel.sku).length && sel.mixOk !== code) {   // a box with other parts: ask before choosing it
@@ -2117,7 +2121,7 @@
         askPlace(box, function () { openPart(sku, box); });
       };
       $('doAuh').onclick = function () { askAddAuh(p.sku); };
-      $('doAdd').onclick = function () { sel.mode = 'ADD'; sel.pick = null; sel.mixOk = null; sel.kind = sel.box ? kindOf(sel.box) : 'BIN'; renderPart(); };
+      $('doAdd').onclick = function () { sel.mode = 'ADD'; sel.pick = null; sel.mixOk = null; sel.kind = sel.box ? kindOf(sel.box) : 'BIN'; sel.spot = sel.box && sel.kind === 'BIN' ? spotOf(sel.box) : ''; renderPart(); };
       if ($('doRemove')) $('doRemove').onclick = function () { var sku = p.sku, box = sel.box; askRemove(sku, box); };
       if ($('doEditPart')) $('doEditPart').onclick = function () { askEditPart(p.sku); };
       if ($('doDelPart')) $('doDelPart').onclick = function () { askDeletePart(p.sku); };
@@ -2127,7 +2131,7 @@
           if (b.dataset.mode !== 'RETURN' && !st.locs.length) return toast('This part is not in any box yet.', 'bad');
           if (b.dataset.mode === 'RETURN' && !st.locs.some(function (l) { return l.type === 'BIN'; })) return toast('This part has no bin to return to. Use Add stock.', 'bad');
           sel.mode = b.dataset.mode; sel.pick = null;
-          sel.kind = sel.box && kindOf(sel.box) === 'TOTE' ? 'BIN' : 'TOTE';   // moving: usually white box -> blue bin
+          sel.kind = sel.box && kindOf(sel.box) === 'TOTE' ? 'BIN' : 'TOTE'; sel.spot = '';   // moving: usually white box -> blue bin
           renderPart();
         };
       });
@@ -2234,11 +2238,13 @@
       if (sel.mixOk !== to && mixOthers(to, p.sku).length) return askMix(to, function () { sel.mixOk = to; submitPart(); }, function () { mixToNew(); });
       if (mode === 'ADD') {
         item = { id: uid(), type: 'RECEIVE', sku: p.sku, loc: to, qty: qty, device: cfg.device };
-        enqueue('putAway', item, '+' + qty + ' ' + p.name + ' → ' + KIND[sel.kind].name.toLowerCase() + ' ' + to);
+        var kn2 = (sel.kind === 'BIN' && sel.spot ? SPOTS[sel.spot].name : KIND[sel.kind].name).toLowerCase();
+        enqueue('putAway', item, '+' + qty + ' ' + p.name + ' → ' + kn2 + ' ' + to);
         var isNew = !L[to];
-        toast('Added ' + qty + ' × ' + p.name + ' to ' + KIND[sel.kind].name.toLowerCase() + ' ' + to + (isNew ? ' (new: print its label later in Labels)' : ''), 'good');
+        toast('Added ' + qty + ' × ' + p.name + ' to ' + kn2 + ' ' + to + (isNew ? ' (new: print its label later in Labels)' : ''), 'good');
         if (!placeOf(to) && mapData().racks.length) {   // one time only: where does this box sit?
           var later = function () {}; later.later = true;
+          later.spot = sel.kind === 'BIN' ? sel.spot || '' : '';
           setTimeout(function () { askPlace(to, later); }, 350);
         }
       } else {
@@ -2985,7 +2991,7 @@
     };
     $('boxList').innerHTML = show.length ? show.map(function (b) {
       return '<div class="boxcard m-' + esc(b.model) + '"><div class="bh"><span class="lqrp" data-qr="' + esc(b.loc) + '" title="See the sticker"></span>' +
-        '<div><div class="code">' + esc(b.loc) + (stkRound() && !stkScanned(b.loc) ? ' <span class="nostk" title="Not scanned in the sticker check yet">NOT SCANNED</span>' : hasSticker(b.loc) ? '' : ' <span class="nostk" title="This box has no sticker: print its label">NO STICKER</span>') + (function () { var pl = placeOf(b.loc), r = pl && rackOn(bm, pl.rack); return r ? ' <span class="rkbadge" title="Rack ' + esc(rackNo(r)) + ', shelf ' + pl.shelf + ', box ' + pl.slot + '">' + esc(rackNo(r)) + '</span>' : ' <span class="rkbadge none">no rack</span>'; })() + '</div><div class="meta">' + KIND[b.type === 'TOTE' ? 'TOTE' : 'BIN'].name + ' · ' + esc(MODEL_TAG[b.model] || b.model) + (b.rows.length > 1 ? ' · mixed, ' + b.rows.length + ' parts' : '') + '</div></div>' +
+        '<div><div class="code">' + esc(b.loc) + (stkRound() && !stkScanned(b.loc) ? ' <span class="nostk" title="Not scanned in the sticker check yet">NOT SCANNED</span>' : hasSticker(b.loc) ? '' : ' <span class="nostk" title="This box has no sticker: print its label">NO STICKER</span>') + (function () { var pl = placeOf(b.loc), r = pl && rackOn(bm, pl.rack); return r ? ' <span class="rkbadge" title="Rack ' + esc(rackNo(r)) + ', shelf ' + pl.shelf + ', box ' + pl.slot + '">' + esc(rackNo(r)) + '</span>' : ' <span class="rkbadge none">no rack</span>'; })() + '</div><div class="meta">' + (b.type === 'TOTE' ? KIND.TOTE.name : boxKindName(b.loc)) + ' · ' + esc(MODEL_TAG[b.model] || b.model) + (b.rows.length > 1 ? ' · mixed, ' + b.rows.length + ' parts' : '') + '</div></div>' +
         '<div class="tot">' + b.total + '<small>pieces</small></div></div>' +
         '<div class="bplace"><span>📍 ' + (placeOf(b.loc) ? esc(placeText(placeOf(b.loc))) : '<i>Place on the map not set</i>') + '</span><button type="button" class="pvbtn" data-place="' + esc(b.loc) + '">' + (placeOf(b.loc) ? 'Change' : 'Set place') + '</button>' +
         (placeOf(b.loc) ? '<button type="button" class="pvbtn" data-way="' + esc(b.loc) + '">🧭 Way</button>' : '') + '</div>' + miniRack(b.loc) + '<div class="rows">' +
@@ -3186,6 +3192,11 @@
     var k = normLoc_(loc), q = queue.filter(function (x) { return x.op === 'setPlace' && x.status === 'wait' && normLoc_(x.p.loc) === k; }).pop();
     return q ? q.p.place : null;
   }
+  var SPOTS = { DRAWER: { name: 'Drawer', icon: '🗄' }, SMALL: { name: 'Small bin', icon: '🔹' }, WALL: { name: 'Wall bin', icon: '▦' } };
+  function rackSpot(r) { var n = (r && r.name) || ''; return /drawer/i.test(n) ? 'DRAWER' : /wall/i.test(n) ? 'WALL' : ''; }
+  function layerSpot(r, i) { var L = layersOf(r), x = L[i]; return rackSpot(r) || (x && x.t !== 'TOTE' && (x.size === 'S' || isTopLayer(L, i)) ? 'SMALL' : ''); }
+  function spotOf(loc) { var pl = placeOf(loc), r = pl && rackOn(mapData(), pl.rack); return r ? layerSpot(r, pl.shelf - 1) : ''; }
+  function boxKindName(loc) { var k = kindOf(loc); if (k !== 'BIN') return KIND[k].name; var sp = spotOf(loc); return sp ? SPOTS[sp].name : KIND.BIN.name; }
   function placeOf(loc) {
     if (isCarton_(normLoc_(loc))) return null;   // cartons are not on a rack: see siteOf()
     var dp = dragDraft[normLoc_(loc)];
@@ -3564,12 +3575,14 @@
   /* ---- Where a box sits ---- */
   function askPlace(loc, after) {
     var m = mapData(), cur = placeOf(loc) || {}, racks = m.racks.length ? racksSorted(m).map(function (r) { return r.id; }) : RACKS.map(function (r) { return r.loc; });
+    var spot = after && after.spot, spotOk = function (r0, i) { return !spot || layerSpot(r0, i) === spot; };
+    if (spot) { var onlySp = racks.filter(function (id) { var r0 = rackOn(m, id); return r0 && layersOf(r0).some(function (x, i) { return spotOk(r0, i); }); }); if (onlySp.length) racks = onlySp; else spot = ''; }
     var last = localStorage.getItem('inv.lastRack');   // a new box starts on the rack you used last time
     var rk = cur.rack && racks.indexOf(cur.rack) >= 0 ? cur.rack : (last && racks.indexOf(last) >= 0 ? last : racks[0]);
     var me = normLoc_(loc), was = placeOf(loc);
     var firstFree = function (id) {   // a box without a place starts on the first empty spot (bottom shelf first)
       var r0 = rackOn(m, id); if (!r0) return null; var occ0 = rackOcc(id, me), LL0 = layersOf(r0);
-      for (var a1 = 0; a1 < LL0.length; a1++) for (var b1 = 1; b1 <= LL0[a1].n; b1++) if (!occ0[(a1 + 1) + '/' + b1]) return { shelf: a1 + 1, slot: b1 };
+      for (var a1 = 0; a1 < LL0.length; a1++) if (spotOk(r0, a1)) for (var b1 = 1; b1 <= LL0[a1].n; b1++) if (!occ0[(a1 + 1) + '/' + b1]) return { shelf: a1 + 1, slot: b1 };
       return null;
     };
     if (!was) { var ff = firstFree(rk); if (ff) { cur.shelf = ff.shelf; cur.slot = ff.slot; } }
@@ -3577,7 +3590,7 @@
       var r = rackOn(m, rk) || { id: rk, shelves: 6, slots: 8 }, LL = layersOf(r), sh = Math.min(cur.shelf || 1, LL.length), sl = Math.min(cur.slot || 1, LL[sh - 1].n);
       var occ = rackOcc(rk, me), there = occ[sh + '/' + sl];
       var parts = inBox(me).map(function (x) { return P[x.sku].name + ' (' + num(x.qty) + ')'; });
-      modal('<h3 class="formtitle">📍 Where is ' + esc(me) + '?</h3>' + (parts.length ? '<p class="hint" style="margin-top:-4px">' + esc(parts.join(' · ')) + '</p>' : '') +
+      modal('<h3 class="formtitle">📍 Where is ' + esc(me) + '?' + (spot ? ' <small>(' + SPOTS[spot].icon + ' ' + SPOTS[spot].name.toLowerCase() + 's only)</small>' : '') + '</h3>' + (parts.length ? '<p class="hint" style="margin-top:-4px">' + esc(parts.join(' · ')) + '</p>' : '') +
         '<label class="lbl">Rack</label><div class="rsrow">' + racks.map(function (id) { var rr = rackOn(m, id); return '<button type="button" class="rs' + (id === rk ? ' on' : '') + '" data-prk="' + id + '" style="' + (rr ? 'border-color:' + mkCol(rackModelOf(rr)) : '') + '">' + esc(rackNo(rr) || id) + '</button>'; }).join('') + '</div>' +
         '<p class="hint">Tap the shelf and box in the rack below (shelf 1 is the bottom, boxes counted from the left).</p><div id="placePick">' + rackSvg(r, { shelf: sh, slot: sl }, normLoc_(loc)) + '</div>' +
         '<p class="hint" id="placeTxt">' + esc(placeText({ rack: rk, shelf: sh, slot: sl })) + '</p>' +
@@ -4678,7 +4691,7 @@
   }
   function labelNotPrinted(b) { return b.empty ? !b.printed : b.rows.some(function (r) { return !r.label_printed; }); }
   /** Rack place printed on a box sticker ("RACK R11 · SHELF 2 · BOX 3"), empty when the box has no place yet. */
-  function labelPlace(loc) { var pl = placeOf(loc); return pl ? '<div class="lrack">📍 RACK <b>' + esc(rackNoOf(pl.rack)) + '</b> · SHELF ' + pl.shelf + ' · BOX ' + pl.slot + '</div>' : ''; }
+  function labelPlace(loc) { var pl = placeOf(loc), sp = pl && rackSpot(rackOn(mapData(), pl.rack)); return pl ? '<div class="lrack">' + (sp === 'DRAWER' ? '🗄 DRAWERS <b>' + esc(rackNoOf(pl.rack)) + '</b> · ROW ' + pl.shelf + ' · NO ' + pl.slot : (sp === 'WALL' ? '▦ WALL <b>' : '📍 RACK <b>') + esc(rackNoOf(pl.rack)) + '</b> · SHELF ' + pl.shelf + ' · BOX ' + pl.slot) + '</div>' : ''; }
   function emptyLabel(b) {
     var m = MODELS[b.model] || { name: '' }, tote = b.type === 'TOTE';
     return '<div class="lab' + (tote ? ' tote' : '') + ' c-' + b.model + '"><div class="lh"><span>' + (tote ? 'WHITE BOX · ' : '') + esc(m.name || '') + '</span><span>' + esc(b.loc) + '</span></div>' +
