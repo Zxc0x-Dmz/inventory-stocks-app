@@ -413,6 +413,14 @@ Core.prototype.markPrinted = function (p) {
   return { ok: true, marked: n, version: this.s.version() };
 };
 
+/** Sticker check: these boxes have NO sticker (clears the printed date, so they show in "print labels").  p = {locs} */
+Core.prototype.markNoSticker = function (p) {
+  var self = this, n = 0;
+  (p.locs || []).slice(0, 500).forEach(function (loc) { self.boxRows_(loc).forEach(function (r) { self.s.update('Locations', r, { label_printed: '' }); n++; }); });
+  this.s.bump();
+  return { ok: true, marked: n, version: this.s.version() };
+};
+
 /** Add stock of a part into a box (new box, empty box, or the box that already holds it).  Logged as RECEIVE.
  *  p = {id, sku, loc, qty, min, note} */
 Core.prototype.putAway = function (p) {
@@ -569,6 +577,7 @@ Core.prototype.handle = function (op, p, who) {
     case 'saveLocations': return this.saveLocations(p);
     case 'savePart': return this.savePart(p, who);
     case 'setReorder': return this.setReorder(p);
+    case 'markNoSticker': return this.markNoSticker(p);
     case 'markPrinted': return this.markPrinted(p);
     case 'saveMap': return this.saveMap(p);
     case 'saveSetting': return this.saveSetting(p);

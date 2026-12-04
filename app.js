@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.44 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.45 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -312,7 +312,7 @@
       snap = r; online = true; lastErr = '';
       var me = (snap.staff || []).filter(function (x) { return x.name === cfg.user; })[0];
       if (me && me.role !== cfg.role) { cfg.role = me.role; save('inv.cfg', cfg); }
-      try { applyPending(); applyFx(); index(); renderAll(); }
+      try { applyPending(); applyFx(); index(); applyNoSticker(); renderAll(); }
       catch (er) { lastErr = 'App error (not the connection): ' + (er && er.message || er); if (window.console) console.error(er); toast(lastErr, 'bad'); }
       setStatus();
       syncPhotos();
@@ -925,6 +925,21 @@
   $('packOpen').onclick = function () { if (!signedIn()) return showSignIn(); packStart(); };
 
   /** Boxes whose label is not printed yet (new boxes, or mixed boxes whose contents changed). */
+  function noStickLocal() { return load('inv.noSticker', {}); }
+  function applyNoSticker() {   // a box marked ❌ No sticker counts as "no label yet" everywhere
+    var ns = noStickLocal(), ch = false;
+    Object.keys(ns).forEach(function (k) { if (!BOXES[k]) { delete ns[k]; ch = true; return; } (BOXES[k] || []).forEach(function (r) { r.label_printed = ''; }); });
+    if (ch) save('inv.noSticker', ns);
+  }
+  function hasSticker(loc) { var rows = BOXES[normLoc_(loc)] || []; return rows.length && rows.every(function (r) { return !!r.label_printed; }); }
+  /** Tag a box: has its sticker (yes) or not (no).  "Has" = label printed today; "no" clears it (server op markNoSticker, else this device). */
+  function tagSticker(loc, yes) {
+    loc = normLoc_(loc); var rows = BOXES[loc]; if (!rows) return Promise.reject({ business: true, message: loc + ' is not a box in the app' });
+    var ns = noStickLocal();
+    if (yes) return api('markPrinted', { locs: [loc] }).then(function () { delete ns[loc]; save('inv.noSticker', ns); rows.forEach(function (r) { r.label_printed = today(); }); });
+    return api('markNoSticker', { locs: [loc] }).catch(function (e) { if (!(e.business && /Unknown request/.test(e.message || ''))) throw e; ns[loc] = today(); save('inv.noSticker', ns); return { local: true }; })
+      .then(function (r) { rows.forEach(function (x) { x.label_printed = ''; }); return r; });
+  }
   function needLabel() {
     return Object.keys(BOXES).filter(function (k) { var rows = inBox(k); return rows.length && rows.some(function (r) { return !r.label_printed; }); });
   }
@@ -1199,7 +1214,8 @@
   function renderLabelBanner() {
     renderPriceBanner(); renderPlaceBanner();
     var n = isSup() ? needLabel().length : 0;
-    $('labelBanner').innerHTML = n ? '<button type="button" class="orderbar labelbar" id="labelOpen"><b>🏷 ' + n + ' box' + (n > 1 ? 'es' : '') + ' with no printed label yet</b><span>print from the Labels tab</span><i>Labels ›</i></button>' : '';
+    $('labelBanner').innerHTML = n ? '<div class="orderbar labelbar stkbar"><b>🏷 ' + n + ' box' + (n > 1 ? 'es have' : ' has') + ' no sticker yet</b><span>print them together, or check the racks</span><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button><button type="button" class="pvbtn go" id="labelOpen">🖨 Print them ›</button></span></div>' : '<div class="orderbar labelbar stkbar ok"><b>🏷 Every box has a sticker</b><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button></span></div>';
+    if ($('stkCheck')) $('stkCheck').onclick = function () { stickerCheck(); };
     if ($('labelOpen')) $('labelOpen').onclick = function () {
       var bins = needLabel().filter(function (k) { return kindOf(k) === 'BIN'; }).length;
       lbMode = bins ? 'BIN' : 'TOTE'; lbSel = {}; $('labelNew').checked = true;
@@ -1207,6 +1223,41 @@
       $('labelLayout').style.display = lbMode === 'BIN' ? '' : 'none';
       showTab('labels');
     };
+  }
+  /** 🔎 Sticker check: walk the racks, scan each box that HAS its sticker (✅), or type / tap the ones that don't (❌). */
+  var stkMode = 'yes', stkLog = [];
+  function stickerCheck() {
+    var draw = function () {
+      var missing = needLabel().sort(function (a, b) { var m0 = mapData(), pa = placeOf(a), pb = placeOf(b), ra = pa && rackOn(m0, pa.rack), rb = pb && rackOn(m0, pb.rack);
+        if (!!ra !== !!rb) return ra ? -1 : 1; return (ra && rb ? rackCmp(ra, rb) || pa.shelf - pb.shelf || pa.slot - pb.slot : 0) || a.localeCompare(b, undefined, { numeric: true }); });
+      modal('<h3 class="formtitle">🔎 Sticker check</h3><p class="hint">Walk the racks. <b>Scan</b> each box that has its sticker. A box with <b>no</b> sticker can\'t be scanned: switch to ❌, then type its code or tap it below.</p>' +
+        '<div class="seg" id="stkSeg"><button type="button" data-sm="yes" class="' + (stkMode === 'yes' ? 'on' : '') + '">✅ Has sticker</button><button type="button" data-sm="no" class="' + (stkMode === 'no' ? 'on' : '') + '">❌ No sticker</button></div>' +
+        '<div class="scanrow"><input id="stkQ" class="scan" placeholder="Scan or type a box code, then Enter" autocomplete="off" autocapitalize="characters"><button type="button" class="cam" data-cam="stkQ" title="Scan with the camera">📷</button></div>' +
+        '<p class="hint" id="stkMsg"></p>' +
+        (stkLog.length ? '<div class="stklog">' + stkLog.slice(0, 8).map(function (x) { return '<span class="' + (x.yes ? 'y' : 'n') + '">' + (x.yes ? '✅ ' : '❌ ') + esc(x.loc) + '</span>'; }).join('') + '</div>' : '') +
+        '<label class="lbl">Boxes with no sticker yet (' + missing.length + ') · rack by rack</label><div class="stklist">' +
+        (missing.length ? missing.slice(0, 200).map(function (k) { var pl = placeOf(k), r = pl && rackOn(mapData(), pl.rack), rows = inBox(k);
+          return '<div class="stkrow"><span class="nostk">NO STICKER</span><b class="mono">' + esc(k) + '</b><small>' + (r ? 'Rack ' + esc(rackNo(r)) + ' · shelf ' + pl.shelf + ' · box ' + pl.slot : 'no rack') + (rows[0] ? ' · ' + esc(P[rows[0].sku].name) : '') + '</small><button type="button" class="pvbtn" data-stky="' + esc(k) + '">✅ Has it</button></div>'; }).join('') : '<p class="hint">🎉 None. Every box has its sticker.</p>') + '</div>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Close</button>' + (missing.length ? '<button type="button" class="big go" data-x="stay" id="stkPrint">🖨 Print the ' + missing.length + ' missing</button>' : '') + '</div>');
+      qsa('#stkSeg [data-sm]').forEach(function (b) { b.onclick = function () { stkMode = b.dataset.sm; draw(); }; });
+      qsa('#modalBody [data-cam]').forEach(function (b) { b.onclick = function () { openCam(b.dataset.cam); }; });
+      var go = function (code, yes) {
+        code = normLoc_(code); if (!code) return;
+        if (!BOXES[code]) { $('stkMsg').innerHTML = '<span class="bad">⚠ ' + esc(code) + ' is not a box in the app.</span>'; beep(false); return; }
+        $('stkMsg').textContent = 'Saving ' + code + '…';
+        tagSticker(code, yes).then(function (r) {
+          stkLog.unshift({ loc: code, yes: yes }); beep(true); renderLabelBanner();
+          draw(); $('stkMsg').innerHTML = (yes ? '✅ <b>' + esc(code) + '</b> has its sticker.' : '❌ <b>' + esc(code) + '</b> marked: no sticker. It is in the print list.') + (r && r.local ? ' <small>(saved on this device until the backend is updated)</small>' : '');
+          setTimeout(function () { if ($('stkQ')) $('stkQ').focus(); }, 50);
+        }).catch(function (e) { $('stkMsg').textContent = e.business ? e.message : 'Needs a connection. Try again.'; beep(false); });
+      };
+      $('stkQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(this.value, stkMode === 'yes'); } });
+      $('stkQ').addEventListener('input', function (e) { if (e.isTrusted) return; go(this.value, stkMode === 'yes'); });   // a camera scan applies at once
+      qsa('#modalBody [data-stky]').forEach(function (b) { b.onclick = function () { go(b.dataset.stky, true); }; });
+      if ($('stkPrint')) $('stkPrint').onclick = function () { closeModal(); if ($('labelOpen')) $('labelOpen').click(); };
+      setTimeout(function () { if ($('stkQ') && window.innerWidth > 700) $('stkQ').focus(); }, 50);
+    };
+    draw();
   }
   function renderTake() {
     renderOrderBanner();
@@ -2224,7 +2275,7 @@
   /* ---------------- BOXES: what is inside every blue bin and white box ----------------
    * One card per box: code, kind, model colour, total pieces, and each part inside (name, SKU, pieces).
    * Tap a part to open it; tap the QR to see the box's sticker. */
-  var boxKind = '', boxModel = '', boxLimit = 60;
+  var boxKind = '', boxModel = '', boxLimit = 60, boxNoStk = false;
   function boxModelOf(k, rows) {
     var m = /^(A200|C1|OK|UNI)-/.exec(k); if (m) return { A200: 'NB2', C1: 'NB3', OK: 'OK4', UNI: 'UNI' }[m[1]];
     var ms = {}; rows.forEach(function (l) { ms[P[l.sku].model] = 1; }); var keys = Object.keys(ms);
@@ -2685,7 +2736,9 @@
   }
   function renderBoxes() {
     $('boxKindChips').innerHTML = [['', 'All boxes'], ['BIN', 'Blue bins'], ['TOTE', 'White boxes']].map(function (x) {
-      return '<button class="chip' + (boxKind === x[0] ? ' on' : '') + '" data-bk="' + x[0] + '">' + x[1] + '</button>'; }).join('');
+      return '<button class="chip' + (boxKind === x[0] ? ' on' : '') + '" data-bk="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
+      '<button class="chip nostkchip' + (boxNoStk ? ' on' : '') + '" id="boxNoStk">NO STICKER (' + needLabel().length + ')</button>';
+    $('boxNoStk').onclick = function () { boxNoStk = !boxNoStk; boxLimit = 60; renderBoxes(); };
     $('boxModelChips').innerHTML = [['', 'All models']].concat(PACK_MODELS).map(function (x) {
       return '<button class="chip' + (boxModel === x[0] ? ' on' : '') + '" data-bm="' + x[0] + '">' + (x[0] ? '<i class="sw-' + x[0] + '"></i>' : '') + x[1] + '</button>'; }).join('');
     qsa('#boxKindChips [data-bk]').forEach(function (b) { b.onclick = function () { boxKind = b.dataset.bk; boxLimit = 60; renderBoxes(); }; });
@@ -2698,6 +2751,7 @@
       if (!b.rows.length) return false;
       if (!empties && b.total <= 0) return false;
       if (boxKind && b.type !== boxKind) return false;
+      if (boxNoStk && hasSticker(b.loc)) return false;
       if (boxModel && b.model !== boxModel) return false;
       if (words.length) {
         var hay = (b.loc + ' ' + b.rows.map(function (l) { var p = P[l.sku]; return p.name + ' ' + p.sku + ' ' + (p.ns_sku || '') + ' ' + codeOf(p); }).join(' ')).toLowerCase();
@@ -2726,7 +2780,7 @@
     };
     $('boxList').innerHTML = show.length ? show.map(function (b) {
       return '<div class="boxcard m-' + esc(b.model) + '"><div class="bh"><span class="lqrp" data-qr="' + esc(b.loc) + '" title="See the sticker"></span>' +
-        '<div><div class="code">' + esc(b.loc) + (function () { var pl = placeOf(b.loc), r = pl && rackOn(bm, pl.rack); return r ? ' <span class="rkbadge" title="Rack ' + esc(rackNo(r)) + ', shelf ' + pl.shelf + ', box ' + pl.slot + '">' + esc(rackNo(r)) + '</span>' : ' <span class="rkbadge none">no rack</span>'; })() + '</div><div class="meta">' + KIND[b.type === 'TOTE' ? 'TOTE' : 'BIN'].name + ' · ' + esc(MODEL_TAG[b.model] || b.model) + (b.rows.length > 1 ? ' · mixed, ' + b.rows.length + ' parts' : '') + '</div></div>' +
+        '<div><div class="code">' + esc(b.loc) + (hasSticker(b.loc) ? '' : ' <span class="nostk" title="This box has no sticker: print its label">NO STICKER</span>') + (function () { var pl = placeOf(b.loc), r = pl && rackOn(bm, pl.rack); return r ? ' <span class="rkbadge" title="Rack ' + esc(rackNo(r)) + ', shelf ' + pl.shelf + ', box ' + pl.slot + '">' + esc(rackNo(r)) + '</span>' : ' <span class="rkbadge none">no rack</span>'; })() + '</div><div class="meta">' + KIND[b.type === 'TOTE' ? 'TOTE' : 'BIN'].name + ' · ' + esc(MODEL_TAG[b.model] || b.model) + (b.rows.length > 1 ? ' · mixed, ' + b.rows.length + ' parts' : '') + '</div></div>' +
         '<div class="tot">' + b.total + '<small>pieces</small></div></div>' +
         '<div class="bplace"><span>📍 ' + (placeOf(b.loc) ? esc(placeText(placeOf(b.loc))) : '<i>Place on the map not set</i>') + '</span><button type="button" class="pvbtn" data-place="' + esc(b.loc) + '">' + (placeOf(b.loc) ? 'Change' : 'Set place') + '</button>' +
         (placeOf(b.loc) ? '<button type="button" class="pvbtn" data-way="' + esc(b.loc) + '">🧭 Way</button>' : '') + '</div>' + miniRack(b.loc) + '<div class="rows">' +

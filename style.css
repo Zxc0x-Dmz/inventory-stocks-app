@@ -1213,3 +1213,20 @@ html.dark .bmr-warn { background: #33290f; color: #f3d48a; }
 .rkbadge.none { background: #fff4d6; color: #8a5a00; text-decoration: none; font-weight: 700; }
 .rsno { font-size: 17px; font-weight: 800; }
 .rscode { color: var(--mute); font-weight: 500; margin-left: 4px; }
+
+/* stickers: red NO STICKER tag, sticker check */
+.nostk { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: #d32f2f; color: #fff; font-size: 11px; font-weight: 900; letter-spacing: .4px; vertical-align: middle; font-family: system-ui, sans-serif; }
+.chip.nostkchip { border-color: #d32f2f; color: #b71c1c; font-weight: 800; }
+.chip.nostkchip.on { background: #d32f2f !important; border-color: #d32f2f !important; color: #fff; }
+.stkbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.stkbar .stkbtns { margin-left: auto; display: flex; gap: 6px; }
+.stkbar .stkbtns .pvbtn { margin: 0; }
+.stkbar .pvbtn.go { background: #1e6fd9; color: #fff; border-color: #1e6fd9; }
+.stkbar.ok { border-color: #17803d; background: #e8f6ee; color: #14532d; }
+.stklog { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; }
+.stklog span { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; padding: 3px 8px; border-radius: 8px; }
+.stklog .y { background: #e8f6ee; color: #14532d; } .stklog .n { background: #fde7e7; color: #b71c1c; }
+.stklist { max-height: 40vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.stkrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-left: 5px solid #d32f2f; border-radius: 10px; background: var(--card, #fff); }
+.stkrow .nostk { margin: 0; } .stkrow small { flex: 1 1 200px; color: var(--mute); } .stkrow .pvbtn { margin: 0; }
+#stkMsg .bad { color: var(--bad); font-weight: 700; }
