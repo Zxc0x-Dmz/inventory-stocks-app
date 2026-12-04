@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.48 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.49 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -1243,13 +1243,7 @@
       : n ? '<div class="orderbar labelbar stkbar"><b>🏷 ' + n + ' box' + (n > 1 ? 'es have' : ' has') + ' no sticker yet</b><span>print them together, or check the racks</span><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button><button type="button" class="pvbtn go" id="labelOpen">🖨 Print them ›</button></span></div>'
       : '<div class="orderbar labelbar stkbar ok"><b>🏷 Every box has a sticker</b><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button></span></div>';
     if ($('stkCheck')) $('stkCheck').onclick = function () { stickerCheck(); };
-    if ($('labelOpen')) $('labelOpen').onclick = function () {
-      var bins = needLabel().filter(function (k) { return kindOf(k) === 'BIN'; }).length;
-      lbMode = bins ? 'BIN' : 'TOTE'; lbSel = {}; $('labelNew').checked = true;
-      qsa('#labelSeg button').forEach(function (x) { x.classList.toggle('on', x.dataset.lb === lbMode); });
-      $('labelLayout').style.display = lbMode === 'BIN' ? '' : 'none';
-      showTab('labels');
-    };
+    if ($('labelOpen')) $('labelOpen').onclick = function () { printBoxLabels(needLabel(), function () { renderLabelBanner(); }); };
   }
   /* 🔎 Sticker check = a scan round.  Start it, walk the racks with the camera open and scan every box you see:
    * each scanned box counts as "has its sticker".  Boxes not scanned when you tap Finish get flagged NO STICKER
@@ -4517,6 +4511,7 @@
 
   /* ---------------- LABELS ---------------- */
   var lbMode = 'BIN', lbSel = {};
+  if ($('labelMix')) { $('labelMix').checked = localStorage.getItem('inv.labelMix') !== '0'; $('labelMix').onchange = function () { localStorage.setItem('inv.labelMix', this.checked ? '1' : '0'); }; }
   if ($('labelEdge')) { $('labelEdge').value = localStorage.getItem('inv.labelEdge') || '4'; $('labelEdge').onchange = function () { localStorage.setItem('inv.labelEdge', this.value); }; }
   var LAYOUTS = { '3x8': [3, 8, 70, 37], '3x7': [3, 7, 70, 42.3], '2x7': [2, 7, 99.1, 38.1], '2x4': [2, 4, 99.1, 67.7] };
   qsa('#labelSeg button').forEach(function (b) {
@@ -4804,7 +4799,22 @@
   function labelPages(kind, chosen) {
     var html = '';
     document.documentElement.style.setProperty('--edge', (Number(localStorage.getItem('inv.labelEdge') || 4)) + 'mm');
-    if (kind === 'RKBOX') return labelPages('BIN', chosen.filter(function (b) { return b.type !== 'TOTE'; })) + labelPages('TOTE', chosen.filter(function (b) { return b.type === 'TOTE'; }));
+    if (kind === 'RKBOX') {
+      var bins = chosen.filter(function (b) { return b.type !== 'TOTE'; }), totes = chosen.filter(function (b) { return b.type === 'TOTE'; });
+      if (localStorage.getItem('inv.labelMix') === '0' || !bins.length || !totes.length) return labelPages('BIN', bins) + labelPages('TOTE', totes);
+      // ♻ save paper: the white box labels first; the small bin labels go into the free quarters of their last page, the rest on bin sheets
+      var Lm = LAYOUTS[$('labelLayout').value] || LAYOUTS['3x8'], bw = Lm[2], bh = Lm[3], fc = Math.max(1, Math.floor(148.5 / bw)), fr = Math.max(1, Math.floor(105 / bh)), perQ = fc * fr;
+      var full = Math.floor(totes.length / 4) * 4, out = full ? labelPages('TOTE', totes.slice(0, full)) : '', last = totes.slice(full), bi = 0;
+      if (last.length) {
+        var cells = last.map(toteLabel);
+        for (var q = last.length; q < 4; q++) {
+          var part = bins.slice(bi, bi + perQ); bi += part.length;
+          cells.push('<div class="binfill" style="grid-template-columns:repeat(' + fc + ',' + bw + 'mm);grid-template-rows:repeat(' + fr + ',' + bh + 'mm)">' + part.map(binLabel).join('') + '</div>');
+        }
+        out += '<div class="page land" style="grid-template-columns:148.5mm 148.5mm;grid-template-rows:105mm 105mm">' + cells.join('') + gridCuts(0, 0, 2, 2, 148.5, 105, 297, 210) + '</div>';
+      }
+      return out + labelPages('BIN', bins.slice(bi));
+    }
     if (kind === 'BIN' || kind === 'PART') {
       var L4 = LAYOUTS[$('labelLayout').value], cols = L4[0], rows = L4[1], w = L4[2], h = L4[3], per = cols * rows;
       var padT = Math.max(0, (297 - rows * h) / 2), padL = Math.max(0, (210 - cols * w) / 2);

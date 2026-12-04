@@ -1245,3 +1245,7 @@ html.dark .bmr-warn { background: #33290f; color: #f3d48a; }
 .stkhead .lbl { margin: 0; }
 .stkhead .pvbtn { margin: 0; }
 .stkhead .pvbtn.go { background: #1e6fd9; color: #fff; border-color: #1e6fd9; }
+
+/* bin labels filling a free quarter of a white box page */
+.binfill { display: grid; align-content: center; justify-content: center; width: 148.5mm; height: 105mm; box-sizing: border-box; }
+.binfill .lab { margin: 1.2mm; }
