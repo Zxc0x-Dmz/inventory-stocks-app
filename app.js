@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.50 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.51 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -1979,7 +1979,7 @@
     };
     var h = '<label class="lbl">' + label + '</label><div class="kinds">' + ['BIN', 'TOTE'].map(function (x) {
         return '<button type="button" class="kindbtn ' + KIND[x].cls + (x === k ? ' on' : '') + '" data-kind="' + x + '"><i></i>' + KIND[x].name + '</button>';
-      }).join('') + '</div><div class="picks">';
+      }).join('') + (sel.mode === 'ADD' ? '<button type="button" class="kindbtn kauh" id="addAuh">🏭 Abu Dhabi</button>' : '') + '</div><div class="picks">';
     if (mine.every(function (l) { return l.loc !== auto; })) h += chip(auto, '＋ New ' + KIND[k].name.toLowerCase(), 'next free number · label to print', ' new newbig');
     h += '</div>';
     var shared = sharedBoxes(k, (P[sel.sku] || {}).model, mine);
@@ -2056,6 +2056,7 @@
     qsa('#modalBody [data-phid]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); photoViewer(p.sku, b.dataset.phid); }; });
     var mainPh = document.querySelector('#modalBody .pd-ph[data-photo]');
     if (mainPh && photosOf(p).length) { mainPh.dataset.pv = '1'; mainPh.onclick = function (e) { e.stopPropagation(); photoViewer(p.sku, p.photo_id); }; }
+    if ($('addAuh')) $('addAuh').onclick = function () { askAddAuh(sel.sku); };   // Add stock → straight into the Abu Dhabi warehouse list
     qsa('#modalBody [data-kind]').forEach(function (b) { b.onclick = function () { var q = $('fQty').value; sel.kind = b.dataset.kind; sel.pick = null; renderPart(); $('fQty').value = q; }; });
     qsa('#modalBody [data-pick]').forEach(function (b) { b.onclick = function () {
       var code = b.dataset.pick, prev = sel.pick;

@@ -1260,3 +1260,6 @@ html.dark .bmr-warn { background: #33290f; color: #f3d48a; }
 .orderbar.emptybar { border-color: #6b7280; background: #f3f4f6; color: #1f2937; }
 .pvbtn.del { color: #b71c1c; border-color: #f3b4ad; }
 html.dark .bellpanel { background: #1d232c; } html.dark .orderbar.emptybar { background: #262c35; color: #e5e7eb; }
+.kinds:has(.kauh) { grid-template-columns: 1fr 1fr 1fr; }
+.kindbtn.kauh { border-color: #b9a3dc; background: #f6f1fc; color: #4a2f78; font-weight: 800; }
+html.dark .kindbtn.kauh { background: #2a2140; color: #d8c8f5; }
