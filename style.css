@@ -1170,3 +1170,10 @@ html.dark .orderbar.placebar { background: #2a2140; color: #d8c8f5; border-color
 .mixbtns .big { margin: 0; font-size: 15px; padding: 12px 8px; }
 html.dark .mixask { background: #33290f; color: #f3d48a; border-color: #8a6a1a; }
 @media (max-width: 520px) { .mixbtns { grid-template-columns: 1fr; } }
+
+/* Racks: boxes move only in edit mode */
+.rkpic svg { touch-action: pan-y pinch-zoom; }
+.rkpic.editing svg { touch-action: none; cursor: grab; outline: 3px dashed #1e6fd9; outline-offset: 4px; border-radius: 8px; }
+.rkedbtn.on { background: #1e6fd9; color: #fff; border-color: #1e6fd9; }
+.rkedbar { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #eef5fe; color: #0f4fa3; font-size: 13.5px; }
+html.dark .rkedbar { background: #16304f; color: #a9cfff; }

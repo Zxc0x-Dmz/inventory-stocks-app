@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.38 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.39 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -2395,7 +2395,7 @@
       var open = rkOpen[r.id] || (words.length > 0);
       return '<details class="rkcard" data-rk="' + esc(r.id) + '" style="border-left-color:' + mkCol(rackModelOf(r)) + '"' + (open ? ' open' : '') + '><summary><span class="rkn">' + esc(rackNo(r)) + '</span>' +
         '<span class="rkm"><b>' + esc(r.name || (MAP_TAG[rackModelOf(r)] || mkTag(rackModelOf(r)) || 'Rack')) + '</b><br>' + L.length + ' shelves · ' + Object.keys(parts).length + ' different parts</span>' +
-        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic" data-rkp="' + esc(r.id) + '"><h4>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button><button type="button" class="pvbtn" style="float:right;margin-right:6px" data-rksw="' + esc(r.id) + '">⇄ Swap all boxes with…</button>' + (boxes.length ? '<button type="button" class="pvbtn" style="float:right;margin-right:6px;color:#b42318" data-rkclr="' + esc(r.id) + '">🧹 Clear rack</button>' : '') : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div><p class="hint"><b>Tap</b> a box to see what is in it · <b>drag</b> a box onto another spot to swap the two, then tap <b>💾 Save</b>. <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click picks a straight line.</p></div>' : '') + shelves + '</details>';
+        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic' + (rkEdit[r.id] ? ' editing' : '') + '" data-rkp="' + esc(r.id) + '"><h4>' + '<button type="button" class="pvbtn rkedbtn' + (rkEdit[r.id] ? ' on' : '') + '" style="float:right;margin-right:6px" data-rked="' + esc(r.id) + '">' + (rkEdit[r.id] ? '✅ Done editing' : '✏ Edit boxes') + '</button>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button><button type="button" class="pvbtn" style="float:right;margin-right:6px" data-rksw="' + esc(r.id) + '">⇄ Swap all boxes with…</button>' + (boxes.length ? '<button type="button" class="pvbtn" style="float:right;margin-right:6px;color:#b42318" data-rkclr="' + esc(r.id) + '">🧹 Clear rack</button>' : '') : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div>' + (rkEdit[r.id] ? '<p class="rkedbar">✏ <b>Editing rack ' + esc(rackNo(r)) + '</b> · drag a box onto another spot to swap them · <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click a straight line · then <b>💾 Save</b>. Tap <b>✅ Done editing</b> when finished.</p>' : '<p class="hint"><b>Tap</b> a box to see what is in it. To move boxes, tap <b>✏ Edit boxes</b> first.</p>') + '</div>' : '') + shelves + '</details>';
     }).join('');
     var np = words.length ? noPlace.filter(match) : noPlace;
     if (np.length) html += '<details class="rkcard"' + (rkOpen.__none || words.length ? ' open' : '') + ' data-rk="__none"><summary><span class="rkn">?</span><span class="rkm"><b>Boxes with no place on a rack</b><br>Tap one to set its place</span><span class="rkst"><b>' + np.length + '</b>boxes</span></summary><div class="rkshelf">' + np.map(boxRow).join('') + '</div></details>';
@@ -2405,6 +2405,12 @@
     qsa('#rkList [data-rksw]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); askSwapRacks(b.dataset.rksw); }; });
     qsa('#rkList [data-rkclr]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); askClearRack(b.dataset.rkclr); }; });
     qsa('#rkList [data-rke]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); editRackShelves(b.dataset.rke); }; });
+    qsa('#rkList [data-rked]').forEach(function (b) { b.onclick = function (e) {
+      e.stopPropagation(); var id = b.dataset.rked; rkEdit[id] = !rkEdit[id];
+      if (!rkEdit[id] && rkPick.rack === id) resetPick();
+      toast(rkEdit[id] ? 'Editing rack ' + rackNoOf(id) + ': drag boxes to move them' : 'Rack ' + rackNoOf(id) + ' locked. Boxes can no longer be moved by accident.' + (Object.keys(dragDraft).length ? ' Remember 💾 Save.' : ''), 'good');
+      renderRacks();
+    }; });
     qsa('#rkList .rkpic').forEach(function (pc) {   // tap a box in the front view
       var r = rackOn(m, pc.dataset.rkp), svg = pc.querySelector('svg'); if (!r || !svg) return;
       rackDrag(svg, r, { onTap: function (box, hit) { rkShown[r.id] = box ? { box: box } : { hit: hit }; markTapped(); if (box) showBoxInfo(pc.querySelector('.rkinfo'), box, true, renderRacks); else showSpotInfo(pc.querySelector('.rkinfo'), r, hit, renderRacks); }, after: function () { renderAll(); } });
@@ -4862,6 +4868,7 @@
     if (q.top) { var cw = RK.iw / q.cols, lv = Math.floor((slot - 1) / q.cols); return { x: RK.ox + ((slot - 1) % q.cols) * cw, y: q.y + q.h - (lv + 1) * RK.hSMALL, w: cw, h: RK.hSMALL }; }
     var cw2 = RK.iw / q.n; return { x: RK.ox + (slot - 1) * cw2, y: q.y, w: cw2, h: q.h };
   }
+  var rkEdit = {};   // rack id -> true while ✏ Edit boxes is on
   function rackDrag(svg, r, opts) {
     if (!svg || !r) return;
     svg.style.touchAction = 'none'; svg.style.userSelect = 'none'; svg.style.webkitUserSelect = 'none';
@@ -4894,8 +4901,10 @@
     var put = function (box, place) { dragDraft[normLoc_(box)] = place; };   // kept until Save
     dragRedraw = opts.after || null;
     svg.dataset.rack = r.id; markPicked();
+    var editing = function () { return !!rkEdit[r.id]; };   // moving boxes only in ✏ Edit boxes (Racks tab); otherwise a touch is a tap or a scroll
     svg.addEventListener('pointerdown', function (e) {
       var q = at(e), hit = rackHit(r, q.x, q.y); if (!hit) return;
+      if (!editing()) { st = { x: e.clientX, y: e.clientY, hit: hit, box: occAll()[hit.shelf + '/' + hit.slot] || null, view: true }; return; }
       e.preventDefault();   // no text selection while dragging
       if (window.getSelection) window.getSelection().removeAllRanges();
       st = { x: e.clientX, y: e.clientY, hit: hit, box: occAll()[hit.shelf + '/' + hit.slot] || null, drag: false, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
@@ -4903,6 +4912,7 @@
       try { svg.setPointerCapture(e.pointerId); } catch (er) { }
     });
     svg.addEventListener('pointermove', function (e) {
+      if (st && st.view) { if (Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) > 10) st = null; return; }   // the finger moved: scrolling, not a tap
       if (!st || !st.box || st.pick) return;
       if (!st.drag && Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) < 10) return;
       st.drag = true; var q = at(e), c0 = cellRect(r, st.hit.shelf, st.hit.slot);
@@ -4914,6 +4924,7 @@
     });
     var end = function (e) {
       if (!st) return; var s0 = st; st = null;
+      if (s0.view) { if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
       if (s0.pick) { clear(); pickSpot(r, s0.hit, s0.shift ? 'range' : 'toggle'); return; }   // Shift / Ctrl: pick places (boxes or empty)
       if (!s0.drag) { clear(); if (rkPick.spots.length) resetPick(); if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
       var q = at(e), to = rackHit(r, q.x, q.y), from = cellRect(r, s0.hit.shelf, s0.hit.slot);
