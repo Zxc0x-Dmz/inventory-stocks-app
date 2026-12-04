@@ -1197,3 +1197,12 @@ html.dark .rkedbar { background: #16304f; color: #a9cfff; }
 html.dark .pickbox.on, html.dark .boxchip.on, html.dark .regmodels button.on, html.dark .kindbtn.on { background: #1f4a85 !important; }
 html.dark .pickbox.on b, html.dark .kindbtn.on, html.dark .regmodels button.on b { color: #fff; }
 @media (prefers-reduced-motion: reduce) { .rsrow .rs.on { transform: none; } }
+
+/* Boxes tab: the rack picture on each card, this box in yellow */
+.bminirack { padding: 6px 12px 8px; border-top: 1px solid #eef1f5; background: #fbfcfd; }
+.bmr-h { display: flex; gap: 8px; align-items: baseline; font-size: 13px; margin-bottom: 2px; }
+.bmr-h span { color: var(--mute); font-size: 12px; }
+.bminirack svg { width: 100%; max-width: 360px; height: auto; display: block; margin: 0 auto; }
+html.dark .bminirack { background: #171c23; border-top-color: #2a313b; }
+.bmr-warn { margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: #fff4d6; color: #6b4a00; font-size: 12.5px; }
+html.dark .bmr-warn { background: #33290f; color: #f3d48a; }

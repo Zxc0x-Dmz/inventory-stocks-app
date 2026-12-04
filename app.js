@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.40 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.41 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -2710,13 +2710,21 @@
       '<div class="fact"><small>Blue bins · white boxes</small><b>' + boxes.filter(function (b) { return b.type === 'BIN'; }).length + ' · ' + boxes.filter(function (b) { return b.type === 'TOTE'; }).length + '</b></div>' +
       '<div class="fact"><small>Mixed boxes</small><b>' + mixed + '</b></div>' +
       '<div class="fact"><small>Pieces in them</small><b>' + units.toLocaleString() + '</b></div>';
-    var show = boxes.slice(0, boxLimit);
+    var show = boxes.slice(0, boxLimit), bm = mapData(), occCache = {};
+    var miniRack = function (loc) {   // the rack the box sits on, with this box lit up
+      var pl = placeOf(loc), r = pl && rackOn(bm, pl.rack); if (!r) return '';
+      var occ = occCache[r.id] || (occCache[r.id] = rackOcc(r.id));
+      var L = layersOf(r), ok = pl.shelf >= 1 && pl.shelf <= L.length && pl.slot >= 1 && pl.slot <= num(L[pl.shelf - 1].n);   // the spot still exists on the rack?
+      return '<div class="bminirack" title="Rack ' + esc(rackNo(r)) + ' · shelf ' + pl.shelf + ' · box ' + pl.slot + '"><div class="bmr-h"><b>Rack ' + esc(rackNo(r)) + '</b><span>shelf ' + pl.shelf + ' · box ' + pl.slot + ' from the left</span></div>' +
+        (ok ? '' : '<p class="bmr-warn">⚠ Rack ' + esc(rackNo(r)) + ' has no shelf ' + pl.shelf + ' / box ' + pl.slot + ' any more (the shelves were changed). Tap <b>Change</b> to set its place again.</p>') +
+        rackSvg(r, pl, loc, occ, { noMan: true }) + '</div>';
+    };
     $('boxList').innerHTML = show.length ? show.map(function (b) {
       return '<div class="boxcard m-' + esc(b.model) + '"><div class="bh"><span class="lqrp" data-qr="' + esc(b.loc) + '" title="See the sticker"></span>' +
         '<div><div class="code">' + esc(b.loc) + '</div><div class="meta">' + KIND[b.type === 'TOTE' ? 'TOTE' : 'BIN'].name + ' · ' + esc(MODEL_TAG[b.model] || b.model) + (b.rows.length > 1 ? ' · mixed, ' + b.rows.length + ' parts' : '') + '</div></div>' +
         '<div class="tot">' + b.total + '<small>pieces</small></div></div>' +
         '<div class="bplace"><span>📍 ' + (placeOf(b.loc) ? esc(placeText(placeOf(b.loc))) : '<i>Place on the map not set</i>') + '</span><button type="button" class="pvbtn" data-place="' + esc(b.loc) + '">' + (placeOf(b.loc) ? 'Change' : 'Set place') + '</button>' +
-        (placeOf(b.loc) ? '<button type="button" class="pvbtn" data-way="' + esc(b.loc) + '">🧭 Way</button>' : '') + '</div><div class="rows">' +
+        (placeOf(b.loc) ? '<button type="button" class="pvbtn" data-way="' + esc(b.loc) + '">🧭 Way</button>' : '') + '</div>' + miniRack(b.loc) + '<div class="rows">' +
         b.rows.map(function (l) {
           var p = P[l.sku], n = num(l.qty);
           return '<button type="button" class="brow" data-sku="' + esc(l.sku) + '" data-loc="' + esc(b.loc) + '"><span class="nm"><b>' + esc(p.name) + '</b><small>' + esc(codeOf(p)) + '</small></span>' +
@@ -3127,7 +3135,7 @@
     });
     delete occ.__seen; return occ;
   }
-  function rackSvg(r, pl, label, occ) {
+  function rackSvg(r, pl, label, occ, o) {
     var RR = rackRows(r), ox = RK.ox, iw = RK.iw, W = ox + iw + 20, H = RR.bottom + 44, col = mkCol(rackModelOf(r)), out = '', target = null;
     out += '<rect x="' + (ox - 6) + '" y="' + (RR.frame - 6) + '" width="' + (iw + 12) + '" height="' + (RR.bottom - RR.frame + 12) + '" rx="4" fill="none" stroke="' + col + '" stroke-width="6"/>';
     RR.rows.forEach(function (q) {
@@ -3148,7 +3156,7 @@
     });
     out += '<text x="' + (ox + iw / 2) + '" y="' + (RR.bottom + 16) + '" text-anchor="middle" font-size="10" fill="#9aa1ab">boxes counted from your left →</text>';
     var manX = 34, manY = H - 6, sz = 1.5;
-    if (target) out += stickman(manX, manY, { point: Math.atan2(target[1] - (manY - 18 * sz), target[0] - manX) * 180 / Math.PI, size: sz });
+    if (target && !(o && o.noMan)) out += stickman(manX, manY, { point: Math.atan2(target[1] - (manY - 18 * sz), target[0] - manX) * 180 / Math.PI, size: sz });
     // no box to point at (Racks tab, Edit shelves, Restock): no stick man
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' + out + '</svg>';
   }
