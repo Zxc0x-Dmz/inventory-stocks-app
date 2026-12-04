@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.41 (2026-12-04)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.42 (2026-12-04)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -2704,7 +2704,12 @@
         if (!words.every(function (w) { return hay.indexOf(w) >= 0; })) return false;
       }
       return true;
-    }).sort(function (a, b) { return a.loc.localeCompare(b.loc, undefined, { numeric: true }); });
+    }).sort(function (a, b) {   // by rack 1, 2, 3 …, then shelf (bottom first), then box from the left; boxes with no place last
+      var m0 = mapData(), pa = placeOf(a.loc), pb = placeOf(b.loc), ra = pa && rackOn(m0, pa.rack), rb = pb && rackOn(m0, pb.rack);
+      if (!!ra !== !!rb) return ra ? -1 : 1;
+      if (ra && rb) return rackCmp(ra, rb) || pa.shelf - pb.shelf || pa.slot - pb.slot || a.loc.localeCompare(b.loc, undefined, { numeric: true });
+      return a.loc.localeCompare(b.loc, undefined, { numeric: true });
+    });
     var units = boxes.reduce(function (a, b) { return a + b.total; }, 0), mixed = boxes.filter(function (b) { return b.rows.length > 1; }).length;
     $('boxSummary').innerHTML = '<div class="fact"><small>Boxes</small><b>' + boxes.length + '</b></div>' +
       '<div class="fact"><small>Blue bins · white boxes</small><b>' + boxes.filter(function (b) { return b.type === 'BIN'; }).length + ' · ' + boxes.filter(function (b) { return b.type === 'TOTE'; }).length + '</b></div>' +
@@ -2721,7 +2726,7 @@
     };
     $('boxList').innerHTML = show.length ? show.map(function (b) {
       return '<div class="boxcard m-' + esc(b.model) + '"><div class="bh"><span class="lqrp" data-qr="' + esc(b.loc) + '" title="See the sticker"></span>' +
-        '<div><div class="code">' + esc(b.loc) + '</div><div class="meta">' + KIND[b.type === 'TOTE' ? 'TOTE' : 'BIN'].name + ' · ' + esc(MODEL_TAG[b.model] || b.model) + (b.rows.length > 1 ? ' · mixed, ' + b.rows.length + ' parts' : '') + '</div></div>' +
+        '<div><div class="code">' + esc(b.loc) + (function () { var pl = placeOf(b.loc), r = pl && rackOn(bm, pl.rack); return r ? ' <span class="rkbadge" title="Rack ' + esc(rackNo(r)) + ', shelf ' + pl.shelf + ', box ' + pl.slot + '">' + esc(rackNo(r)) + '</span>' : ' <span class="rkbadge none">no rack</span>'; })() + '</div><div class="meta">' + KIND[b.type === 'TOTE' ? 'TOTE' : 'BIN'].name + ' · ' + esc(MODEL_TAG[b.model] || b.model) + (b.rows.length > 1 ? ' · mixed, ' + b.rows.length + ' parts' : '') + '</div></div>' +
         '<div class="tot">' + b.total + '<small>pieces</small></div></div>' +
         '<div class="bplace"><span>📍 ' + (placeOf(b.loc) ? esc(placeText(placeOf(b.loc))) : '<i>Place on the map not set</i>') + '</span><button type="button" class="pvbtn" data-place="' + esc(b.loc) + '">' + (placeOf(b.loc) ? 'Change' : 'Set place') + '</button>' +
         (placeOf(b.loc) ? '<button type="button" class="pvbtn" data-way="' + esc(b.loc) + '">🧭 Way</button>' : '') + '</div>' + miniRack(b.loc) + '<div class="rows">' +
