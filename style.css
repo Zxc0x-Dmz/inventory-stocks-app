@@ -1267,3 +1267,5 @@ html.dark .kindbtn.kauh { background: #2a2140; color: #d8c8f5; }
 .top { overflow: visible; }
 button.bell { overflow: visible; }
 button.bell .ripple { display: none; }
+.orderbar.pricebar.ok { border-color: #17803d; background: #e8f6ee; color: #14532d; }
+.orderbar.pricebar.ok span { color: #2e6b45; }

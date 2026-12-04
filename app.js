@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.53 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.54 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -991,9 +991,9 @@
       .sort(function (a, b) { return b.total - a.total || a.p.name.localeCompare(b.p.name); });
   }
   function renderPriceBanner() {
-    var n = isSup() ? noPriceParts().length : 0, html = n ? '<button type="button" class="orderbar pricebar" data-npl="1"><b>💶 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no price</b><span>they are not in the stock value</span><i>See list ›</i></button>' : '';
+    var n = isSup() ? noPriceParts().length : 0, nAll = isSup() ? noPriceParts(true).length : 0, html = !n && nAll ? '<button type="button" class="orderbar pricebar ok" data-npl="0"><b>💶 All parts in stock have a price</b><span>' + nAll + ' catalogue part' + (nAll > 1 ? 's' : '') + ' without one (none in stock)</span><i>Prices ›</i></button>' : n ? '<button type="button" class="orderbar pricebar" data-npl="1"><b>💶 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no price</b><span>they are not in the stock value</span><i>See list ›</i></button>' : '';
     ['priceBanner', 'priceBanner2'].forEach(function (id) { if ($(id)) $(id).innerHTML = html; });
-    qsa('[data-npl]').forEach(function (b) { b.onclick = function () { openPrices(true); }; });
+    qsa('[data-npl]').forEach(function (b) { b.onclick = function () { if (b.dataset.npl === '0') { $('prNone').checked = true; $('prStock').checked = false; prLimit = 80; showTab('price'); } else openPrices(true); }; });
   }
   /* ---- USED tab: the take-out record (who took what, how many, when, for which vehicle) ---- */
   var us = { period: 'month', from: '', to: '', rows: null, key: '', view: 'part', model: '', loading: false, note: '' };
