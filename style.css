@@ -1330,3 +1330,7 @@ html.dark .inccard.late .incbadge { background: #3a1616; }
 .nphlist { max-height: 60vh; overflow-y: auto; }
 .nphlist .item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 4px; }
 .nphlist .item i { color: var(--mute); font-style: normal; font-size: 20px; }
+
+/* 3.65 invoice viewer: pages keep their full height (no squeeze), so the viewer scrolls, not the page behind it */
+.photoBig.incview { justify-content: flex-start; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.photoBig.incview > * { flex-shrink: 0; }
