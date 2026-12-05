@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.72 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.73 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -2451,7 +2451,7 @@
   };
 
   /* ---------------- STOCK ---------------- */
-  var stockModel = '', stockLoc = '';
+  var stockModel = '', stockLoc = '', stockMat = '';
   function partRows() {
     var parts = snap.parts.slice();
     Object.keys(BY).forEach(function (sku) {   // stock in a box whose part is not in the Parts list
@@ -2475,10 +2475,13 @@
     qsa('#modelChips .chip').forEach(function (c) { c.onclick = function () { stockModel = c.dataset.m; renderStock(); }; });
     $('locChips').innerHTML = [['', 'All locations'], ['DXB', '📍 Dubai'], ['AUH', '🏭 Abu Dhabi']].map(function (x) { return '<button class="chip' + (stockLoc === x[0] ? ' on' : '') + '" data-l="' + x[0] + '">' + x[1] + '</button>'; }).join('');
     qsa('#locChips .chip').forEach(function (c) { c.onclick = function () { stockLoc = c.dataset.l; renderStock(); }; });
+    $('matChips').innerHTML = [['', 'All materials']].concat(Object.keys(MATERIALS).map(function (k) { return [k, MATERIALS[k]]; }), [['NONE', 'No material yet']]).map(function (x) { return '<button class="chip' + (stockMat === x[0] ? ' on' : '') + '" data-mt="' + x[0] + '">' + x[1] + '</button>'; }).join('');
+    qsa('#matChips .chip').forEach(function (c) { c.onclick = function () { stockMat = c.dataset.mt; renderStock(); }; });
     var q = $('stockSearch').value.trim().toLowerCase(), low = $('lowOnly').checked, stocked = $('stockedOnly').checked;
     var rows = partRows().filter(function (r) {
       if (stockModel && !fitsModel(r.p, stockModel)) return false;
       if (low && !r.low) return false;
+      if (stockMat && (stockMat === 'NONE' ? !!MATERIALS[r.p.material] : r.p.material !== stockMat)) return false;
       if (stockLoc === 'AUH' && !(r.auhQty > 0)) return false;
       if (stockLoc === 'DXB' && !(r.dxbQty > 0) && !(stocked && r.bins.length)) return false;
       if (stocked && !r.bins.length && !r.totes.length && !r.cartons.length) return false;
@@ -4512,8 +4515,8 @@
   $('repCsv').onclick = function () {
     var rows = reportRows(); if (!rows.length) return toast('No parts in stock to export', 'bad');
     var q = csvQ;
-    var lines = [['Model', 'Group', 'Name', 'NetSuite SKU', 'Location', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Price as entered', 'Unit price (EUR)', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'HS code', 'Where in Dubai (box: qty)', 'Where in Abu Dhabi (carton pallet: qty)', 'Internal code'].join(',')];
-    rows.forEach(function (r) { lines.push([MODEL_TAG[r.p.model] || r.p.model, SYSTEMS[r.p.system] || r.p.system, r.p.name, codeOf(r.p), r.loc, r.dxb, r.auh, r.qty, priceText(r.p), f2(r.price), f2(r.dxbEur), f2(r.auhEur), f2(r.eur), f2(r.aed), f2(r.usd), r.p.hs_code || '', r.whereDxb, r.whereAuh, r.p.sku].map(q).join(',')); });
+    var lines = [['Model', 'Group', 'Name', 'NetSuite SKU', 'Location', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Price as entered', 'Unit price (EUR)', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'HS code', 'Material', 'Where in Dubai (box: qty)', 'Where in Abu Dhabi (carton pallet: qty)', 'Internal code'].join(',')];
+    rows.forEach(function (r) { lines.push([MODEL_TAG[r.p.model] || r.p.model, SYSTEMS[r.p.system] || r.p.system, r.p.name, codeOf(r.p), r.loc, r.dxb, r.auh, r.qty, priceText(r.p), f2(r.price), f2(r.dxbEur), f2(r.auhEur), f2(r.eur), f2(r.aed), f2(r.usd), r.p.hs_code || '', matName(r.p), r.whereDxb, r.whereAuh, r.p.sku].map(q).join(',')); });
     var t = reportTotals(rows);
     lines.push(''); lines.push(['SUMMARY'].join(','));
     lines.push(['Model', 'Group', 'Different parts', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'Parts without a price'].map(q).join(','));
@@ -4545,8 +4548,8 @@
       var w0 = X.utils.aoa_to_sheet(sum); w0['!cols'] = [{ wch: 24 }, { wch: 18 }, { wch: 14 }, { wch: 11 }, { wch: 13 }, { wch: 10 }, { wch: 15 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 12 }];
       X.utils.book_append_sheet(wb, w0, 'Summary');
       var head = ['Model', 'Group', 'Name', 'NetSuite SKU'], cols = [{ wch: 10 }, { wch: 16 }, { wch: 40 }, { wch: 14 }];
-      var all = [head.concat(['Location', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Price as entered', 'Unit price (EUR)', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'HS code', 'Where in Dubai', 'Where in Abu Dhabi'])];
-      rows.forEach(function (r) { all.push([MODEL_TAG[r.p.model] || r.p.model, SYSTEMS[r.p.system] || r.p.system, r.p.name, codeOf(r.p), r.loc, r.dxb, r.auh, r.qty, priceText(r.p), r2(r.price), r2(r.dxbEur), r2(r.auhEur), r2(r.eur), r2(r.aed), r2(r.usd), r.p.hs_code || '', r.whereDxb, r.whereAuh]); });
+      var all = [head.concat(['Location', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Price as entered', 'Unit price (EUR)', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'HS code', 'Material', 'Where in Dubai', 'Where in Abu Dhabi'])];
+      rows.forEach(function (r) { all.push([MODEL_TAG[r.p.model] || r.p.model, SYSTEMS[r.p.system] || r.p.system, r.p.name, codeOf(r.p), r.loc, r.dxb, r.auh, r.qty, priceText(r.p), r2(r.price), r2(r.dxbEur), r2(r.auhEur), r2(r.eur), r2(r.aed), r2(r.usd), r.p.hs_code || '', matName(r.p), r.whereDxb, r.whereAuh]); });
       all.push([]); all.push(['TOTAL', '', t.parts + ' parts', '', '', t.dxb, t.auh, t.units, '', r2(t.dxbEur), r2(t.auhEur), r2(t.eur), r2(t.eur * AED_PER_EUR), r2(t.eur * USD_PER_EUR)]);
       var w1 = X.utils.aoa_to_sheet(all); w1['!cols'] = cols.concat([{ wch: 17 }, { wch: 10 }, { wch: 13 }, { wch: 10 }, { wch: 14 }, { wch: 15 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 40 }, { wch: 40 }]);
       X.utils.book_append_sheet(wb, w1, 'All stock');
@@ -4579,10 +4582,10 @@
       '<p>All parts in stock (quantity above 0): blue bins, white boxes and cartons (workshop and Abu Dhabi), all models. Made by ' + esc(cfg.user || '') + '.</p>' +
       '<p class="rsum"><b>' + t.parts + '</b> parts · <b>' + t.units.toLocaleString() + '</b> units · value <b>' + money(t.eur) + '</b> / <b>' + money(t.eur * AED_PER_EUR, 'AED') + ' · ' + money(t.eur * USD_PER_EUR, '$') + '</b><br>📍 Dubai <b>' + t.dxb.toLocaleString() + '</b> pcs · <b>' + money(t.dxbEur) + '</b> &nbsp; 🏭 Abu Dhabi <b>' + t.auh.toLocaleString() + '</b> pcs · <b>' + money(t.auhEur) + '</b>' +
       (t.noPrice ? ' · ' + t.noPrice + ' parts have no price (not in the value)' : '') + '</p>' +
-      '<table><thead><tr><th>Model</th><th>Name</th><th>NetSuite SKU</th><th class="n">Dubai</th><th class="n">Abu Dhabi</th><th class="n">Total</th><th class="n">Unit €</th><th class="n">Value €</th><th class="n">Value AED</th><th class="n">Value $</th><th>HS code</th><th>Where</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>Model</th><th>Name</th><th>NetSuite SKU</th><th class="n">Dubai</th><th class="n">Abu Dhabi</th><th class="n">Total</th><th class="n">Unit €</th><th class="n">Value €</th><th class="n">Value AED</th><th class="n">Value $</th><th>HS code</th><th>Material</th><th>Where</th></tr></thead><tbody>' +
       rows.map(function (r) {
         return '<tr><td>' + esc(MODEL_TAG[r.p.model] || r.p.model) + '</td><td>' + esc(r.p.name) + '</td><td class="mono">' + esc(codeOf(r.p)) + '</td><td class="n">' + (r.dxb || '') + '</td><td class="n">' + (r.auh || '') + '</td><td class="n"><b>' + r.qty + '</b></td>' +
-          '<td class="n">' + f2(r.price) + '</td><td class="n">' + f2(r.eur) + '</td><td class="n">' + f2(r.aed) + '</td><td class="n">' + f2(r.usd) + '</td><td class="mono">' + esc(r.p.hs_code || '') + '</td><td class="w">' + esc(r.where) + '</td></tr>';
+          '<td class="n">' + f2(r.price) + '</td><td class="n">' + f2(r.eur) + '</td><td class="n">' + f2(r.aed) + '</td><td class="n">' + f2(r.usd) + '</td><td class="mono">' + esc(r.p.hs_code || '') + '</td><td>' + esc(matName(r.p)) + '</td><td class="w">' + esc(r.where) + '</td></tr>';
       }).join('') +
       '</tbody><tfoot><tr><td colspan="3">TOTAL · ' + t.parts + ' parts</td><td class="n">' + t.dxb + '</td><td class="n">' + t.auh + '</td><td class="n">' + t.units + '</td><td></td><td class="n">' + f2(t.eur) + '</td><td class="n">' + f2(t.eur * AED_PER_EUR) + '</td><td class="n">' + f2(t.eur * USD_PER_EUR) + '</td><td colspan="2"></td></tr></tfoot></table>' +
       repSummaryHtml(rows, t) + '<p class="rcheck">' + esc(stockCheckText(stockCheck(rows))) + '</p></div>';
