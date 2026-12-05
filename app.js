@@ -610,7 +610,7 @@
       }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
     };
   }
-  /** Consumption export -> [{ns, tier, name, qty}].  Names look like "4001250 (SP.SC0269) - Handle Grip - Left". */
+  /** Consumption export -> [{ns, tier, name, qty}].  Names look like "1234567 (AB.CD0001) - Part name". */
   function roParse(table) {
     var head = (table[0] || []).map(function (x) { return String(x || '').toLowerCase(); });
     var ci = head.findIndex(function (x) { return /name|sku|part/.test(x); }), cq = head.findIndex(function (x) { return /consum|quantity|qty/.test(x); });
