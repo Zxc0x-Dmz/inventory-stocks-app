@@ -1286,3 +1286,9 @@ button.bell .ripple { display: none; }
 #usTable tfoot td { vertical-align: middle; }
 /* every number sits in the middle of its column: header, rows and total in one straight line */
 #usTable th.n, #usTable td.n { text-align: center; }
+
+/* 3.62 polish: tick boxes big enough for a thumb; chips taller on touch screens; wide screens use the room */
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); vertical-align: middle; }
+@media (pointer: coarse) { .chip { min-height: 40px; } }
+#fxSave { min-height: 44px; }
+@media (min-width: 1600px) { main, #tab-used { max-width: 1400px; } }

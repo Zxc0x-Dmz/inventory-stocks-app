@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.61 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.62 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -53,6 +53,7 @@
   }
   function save(k, v) { var s = JSON.stringify(v); memStore[k] = s; try { localStorage.setItem(k, s); } catch (e) {} }
   function daysSince(d) { if (!d || !/^\d{4}-\d\d-\d\d/.test(d)) return 9999; return Math.floor((Date.now() - new Date(d.slice(0, 10)).getTime()) / 864e5); }
+  function csvQ(v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }   // one CSV cell
   function loadScript(src) {
     return new Promise(function (ok, bad) {
       if (qsa('script[src="' + src + '"]').length) return ok();
@@ -654,6 +655,7 @@
     $('modal').classList.add('hidden'); $('modalBody').innerHTML = '';
     if (wasPic && picState && !picState.hidden) { picState.hidden = true; picPill(); }   // photo search closed by tapping outside / Back: keep it going as the bar
   }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('modal').classList.contains('hidden') && !e.defaultPrevented) closeModal(); });   // Esc closes a window, like tapping outside it
   $('modal').addEventListener('click', function (e) {
     if (e.target.id === 'modal') { closeModal(); return; }
     var b = e.target.closest('[data-x]');
@@ -1233,7 +1235,7 @@
     qsa('#modalBody [data-nps]').forEach(function (b) { b.onclick = function () { save(b.dataset.nps); }; });
     qsa('#modalBody [data-npp]').forEach(function (inp) { inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(inp.dataset.npp); } }); });
     if ($('npCsv')) $('npCsv').onclick = function () {
-      var q = function (v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var q = csvQ;
       var lines = [['Model', 'Name', 'NetSuite SKU', 'Pieces in stock', 'Abu Dhabi pcs', 'Unit price (EUR)', 'Internal code'].join(',')];
       list.forEach(function (r) { lines.push([MODEL_TAG[r.p.model] || r.p.model, r.p.name, codeOf(r.p), r.total, r.auhQty || '', '', r.p.sku].map(q).join(',')); });
       var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'Parts with no price ' + today() + '.csv';
@@ -2520,7 +2522,7 @@
   }
   $('rkCsv').onclick = function () {
     var data = rackExportData(); if (!data.length) return toast('No racks on the map yet', 'bad');
-    var q = function (v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var q = csvQ;
     var lines = [['Rack', 'Rack model', 'Shelf (1 = bottom)', 'Shelf type', 'Place (from the left)', 'Box', 'Box kind', 'Part', 'SKU', 'Model', 'Pieces'].join(',')];
     data.forEach(function (d) {
       d.shelves.forEach(function (sh) {
@@ -4261,7 +4263,7 @@
   function f2(v) { return v == null ? '' : (Math.round(v * 100) / 100).toFixed(2); }
   $('repCsv').onclick = function () {
     var rows = reportRows(); if (!rows.length) return toast('No parts in stock to export', 'bad');
-    var q = function (v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var q = csvQ;
     var lines = [['Model', 'Group', 'Name', 'NetSuite SKU', 'Location', 'Dubai pcs', 'Abu Dhabi pcs', 'Total pcs', 'Price as entered', 'Unit price (EUR)', 'Dubai value (EUR)', 'Abu Dhabi value (EUR)', 'Total value (EUR)', 'Total value (AED)', 'Total value (USD)', 'HS code', 'Where in Dubai (box: qty)', 'Where in Abu Dhabi (carton pallet: qty)', 'Internal code'].join(',')];
     rows.forEach(function (r) { lines.push([MODEL_TAG[r.p.model] || r.p.model, SYSTEMS[r.p.system] || r.p.system, r.p.name, codeOf(r.p), r.loc, r.dxb, r.auh, r.qty, priceText(r.p), f2(r.price), f2(r.dxbEur), f2(r.auhEur), f2(r.eur), f2(r.aed), f2(r.usd), r.p.hs_code || '', r.whereDxb, r.whereAuh, r.p.sku].map(q).join(',')); });
     var t = reportTotals(rows);
