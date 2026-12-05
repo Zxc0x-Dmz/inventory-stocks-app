@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.73 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.74 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -2397,14 +2397,17 @@
     var svg = document.querySelector('#rsPic svg'), r = rackOn(m, rsRack); if (!svg || !r) return;
     svg.addEventListener('click', function (e) {
       var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; var q2 = pt.matrixTransform(svg.getScreenCTM().inverse());
-      var hit = rackHit(r, q2.x, q2.y), loc = hit && rackOcc(r.id)[hit.shelf + '/' + hit.slot]; if (!loc) return;
+      var hit = rackHit(r, q2.x, q2.y); if (!hit) return;
+      pickShared(rackOcc(r.id), hit.shelf + '/' + hit.slot, function (loc) { if (loc) rsTapBox(loc); });
+    });
+    function rsTapBox(loc) {
       var rows = inBox(loc); if (!rows.length) return toast(loc + ' is empty', 'bad');
       var l = rows[0];
       if (l.type === 'TOTE') return rsPick(loc, l.sku);
       var src = (BY[l.sku] || []).filter(function (t) { return t.type === 'TOTE' && (rsMode === 'seal' || num(t.qty) > 0); }).sort(function (a, c) { return num(a.qty) - num(c.qty); })[0];
       if (!src) return toast('No white box has ' + P[l.sku].name + ' to refill ' + loc, 'bad');
       rsPick(src.loc, l.sku, loc);
-    });
+    }
   }
   function rsRows(rows) {
     return '<div class="ordlist">' + rows.map(function (r) {
@@ -3652,6 +3655,16 @@
     return { shelf: R.shelf, slot: Math.min(R.n, Math.floor((x - RK.ox) / (RK.iw / R.n)) + 1) };
   }
   /** "shelf/slot" -> box code, for every box placed on rack id (skip = the box being placed) */
+  /** A tapped spot may hold two or more boxes (🔀 Mix): ask which one, then cb(box).  One box: cb straight away. */
+  function pickShared(occ, key, cb) {
+    var all = occ[key] ? [occ[key]].concat((occ.more && occ.more[key]) || []) : [];
+    if (all.length < 2) return cb(all[0] || null);
+    modal('<h3>🔀 ' + all.length + ' boxes share this spot</h3><p class="hint">Which one?</p><div class="nphlist">' + all.map(function (b) {
+      var parts = inBox(b).map(function (x) { return P[x.sku] ? P[x.sku].name + ' (' + num(x.qty) + ')' : x.sku; });
+      return '<button type="button" class="item" data-shb="' + esc(b) + '"><span class="grow"><b class="mono">' + esc(b) + '</b><br><small>' + esc(parts.join(' · ') || 'empty') + '</small></span><i>›</i></button>';
+    }).join('') + '</div><div class="btns"><button class="big" data-x="close">Cancel</button></div>');
+    qsa('#modalBody [data-shb]').forEach(function (b) { b.onclick = function () { closeModal(); cb(b.dataset.shb); }; });
+  }
   function rackOcc(id, skip) {
     var occ = {}, more = {};
     Object.keys(BOXES).concat(queue.filter(function (x) { return x.op === 'setPlace' && x.status === 'wait'; }).map(function (x) { return normLoc_(x.p.loc); })).forEach(function (k) {
@@ -5513,9 +5526,10 @@
     });
     var end = function (e) {
       if (!st) return; var s0 = st; st = null;
-      if (s0.view) { if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
+      var tap = function () { if (opts.onTap) pickShared(occAll(), s0.hit.shelf + '/' + s0.hit.slot, function (bx) { opts.onTap(bx, s0.hit); }); };
+      if (s0.view) { tap(); return; }
       if (s0.pick) { clear(); pickSpot(r, s0.hit, s0.shift ? 'range' : 'toggle'); return; }   // Shift / Ctrl: pick places (boxes or empty)
-      if (!s0.drag) { clear(); if (rkPick.spots.length) resetPick(); if (opts.onTap) opts.onTap(s0.box, s0.hit); return; }
+      if (!s0.drag) { clear(); if (rkPick.spots.length) resetPick(); tap(); return; }
       var q = at(e), to = rackHit(r, q.x, q.y), from = cellRect(r, s0.hit.shelf, s0.hit.slot);
       if (mark) { mark.remove(); mark = null; }
       if (!to || (to.shelf === s0.hit.shelf && to.slot === s0.hit.slot)) {   // dropped outside or on itself: slide back
