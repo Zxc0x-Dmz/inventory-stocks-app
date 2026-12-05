@@ -27,6 +27,8 @@ var ROLES = { mechanic: 'Mechanic', supervisor: 'Supervisor' };
 var SUPERVISOR_OPS = { importConsumption: 1, placeOrder: 1, deletePart: 1, usage: 1, deleteBox: 1, resolveCount: 1, saveLocation: 1, saveLocations: 1, addStaff: 1, setStaff: 1, saveMap: 1, saveSetting: 1 };
 /** These never need a sign-in (the sign-in screen needs the list of names). */
 var PUBLIC_OPS = { staffNames: 1 };
+/** Everything a mechanic may do: look, and take parts out.  Every other request needs a supervisor. */
+var MECHANIC_OPS = { whoami: 1, snapshot: 1, version: 1, history: 1, move: 1 };
 
 function pinOk_(pin) { return /^\d{4,8}$/.test(String(pin == null ? '' : pin)); }
 function isActive_(r) { return !/^(no|false|0|n)$/i.test(String(r.active == null ? '' : r.active).trim()); }
@@ -675,7 +677,7 @@ Core.prototype.handle = function (op, p, who) {
   p = p || {};
   if (op === 'staffNames') return this.staffNames();
   if (!who || !who.name) fail_('Please sign in', { code: 'AUTH' });
-  if (SUPERVISOR_OPS[op] && who.role !== 'supervisor') fail_('Only a supervisor can do this', { code: 'ROLE' });
+  if (who.role !== 'supervisor' && (!MECHANIC_OPS[op] || (op === 'move' && String(p.type || '').toUpperCase() !== 'OUT'))) fail_('Only a supervisor can do this', { code: 'ROLE' });
   p.mechanic = who.name; p.counter = who.name; p.by = who.name;
   switch (op) {
     case 'whoami': return { ok: true, name: who.name, role: who.role };
@@ -708,4 +710,4 @@ Core.prototype.handle = function (op, p, who) {
   fail_('Unknown request ' + op);
 };
 
-if (typeof module !== 'undefined') module.exports = { isCarton_: isCarton_, SITES: SITES, piecesFromGrams_: piecesFromGrams_, Core: Core, TABLES: TABLES, MOVE_TYPES: MOVE_TYPES, ADMIN_NAME: ADMIN_NAME, ROLES: ROLES, SUPERVISOR_OPS: SUPERVISOR_OPS, PUBLIC_OPS: PUBLIC_OPS, pinOk_: pinOk_, staffKey_: staffKey_, matchStaff_: matchStaff_, isActive_: isActive_ };
+if (typeof module !== 'undefined') module.exports = { isCarton_: isCarton_, SITES: SITES, piecesFromGrams_: piecesFromGrams_, Core: Core, TABLES: TABLES, MOVE_TYPES: MOVE_TYPES, ADMIN_NAME: ADMIN_NAME, ROLES: ROLES, SUPERVISOR_OPS: SUPERVISOR_OPS, MECHANIC_OPS: MECHANIC_OPS, PUBLIC_OPS: PUBLIC_OPS, pinOk_: pinOk_, staffKey_: staffKey_, matchStaff_: matchStaff_, isActive_: isActive_ };

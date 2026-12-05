@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.76 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.77 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -217,6 +217,7 @@
     }
     if (op === 'photo') return steps.then(function () { return { ok: true, id: p.id, data: (window.DEMO_PHOTOS && window.DEMO_PHOTOS[p.id]) || null }; });
     if (op === 'setPhoto') return steps.then(function () {   // same rules as setPhoto_ in Code.gs
+      if (who.role !== 'supervisor') throw bizError('Only a supervisor can do this', null, 'ROLE');
       var part = core.findPart_(String(p.sku || '').toUpperCase()); if (!part) throw bizError('Unknown part ' + p.sku);
       var main = String(part.photo_id || ''), more = String(part.more_photos || '').split(',').filter(Boolean), act = p.action || 'replace', id = '';
       var base = String(part.ns_sku || part.sku).replace(/[^A-Za-z0-9._-]/g, '').slice(0, 24);
@@ -488,7 +489,7 @@
   /* ---------------- tabs ---------------- */
   var current = 'take';
   /** Mechanics get Parts and Settings. */
-  function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'ship' || t === 'auh' || t === 'setup' || (t === 'count' && countOpen()); }
+  function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'stock' || t === 'setup'; }
   var tabTrail = [];   // tabs visited before this one, for the phone's Back button
   function showTab(t, fromBack) {
     if (!tabAllowed(t)) t = 'take';
