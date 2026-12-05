@@ -137,9 +137,11 @@ Core.prototype.move = function (p) {
     if (have < qty) this.flagCount_(src, 'Over-pick: system had ' + have + ', took ' + qty);
     this.s.update('Locations', src, { qty: have - qty });
     this.log_({ id: p.id, ts: now, type: type, sku: src.sku, from_loc: src.loc, qty: qty, mechanic: p.mechanic, vehicle: p.vehicle, note: p.note, device: p.device });
+    if (type === 'OUT') this.used_(src.sku, qty);
   } else if (type === 'RETURN' || type === 'RECEIVE') {
     this.s.update('Locations', src, { qty: num_(src.qty) + qty });
     this.log_({ id: p.id, ts: now, type: type, sku: src.sku, to_loc: src.loc, qty: qty, mechanic: p.mechanic, vehicle: p.vehicle, note: p.note, device: p.device });
+    if (type === 'RETURN') this.used_(src.sku, -qty);
   } else if (type === 'SEAL') {
     if (src.type !== 'TOTE') fail_(src.loc + ' is not a bulk tote');
     var was = num_(src.qty);
@@ -166,6 +168,12 @@ Core.prototype.move = function (p) {
   if (!out.loc) out.loc = { loc: src.loc, sku: src.sku, qty: num_(src.qty), min: num_(src.min) };
   out.version = this.s.version();
   return out;
+};
+
+/** Parts taken out (or returned) count toward ytd_consumed, so the reorder thresholds follow real use. */
+Core.prototype.used_ = function (sku, d) {
+  var part = this.findPart_(sku); if (!part) return;
+  this.s.update('Parts', part, { ytd_consumed: String(Math.max(0, Math.round(num_(part.ytd_consumed)) + d)) });
 };
 
 Core.prototype.flagCount_ = function (loc, note) {
@@ -293,6 +301,7 @@ function partCat_(p) {
 function forecast_(p, onShelf, cfg) {
   cfg = cfg || REORDER;
   var months = Number(cfg.months) > 0 ? Number(cfg.months) : 11.1, growth = Number(cfg.growth) || 0;
+  var since = Date.parse(cfg.since || ''); if (since > 0) months += Math.max(0, Date.now() - since) / 864e5 / 30.44;   // take-outs since the import keep adding, so the time grows too
   var has = String(p.ytd_consumed == null ? '' : p.ytd_consumed).trim() !== '', ytd = has ? Math.max(0, Number(p.ytd_consumed) || 0) : 0;
   var burn = ytd / months * (1 + growth / 100), cat = partCat_(p), elec = cat === PART_CATS[1], tier, mode, thr, qty;
   if (cat === PART_CATS[2]) { tier = 'R'; mode = SHIP_MODES[3]; thr = roundUp_(burn * 1.5); qty = roundUp_(burn * 2); }

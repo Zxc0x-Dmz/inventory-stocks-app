@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.75 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.76 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -22,7 +22,7 @@
     if (v > 0.5 && v < 3) { USD_PER_EUR = v; AED_PER_EUR = USD_PER_EUR * AED_PER_USD; }
     var rc = ((snap && snap.settings) || []).filter(function (x) { return x.key === 'reorderCfg'; })[0], rv = null;
     try { rv = rc && JSON.parse(rc.value); } catch (e) { }
-    REORDER = rv && Number(rv.months) >= 1 ? { months: Number(rv.months), growth: Number(rv.growth) || 0, imported: rv.imported || '' } : { months: 11.1, growth: 0, imported: '' };
+    REORDER = rv && Number(rv.months) >= 1 ? { months: Number(rv.months), growth: Number(rv.growth) || 0, imported: rv.imported || '', since: rv.since || '' } : { months: 11.1, growth: 0, imported: '', since: '' };
     if ($('fxRate') && document.activeElement !== $('fxRate')) $('fxRate').value = USD_PER_EUR;
     if ($('fxAed')) $('fxAed').textContent = '1 € = $ ' + USD_PER_EUR.toFixed(4) + ' = AED ' + AED_PER_EUR.toFixed(4) + ' (1 $ = AED ' + AED_PER_USD + ', fixed)';
   }
@@ -561,7 +561,7 @@
       }).join('') + '</tbody></table></div>' + (rows.length ? '' : '<p class="hint">Nothing here.</p>') + '<p class="hint">Tap a row to change its category, ship mode, threshold or in-transit qty (✎ = set by hand).</p>';
     $('roBody').innerHTML = h;
     $('roCfgSave').onclick = function () {
-      var v = { months: Number($('roMonths').value), growth: Number($('roGrowth').value) || 0, imported: cfg.imported || '' };
+      var v = { months: Number($('roMonths').value), growth: Number($('roGrowth').value) || 0, imported: cfg.imported || '', since: cfg.since || '' };
       saveRoCfg(v, 'Saved: thresholds use ' + v.months + ' months' + (v.growth ? ', fleet growth ' + v.growth + '%' : ''));
     };
     $('roImport').onclick = function () { $('roFile').click(); };
@@ -635,7 +635,7 @@
         $('roImpOk').disabled = true; $('roImpOk').textContent = 'Importing…';
         api('importConsumption', { rows: rows }).then(function (r) {
           closeModal(); toast('Imported: ' + r.parts + ' parts' + (r.created.length ? ', ' + r.created.length + ' new' : '') + (r.zeroed ? ', ' + r.zeroed + ' set to 0' : ''), 'good');
-          return saveRoCfg({ months: months, growth: REORDER.growth, imported: today() + ' · ' + file.name.slice(0, 60) }).then(refresh);
+          return saveRoCfg({ months: months, growth: REORDER.growth, imported: today() + ' · ' + file.name.slice(0, 60), since: new Date().toISOString() }).then(refresh);
         }).catch(function (e) { $('roImpOk').disabled = false; $('roImpOk').textContent = 'Import'; toast(e.business ? e.message : 'Import needs a connection. Try again.', 'bad'); });
       };
     }).catch(function () { toast('That file could not be read', 'bad'); });
