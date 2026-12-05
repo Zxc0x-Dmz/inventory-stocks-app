@@ -6,7 +6,7 @@
  * the Movements log.  Nothing changes a quantity without a log line.
  */
 var TABLES = {
-  Parts:     ['sku', 'name', 'model', 'system', 'abc', 'ns_sku', 'tier_code', 'fits', 'unit', 'notes', 'price_eur', 'weight_g', 'photo_id', 'hs_code', 'reorder_at', 'more_photos'],
+  Parts:     ['sku', 'name', 'model', 'system', 'abc', 'ns_sku', 'tier_code', 'fits', 'unit', 'notes', 'price_eur', 'weight_g', 'photo_id', 'hs_code', 'reorder_at', 'more_photos', 'material'],
   Locations: ['loc', 'type', 'sku', 'qty', 'min', 'sealed_date', 'last_count', 'notes', 'label_printed', 'place'],
   Movements: ['id', 'ts', 'type', 'sku', 'from_loc', 'to_loc', 'qty', 'mechanic', 'vehicle', 'note', 'device'],
   Counts:    ['id', 'ts', 'loc', 'sku', 'expected', 'counted', 'variance', 'counter', 'status', 'resolved_by', 'resolved_ts'],
@@ -291,6 +291,7 @@ Core.prototype.setReorder = function (p) {
 Core.prototype.savePart = function (p, who) {
   if (!/^(OK4|NB3|NB2|UNI)-(ELC|WHL|BDY|DRV|FST)-[A-Z0-9]+$/.test(p.sku || '')) fail_('SKU must look like OK4-ELC-CTRL');
   if (p.abc !== undefined && !/^[ABC]$/.test(p.abc)) fail_('ABC class must be A, B or C');
+  if (p.material !== undefined && !/^(|RUBBER|PLASTIC|METAL|ALUMINUM)$/.test(p.material)) fail_('Material must be rubber, plastic, metal or aluminum');
   ['price_eur', 'weight_g'].forEach(function (k) {
     var okNum = k === 'price_eur' ? /^\s*\d+(?:[.,]\d+)?\s*(EUR|USD|AED)?\s*$/i.test(String(p[k])) : Number(p[k]) >= 0;   // a price may carry its currency: "10 USD"
     if (p[k] !== undefined && p[k] !== '' && !okNum) fail_(k === 'price_eur' ? 'Price must be a number' : 'Weight must be a number of grams');
@@ -299,7 +300,7 @@ Core.prototype.savePart = function (p, who) {
   if (ex && who && who.role !== 'supervisor') fail_(p.sku + ' already exists. Only a supervisor can change an existing part.', { code: 'ROLE' });
   if (ex) {
     var patch = {};
-    ['name', 'abc', 'ns_sku', 'notes', 'price_eur', 'weight_g', 'photo_id', 'hs_code'].forEach(function (k) { if (p[k] !== undefined) patch[k] = p[k]; });
+    ['name', 'abc', 'ns_sku', 'notes', 'price_eur', 'weight_g', 'photo_id', 'hs_code', 'material'].forEach(function (k) { if (p[k] !== undefined) patch[k] = p[k]; });
     this.s.update('Parts', ex, patch);
   } else {
     if (!p.name) fail_('Enter the part name');

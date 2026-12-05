@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.66 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.67 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -843,6 +843,8 @@
   function codeOf(p) { return p.ns_sku || (/Catalogue code (\S+)/.exec(p.notes || '') || [])[1] || p.sku; }
   /** A part belongs to a model when it is that model's part, or a shared part that fits it (e.g. brake levers C1 + A200). */
   function fitsModel(p, m) { return p.model === m || String(p.fits || '').split(/[\s,]+/).indexOf(m) >= 0; }
+  var MATERIALS = { RUBBER: '⚫ Rubber', PLASTIC: '🟦 Plastic', METAL: '⚙ Metal', ALUMINUM: '🔘 Aluminum' };
+  function matName(p) { return MATERIALS[p.material] ? MATERIALS[p.material].replace(/^\S+ /, '') : ''; }
   function matchParts(text) {
     var q = String(text || '').trim().toLowerCase();
     if (!q) return snap.parts.slice();
@@ -851,6 +853,7 @@
       var hay = (p.sku + ' ' + p.name + ' ' + (p.ns_sku || '') + ' ' + (p.notes || '') + ' ' + (p.tier_code || '') + ' ' + MODEL_TAG[p.model] + ' ' +
         String(p.fits || '').split(/[\s,]+/).map(function (f) { return MODEL_TAG[f] || f; }).join(' ') + ' ' +
         (BY[p.sku] || []).map(function (l) { return l.loc; }).join(' ')).toLowerCase();
+      if (p.material) hay += ' ' + matName(p).toLowerCase() + (p.material === 'ALUMINUM' ? ' aluminium alu' : '');
       if (p.model === 'NB2') hay += ' ebike e-bike bike'; else if (p.model === 'OK4') hay += ' okai 400c'; else if (p.model === 'NB3') hay += ' ninebot scooter';
       return words.every(function (w) { return (SEARCH_SAME[w] || [w]).some(function (x) { return hay.indexOf(x) >= 0; }); });
     });
@@ -2053,7 +2056,8 @@
       '<button type="button" class="photobtn" id="ordSave">Save order level</button></details></div></div>' +
       '<div class="pd-facts"><div><small>Price' + (priceRaw(p) && priceRaw(p).cur !== 'EUR' ? ' (' + esc(priceText(p)) + ')' : '') + '</small><b>' + (price(p) == null ? '—' : '€ ' + price(p).toFixed(2)) + '</b>' + (price(p) == null ? '' : '<small>AED ' + (price(p) * AED_PER_EUR).toFixed(2) + ' · $ ' + (price(p) * USD_PER_EUR).toFixed(2) + '</small>') + '</div>' +
       '<div><small>Weight</small><b>' + (num(p.weight_g) > 0 ? esc(p.weight_g) + ' g' : '—') + '</b></div>' +
-      '<div><small>HS code</small><b class="mono">' + (p.hs_code ? esc(p.hs_code) : '—') + '</b></div></div>' +
+      '<div><small>HS code</small><b class="mono">' + (p.hs_code ? esc(p.hs_code) : '—') + '</b></div>' +
+      '<div class="pd-mat"><small>Material</small><b>' + (matName(p) ? esc(MATERIALS[p.material]) : '—') + '</b>' + (isSup() ? '<span class="matchips">' + Object.keys(MATERIALS).map(function (k) { return '<button type="button" class="chip' + (p.material === k ? ' on' : '') + '" data-mat="' + k + '">' + MATERIALS[k] + '</button>'; }).join('') + '</span>' : '') + '</div></div>' +
       (p.notes && !/^Catalogue code /.test(p.notes) ? '<p class="hint">' + esc(p.notes.replace(/ · Catalogue code \S+$/, '')) + '</p>' : '');
     if (!mode) {
       h += (st.locs.length ? '<label class="lbl">Where it is</label>' + boxChips(st) : '') +
@@ -2081,6 +2085,12 @@
     });
     qsa('#modalBody [data-cam]').forEach(function (b) { b.onclick = function () { openCam(b.dataset.cam); }; });
     if ($('photoCam')) $('photoCam').onclick = function () { $('photoCamPick').click(); };    // opens the camera straight away
+    qsa('[data-mat]').forEach(function (b) { b.onclick = function () {   // tap again to clear
+      var v = p.material === b.dataset.mat ? '' : b.dataset.mat;
+      api('savePart', { sku: p.sku, material: v }).then(function () {
+        p.material = v; toast(p.name + ': ' + (v ? matName(p).toLowerCase() : 'no material'), 'good'); renderPart(); renderAll();
+      }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
+    }; });
     $('ordSave').onclick = function () {
       var v = Math.max(0, Math.round(num($('ordLevel').value)));
       api('setReorder', { sku: p.sku, level: v }).then(function () {

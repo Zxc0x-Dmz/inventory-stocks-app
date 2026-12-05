@@ -1337,3 +1337,8 @@ html.dark .inccard.late .incbadge { background: #3a1616; }
 
 /* 3.66 place picker: Mix button is blue so it is not mistaken for Swap */
 #placeMix { background: #2563eb; }
+
+/* 3.67 part material */
+.pd-mat { grid-column: 1 / -1; }
+.matchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.matchips .chip { font-size: 13px; }
