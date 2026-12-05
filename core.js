@@ -291,7 +291,7 @@ Core.prototype.setReorder = function (p) {
 Core.prototype.savePart = function (p, who) {
   if (!/^(OK4|NB3|NB2|UNI)-(ELC|WHL|BDY|DRV|FST)-[A-Z0-9]+$/.test(p.sku || '')) fail_('SKU must look like OK4-ELC-CTRL');
   if (p.abc !== undefined && !/^[ABC]$/.test(p.abc)) fail_('ABC class must be A, B or C');
-  if (p.material !== undefined && !/^(|RUBBER|PLASTIC|METAL|ALUMINUM|STICKER|CABLE)$/.test(p.material)) fail_('Material must be rubber, plastic, metal, aluminum, sticker or electronic cable');
+  if (p.material !== undefined && !/^(|RUBBER|PLASTIC|METAL|ALUMINUM|STICKER|CABLE|ELECTRONIC|PLASTIC_RUBBER|PLASTIC_METAL)$/.test(p.material)) fail_('Pick one of the materials in the list');
   ['price_eur', 'weight_g'].forEach(function (k) {
     var okNum = k === 'price_eur' ? /^\s*\d+(?:[.,]\d+)?\s*(EUR|USD|AED)?\s*$/i.test(String(p[k])) : Number(p[k]) >= 0;   // a price may carry its currency: "10 USD"
     if (p[k] !== undefined && p[k] !== '' && !okNum) fail_(k === 'price_eur' ? 'Price must be a number' : 'Weight must be a number of grams');
