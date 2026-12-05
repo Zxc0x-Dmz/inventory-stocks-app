@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.65 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.66 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -3617,13 +3617,18 @@
   }
   /** "shelf/slot" -> box code, for every box placed on rack id (skip = the box being placed) */
   function rackOcc(id, skip) {
-    var occ = {};
+    var occ = {}, more = {};
     Object.keys(BOXES).concat(queue.filter(function (x) { return x.op === 'setPlace' && x.status === 'wait'; }).map(function (x) { return normLoc_(x.p.loc); })).forEach(function (k) {
       if (k === skip || occ.__seen && occ.__seen[k]) return;
       var pl = placeOf(k); (occ.__seen = occ.__seen || {})[k] = 1;
-      if (pl && pl.rack === id) occ[pl.shelf + '/' + pl.slot] = k;
+      if (!pl || pl.rack !== id) return;
+      var key = pl.shelf + '/' + pl.slot;
+      if (occ[key]) (more[key] = more[key] || []).push(k); else occ[key] = k;
     });
-    delete occ.__seen; return occ;
+    delete occ.__seen;
+    // shortcut: a mixed spot answers with its first box only (the rest are in .more, shown as "+1"); taps open the first box
+    Object.defineProperty(occ, 'more', { value: more });
+    return occ;
   }
   function rackSvg(r, pl, label, occ, o) {
     var RR = rackRows(r), ox = RK.ox, iw = RK.iw, W = ox + iw + 20, H = RR.bottom + 44, col = mkCol(rackModelOf(r)), out = '', target = null;
@@ -3639,7 +3644,7 @@
         out += '<rect x="' + (x + pad) + '" y="' + (cyS + vp) + '" width="' + Math.max(2, cwS - 2 * pad) + '" height="' + (chS - 2 * vp) + '" rx="3" fill="' + (hit ? '#ffd400' : tote ? '#ffffff' : '#dbe9fb') + '" stroke="' + (hit ? '#b07d00' : tote ? '#9aa1ab' : '#7fb0ec') + '" stroke-width="' + (hit ? 3 : 1.2) + '">' + (hit ? '<animate attributeName="opacity" values="1;.45;1" dur="1.1s" repeatCount="indefinite"/>' : '') + '</rect>';
         if (hit) out += '<text x="' + (x + cwS / 2) + '" y="' + (cyS + chS / 2 + 3) + '" text-anchor="middle" font-size="' + Math.min(9, cwS / 5.5) + '" font-weight="800" fill="#14181f">' + esc(label || '') + '</text>';
         else if (occ && occ[q.shelf + '/' + sl]) out += '<rect x="' + (x + pad) + '" y="' + (cyS + vp) + '" width="' + Math.max(2, cwS - 2 * pad) + '" height="' + (chS - 2 * vp) + '" rx="3" fill="' + (tote ? '#eceff3' : '#bcd6f6') + '" stroke="#5f6672" stroke-width="1.2"/>' +
-          '<text x="' + (x + cwS / 2) + '" y="' + (cyS + chS / 2 + 3) + '" text-anchor="middle" font-size="' + Math.min(8, cwS / 6) + '" font-weight="700" fill="#37414f">' + esc(occ[q.shelf + '/' + sl]) + '</text>';
+          '<text x="' + (x + cwS / 2) + '" y="' + (cyS + chS / 2 + 3) + '" text-anchor="middle" font-size="' + Math.min(8, cwS / 6) + '" font-weight="700" fill="#37414f">' + esc(occ[q.shelf + '/' + sl]) + (occ.more && occ.more[q.shelf + '/' + sl] ? ' +' + occ.more[q.shelf + '/' + sl].length : '') + '</text>';
         else if ((q.top ? q.cols : q.n) <= 12) out += '<text x="' + (x + cwS / 2) + '" y="' + (cyS + chS - 5) + '" text-anchor="middle" font-size="7.5" fill="#9aa1ab">' + sl + '</text>';
       }
       if (!q.top) out += '<line x1="' + (ox - 3) + '" y1="' + (q.y + q.h) + '" x2="' + (ox + iw + 3) + '" y2="' + (q.y + q.h) + '" stroke="#9aa1ab" stroke-width="2"/>';
@@ -3806,8 +3811,8 @@
         '<label class="lbl">Rack</label><div class="rsrow">' + racks.map(function (id) { var rr = rackOn(m, id); return '<button type="button" class="rs' + (id === rk ? ' on' : '') + '" data-prk="' + id + '" style="' + (rr ? 'border-color:' + mkCol(rackModelOf(rr)) : '') + '">' + esc(rackNo(rr) || id) + '</button>'; }).join('') + '</div>' +
         '<p class="hint">Tap the shelf and box in the rack below (shelf 1 is the bottom, boxes counted from the left).</p><div id="placePick">' + rackSvg(r, { shelf: sh, slot: sl }, normLoc_(loc)) + '</div>' +
         '<p class="hint" id="placeTxt">' + esc(placeText({ rack: rk, shelf: sh, slot: sl })) + '</p>' +
-        (there ? '<div class="warn">That spot already has <b class="mono">' + esc(there) + '</b>. Saving <b>swaps</b> them: ' + esc(there) + (was ? ' goes to ' + esc(placeText(was)) : ' gets no place (set it later)') + '.</div>' : '<p class="hint">Grey boxes already have a box in them. Pick a taken one to swap the two boxes.</p>') +
-        '<div class="btns"><button type="button" class="big" data-x="close">' + (after && after.later ? 'Later' : 'Cancel') + '</button><button type="button" class="big ok" data-x="stay" id="placeSave">' + (there ? '⇄ Swap and save' : 'Save place') + '</button></div>' +
+        (there ? '<div class="warn">That spot already has <b class="mono">' + esc(there) + '</b>. <b>Swap</b>: ' + esc(there) + (was ? ' goes to ' + esc(placeText(was)) : ' gets no place (set it later)') + '. <b>Mix</b>: both boxes stay in this spot.</div>' : '<p class="hint">Grey boxes already have a box in them. Pick a taken one to swap the two boxes.</p>') +
+        '<div class="btns"><button type="button" class="big" data-x="close">' + (after && after.later ? 'Later' : 'Cancel') + '</button>' + (there ? '<button type="button" class="big ok" data-x="stay" id="placeMix">🔀 Mix: both here</button>' : '') + '<button type="button" class="big ok" data-x="stay" id="placeSave">' + (there ? '⇄ Swap and save' : 'Save place') + '</button></div>' +
         (was ? '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="placeClear">Remove its place (box taken off the rack)</button></p>' : ''));
       cur.shelf = sh; cur.slot = sl;
       var onRk = document.querySelector('#modalBody .rs.on'); if (onRk) onRk.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -3823,13 +3828,15 @@
         enqueue('setPlace', { id: uid(), loc: box, place: place }, '📍 ' + box + ' → ' + (place || 'no place'));
         (BOXES[box] || []).forEach(function (l2) { l2.place = place; });
       };
-      $('placeSave').onclick = function () {
-        var place = rk + '/' + cur.shelf + '/' + cur.slot, other = rackOcc(rk, me)[cur.shelf + '/' + cur.slot];
+      var save = function (mix) {
+        var place = rk + '/' + cur.shelf + '/' + cur.slot, other = mix ? '' : rackOcc(rk, me)[cur.shelf + '/' + cur.slot];
         if (other) put(other, was ? was.rack + '/' + was.shelf + '/' + was.slot : '');
         put(me, place); try { localStorage.setItem('inv.lastRack', rk); } catch (e2) { }
         closeModal(); toast(me + ': ' + placeText({ rack: rk, shelf: cur.shelf, slot: cur.slot }) + (other ? '. ' + other + (was ? ' moved to its old spot.' : ' has no place now.') : ''), 'good');
         renderAll(); if (typeof after === 'function') after();
       };
+      $('placeSave').onclick = function () { save(false); };
+      if ($('placeMix')) $('placeMix').onclick = function () { save(true); };
       if ($('placeClear')) $('placeClear').onclick = function () { put(me, ''); closeModal(); toast(me + ' has no place on the map now.', 'good'); renderAll(); if (typeof after === 'function') after(); };
     };
     draw();

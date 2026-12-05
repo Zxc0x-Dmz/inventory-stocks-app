@@ -1334,3 +1334,6 @@ html.dark .inccard.late .incbadge { background: #3a1616; }
 /* 3.65 invoice viewer: pages keep their full height (no squeeze), so the viewer scrolls, not the page behind it */
 .photoBig.incview { justify-content: flex-start; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .photoBig.incview > * { flex-shrink: 0; }
+
+/* 3.66 place picker: Mix button is blue so it is not mistaken for Swap */
+#placeMix { background: #2563eb; }
