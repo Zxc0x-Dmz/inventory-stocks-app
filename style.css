@@ -1318,3 +1318,15 @@ html.dark .inccard.late .incbadge { background: #3a1616; }
 .photoBig.incview { align-items: flex-start; overflow-y: auto; padding: 16px 0; }
 .incstack { width: min(96vw, 900px); margin: 0 auto; background: #fff; border-radius: 10px; overflow: hidden; }
 .incstack img { display: block; width: 100%; max-width: none; max-height: none; border-radius: 0; }
+
+/* original invoice viewer */
+.photoBig.incfile { cursor: default; flex-direction: column; align-items: center; }
+.incbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; width: min(96vw, 900px); margin: 0 auto 8px; padding: 8px 10px; background: #14181f; color: #fff; border-radius: 10px; }
+.incbar b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.incbar .pvbtn { text-decoration: none; }
+.incstack canvas { display: block; width: 100%; height: auto; border-bottom: 1px solid #ddd; }
+.incwait { padding: 40px; text-align: center; color: #555; }
+/* bell: parts with no photo */
+.nphlist { max-height: 60vh; overflow-y: auto; }
+.nphlist .item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 4px; }
+.nphlist .item i { color: var(--mute); font-style: normal; font-size: 20px; }

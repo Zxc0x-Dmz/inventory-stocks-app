@@ -385,7 +385,8 @@ var SETTING_CHECKS = {
   incoming: function (v) {   // invoices / orders expected soon: [{id, ref, supplier, eta: 'YYYY-MM-DD', note, pages: [photo ids], by, added}]
     return Array.isArray(v) && v.length <= 200 && v.every(function (x) {
       return x && typeof x.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(x.eta || '') && Array.isArray(x.pages || []) && (x.pages || []).length <= 6 &&
-        String(x.ref || '').length <= 80 && String(x.supplier || '').length <= 80 && String(x.note || '').length <= 500;
+        String(x.ref || '').length <= 80 && String(x.supplier || '').length <= 80 && String(x.note || '').length <= 500 &&
+        Array.isArray(x.files || []) && (x.files || []).length <= 10 && Array.isArray(x.fileOf || []);   // files = the original PDF / photos in Drive [{id, name, mime}]
     });
   },
   countPlan: function (v) {

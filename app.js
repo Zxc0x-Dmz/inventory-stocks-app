@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.63 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.64 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -227,6 +227,12 @@
       core.s.update('Parts', part, { photo_id: main, more_photos: more.join(',') }); core.s.bump();
       return { ok: true, id: id, photo_id: main, more_photos: more.join(',') };
     });
+    if (op === 'saveFile') return steps.then(function () {
+      if (!who || who.role !== 'supervisor') throw bizError('Only a supervisor can do this', null, 'ROLE');
+      var id = 'DEMOFILE' + Date.now().toString(36); window.DEMO_FILES = window.DEMO_FILES || {}; window.DEMO_FILES[id] = { name: p.name, mime: p.mime, data: p.data };
+      return { ok: true, id: id, name: p.name, mime: p.mime };
+    });
+    if (op === 'file') return steps.then(function () { var f = (window.DEMO_FILES || {})[p.id]; if (!f) throw bizError('That invoice file is gone'); return { ok: true, name: f.name, mime: f.mime, data: f.data }; });
     if (op === 'savePhotos') return steps.then(function () {
       if (!who || who.role !== 'supervisor') throw bizError('Only a supervisor can do this', null, 'ROLE');
       window.DEMO_PHOTOS = window.DEMO_PHOTOS || {};
@@ -615,7 +621,7 @@
   }
 
   /* ---------------- 🔔 notices: one bell in the top bar, a pop-up with every notice (like Facebook) ---------------- */
-  var BELL_IDS = ['orderBanner', 'labelBanner', 'placeBanner', 'priceBanner', 'emptyBanner'];
+  var BELL_IDS = ['orderBanner', 'labelBanner', 'placeBanner', 'priceBanner', 'photoBanner', 'emptyBanner'];
   function bellClose() { if ($('bellPanel')) $('bellPanel').classList.add('hidden'); }
   function bellCount() {
     var n = 0; BELL_IDS.forEach(function (id) { var el = $(id); if (el && el.firstElementChild && !el.querySelector('.ok')) n++; });
@@ -995,7 +1001,20 @@
     return partRows().filter(function (r) { return !r.p.unknown && price(r.p) == null && (all || r.total > 0); })
       .sort(function (a, b) { return b.total - a.total || a.p.name.localeCompare(b.p.name); });
   }
+  function noPhotoParts() { return partRows().filter(function (r) { return !r.p.unknown && r.total > 0 && !photosOf(r.p).length; }).sort(function (a, b) { return b.total - a.total || a.p.name.localeCompare(b.p.name); }); }
+  function renderPhotoBanner() {
+    var L = noPhotoParts(), n = L.length;
+    $('photoBanner').innerHTML = n ? '<button type="button" class="orderbar photobar" id="photoBar"><b>📷 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no photo</b><span>a photo helps everyone find the right part</span><i>See list ›</i></button>' : '';
+    if (!n) return;
+    $('photoBar').onclick = function () {
+      modal('<h3>📷 In stock, no photo (' + n + ')</h3><p class="hint">Tap a part, then <b>📷 Take photo</b>.</p><div class="nphlist">' + L.map(function (r) {
+        return '<button type="button" class="item" data-nph="' + esc(r.p.sku) + '"><span class="swatch sw-' + esc(r.p.model) + '"></span><span class="grow"><b>' + esc(r.p.name) + '</b><small class="mono"> ' + esc(codeOf(r.p)) + '</small><br><small>' + r.total + ' in stock · ' + esc(MODEL_TAG[r.p.model] || r.p.model) + '</small></span><i>›</i></button>';
+      }).join('') + '</div><div class="btns"><button class="big" data-x="close">Close</button></div>');
+      qsa('#modalBody [data-nph]').forEach(function (b) { b.onclick = function () { var sku = b.dataset.nph; closeModal(); openPart(sku); }; });
+    };
+  }
   function renderPriceBanner() {
+    renderPhotoBanner();
     var n = isSup() ? noPriceParts().length : 0, nAll = isSup() ? noPriceParts(true).length : 0, html = !n && nAll ? '<button type="button" class="orderbar pricebar ok" data-npl="0"><b>💶 All parts in stock have a price</b><span>' + nAll + ' catalogue part' + (nAll > 1 ? 's' : '') + ' without one (none in stock)</span><i>Prices ›</i></button>' : n ? '<button type="button" class="orderbar pricebar" data-npl="1"><b>💶 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no price</b><span>they are not in the stock value</span><i>See list ›</i></button>' : '';
     ['priceBanner', 'priceBanner2'].forEach(function (id) { if ($(id)) $(id).innerHTML = html; });
     qsa('[data-npl]').forEach(function (b) { b.onclick = function () { if (b.dataset.npl === '0') { $('prNone').checked = true; $('prStock').checked = false; prLimit = 80; showTab('price'); } else openPrices(true); }; });
@@ -2730,11 +2749,17 @@
         return '<div class="inccard ' + w.c + '"><div class="incmain"><b>' + esc(x.ref || 'Invoice') + '</b>' + (x.supplier ? ' · ' + esc(x.supplier) : '') +
           '<div class="incwhen"><span class="incbadge">' + esc(w.t) + '</span> expected ' + esc(x.eta) + '</div>' +
           (x.note ? '<div class="incnote">' + esc(x.note) + '</div>' : '') + '<small>Added by ' + esc(x.by || '-') + ' · ' + esc(x.added || '') + '</small></div>' +
-          ((x.pages || []).length ? '<div class="incpages">' + x.pages.map(function (ids, i) { return '<button type="button" class="incpg" data-incpg="' + esc(ids) + '" data-photo="' + esc(ids.split(',')[0]) + '" data-pv="1" title="Invoice page ' + (i + 1) + '"></button>'; }).join('') + '</div>' : '') +
+          ((x.pages || []).length ? '<div class="incpages">' + x.pages.map(function (ids, i) { return '<button type="button" class="incpg" data-inc="' + esc(x.id) + '" data-pgi="' + i + '" data-incpg="' + esc(ids) + '" data-photo="' + esc(ids.split(',')[0]) + '" data-pv="1" title="Invoice page ' + (i + 1) + '"></button>'; }).join('') + '</div>' : '') +
           '<div class="incbtns"><button type="button" class="pvbtn" data-incrcv="' + esc(x.id) + '">📦 It arrived: receive it</button>' + (isSup() ? '<button type="button" class="pvbtn" data-incdel="' + esc(x.id) + '">🗑 Remove</button>' : '') + '</div></div>';
       }).join('') : '<p class="hint">Nothing expected. ' + (isSup() ? 'Tap <b>＋ Add an invoice</b> when an order is on the way, as a reminder.' : '') + '</p>');
     if ($('incAdd')) $('incAdd').onclick = askIncoming;
-    qsa('#incBox [data-incpg]').forEach(function (b) { b.onclick = function () { incShow(b.dataset.incpg.split(',')); }; });
+    qsa('#incBox [data-incpg]').forEach(function (b) { b.onclick = function () {
+      var x = incList().filter(function (y) { return y.id === b.dataset.inc; })[0], i = Number(b.dataset.pgi), strips = function () { incShow(b.dataset.incpg.split(',')); };
+      var fi = x && x.fileOf ? x.fileOf[i] : null, file = fi != null && x.files ? x.files[fi] : null;
+      if (!file) return strips();
+      var pageNo = x.fileOf.slice(0, i + 1).filter(function (v) { return v === fi; }).length;   // which page of that file
+      incOpenFile(file, pageNo, strips);
+    }; });
     qsa('#incBox [data-incrcv]').forEach(function (b) { b.onclick = function () {
       var x = incList().filter(function (y) { return y.id === b.dataset.incrcv; })[0]; if (!x) return;
       openReceive({ doc_no: x.ref, supplier: x.supplier, notes: x.note });
@@ -2769,6 +2794,37 @@
       img.src = dataUrl;
     });
   }
+  var incFileMem = {};   // shortcut: originals are kept for this session only, so each opens again from the server after a restart
+  function incOpenFile(file, page, fallback) {
+    var o = document.createElement('div'); o.className = 'photoBig incview incfile';
+    o.innerHTML = '<div class="incbar"><b>' + esc(file.name || 'Invoice') + '</b><a class="pvbtn" id="incDl">⬇ Save file</a><button type="button" class="pvbtn" id="incX">✕ Close</button></div><div class="incstack"><p class="incwait">Opening the invoice…</p></div>';
+    o.onclick = function (e) { if (e.target === o) o.remove(); };
+    document.body.appendChild(o);
+    var esc2 = function (e) { if (e.key === 'Escape') { o.remove(); document.removeEventListener('keydown', esc2); } }; document.addEventListener('keydown', esc2);
+    o.querySelector('#incX').onclick = function () { o.remove(); };
+    var stack = o.querySelector('.incstack');
+    (incFileMem[file.id] ? Promise.resolve(incFileMem[file.id]) : api('file', { id: file.id }).then(function (r) { return (incFileMem[file.id] = r); })).then(function (r) {
+      var bin = atob(r.data), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([u8], { type: r.mime })), dl = o.querySelector('#incDl'); dl.href = url; dl.download = r.name || 'invoice';
+      if (!/pdf/.test(r.mime)) { stack.innerHTML = '<img alt="">'; stack.firstChild.src = url; return; }
+      return loadScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js').then(function () {
+        var lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+        return lib.getDocument({ data: u8 }).promise;
+      }).then(function (pdf) {
+        stack.innerHTML = ''; var px = Math.min(2400, Math.round(stack.clientWidth * (window.devicePixelRatio || 1) * 2)), chain = Promise.resolve();
+        for (var k = 1; k <= pdf.numPages; k++) (function (k) { chain = chain.then(function () { return pdf.getPage(k); }).then(function (pg) {
+          var v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: px / v1.width }), c = document.createElement('canvas');
+          c.width = Math.round(vp.width); c.height = Math.round(vp.height); stack.appendChild(c);
+          return pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise.then(function () { if (k === page && k > 1) c.scrollIntoView(); });
+        }); })(k);
+        return chain;
+      });
+    }).catch(function (e) {
+      o.remove();
+      if (fallback) { toast((e && e.business ? e.message : 'The original needs a connection') + '. Showing the saved copy.', 'bad'); fallback(); }
+      else toast(e && e.business ? e.message : 'Opening the invoice needs a connection', 'bad');
+    });
+  }
   function incShow(ids) {   // all strips of one page, stacked; scroll to read, tap to close
     Promise.all(ids.map(getPhoto)).then(function (list) {
       if (list.some(function (d) { return !d; })) return toast('That page needs a connection to open', 'bad');
@@ -2794,7 +2850,7 @@
     });
   }
   function askIncoming() {
-    var f = { ref: '', supplier: '', days: 10, eta: '', note: '', pages: [] }, busy = false;
+    var f = { ref: '', supplier: '', days: 10, eta: '', note: '', pages: [], fileOf: [], files: [] }, busy = false;
     var etaOf = function () { if (f.eta) return f.eta; var d = new Date(); d.setDate(d.getDate() + f.days); return d.toISOString().slice(0, 10); };
     var keep = function () { if (!$('incRef')) return; f.ref = $('incRef').value; f.supplier = $('incFrom').value; f.note = $('incNote').value; };
     var draw = function () {
@@ -2813,14 +2869,19 @@
       $('incEta').onchange = function () { f.eta = isoDate(this.value); draw(); };
       $('incCam').onclick = function () { $('incCamPick').click(); };
       $('incGal').onclick = function () { $('incPick').click(); };
-      qsa('#modalBody [data-incrm]').forEach(function (b) { b.onclick = function () { f.pages.splice(Number(b.dataset.incrm), 1); draw(); }; });
+      qsa('#modalBody [data-incrm]').forEach(function (b) { b.onclick = function () { f.pages.splice(Number(b.dataset.incrm), 1); f.fileOf.splice(Number(b.dataset.incrm), 1); draw(); }; });
       var add = function (files) {
         keep(); var btn = $('incGal'); btn.disabled = true; btn.textContent = 'Reading…';
         var chain = Promise.resolve();
         [].slice.call(files || []).forEach(function (file) { chain = chain.then(function () {
           if (f.pages.length >= 6) return;
-          var raw = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name) ? incPdfPages(file) : new Promise(function (ok) { var r = new FileReader(); r.onload = function () { ok([r.result]); }; r.onerror = function () { ok([]); }; r.readAsDataURL(file); });
-          return raw.then(function (list) { var c2 = Promise.resolve(); list.forEach(function (d) { c2 = c2.then(function () { if (f.pages.length >= 6) return; return incStrips(d).then(function (st) { if (st.length) f.pages.push(st); }); }); }); return c2; });
+          var isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name), fi = null;
+          var orig = new Promise(function (ok) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = function () { ok(null); }; r.readAsDataURL(file); });
+          return orig.then(function (du) {
+            if (du && file.size <= 10e6) { fi = f.files.length; f.files.push({ name: file.name || (isPdf ? 'invoice.pdf' : 'invoice.jpg'), mime: isPdf ? 'application/pdf' : (file.type || 'image/jpeg'), data: du.slice(du.indexOf(',') + 1) }); }   // the original, kept as it is
+            else if (du) toast(file.name + ' is over 10 MB: only a smaller copy is kept', 'bad');
+            return isPdf ? incPdfPages(file) : (du ? [du] : []);
+          }).then(function (list) { var c2 = Promise.resolve(); list.forEach(function (d) { c2 = c2.then(function () { if (f.pages.length >= 6) return; return incStrips(d).then(function (st) { if (st.length) { f.pages.push(st); f.fileOf.push(fi); } }); }); }); return c2; });
         }); });
         chain.catch(function () { toast('That file could not be read. Try a photo or screenshot of the invoice.', 'bad'); }).then(draw);
       };
@@ -2833,10 +2894,14 @@
         var id = 'INC-' + Date.now().toString(36), items = [], pageIds = f.pages.map(function (pg, i) {
           return pg.map(function (d, j) { var pid = id + '-' + (i + 1) + '-' + (j + 1); items.push({ id: pid, data: d }); return pid; }).join(',');
         });
-        (items.length ? api('savePhotos', { items: items }) : Promise.resolve({ saved: 0 })).then(function (r) {
+        var used = [], remap = {}, saved = [];   // upload only the originals that still have a page in the form
+        f.fileOf.forEach(function (v) { if (v != null && remap[v] == null) { remap[v] = used.length; used.push(f.files[v]); } });
+        var up = used.reduce(function (pr, file) { return pr.then(function () { return api('saveFile', file).then(function (r) { saved.push({ id: r.id, name: r.name, mime: r.mime }); }); }); }, Promise.resolve())
+          .catch(function (e) { if (!(e.business && /Unknown request/.test(e.message || ''))) throw e; saved = null; toast('Server not updated yet: only the small copy is kept', 'bad'); });
+        up.then(function () { return items.length ? api('savePhotos', { items: items }) : { saved: 0 }; }).then(function (r) {
           if (items.length && r.saved < items.length) throw Object.assign(new Error('Some invoice pages could not be saved. Try again.'), { business: true });
           items.forEach(function (it) { photoMem[it.id] = it.data; cachePut(it.id, it.data); });
-          var list = incList().concat([{ id: id, ref: f.ref.trim().slice(0, 80), supplier: f.supplier.trim().slice(0, 80), eta: etaOf(), note: f.note.trim().slice(0, 500), pages: pageIds, by: cfg.user, added: today() }]);
+          var list = incList().concat([{ id: id, ref: f.ref.trim().slice(0, 80), supplier: f.supplier.trim().slice(0, 80), eta: etaOf(), note: f.note.trim().slice(0, 500), pages: pageIds, files: saved && saved.length ? saved : [], fileOf: saved && saved.length ? f.fileOf.map(function (v) { return v == null ? null : remap[v]; }) : [], by: cfg.user, added: today() }]);
           return incSave(list, 'Added to Incoming soon: expected ' + etaOf()).then(closeModal);
         }).catch(function (e) { busy = false; go.disabled = false; go.textContent = '💾 Save'; toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
       };
