@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.59 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.60 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -1080,7 +1080,7 @@
         G2.map(function (o) { var PT = o.x.p, up = price(PT);
           return '<tr data-sku="' + esc(o.k) + '" class="uspart">' + '<td class="usph usphbig"><span class="pc-ph' + (PT.photo_id ? '" data-photo="' + esc(PT.photo_id) + '"' : ' none"') + '></span></td>' + '<td><b>' + esc(PT.name) + '</b><small class="mono">' + esc(codeOf(PT)) + (priceRaw(PT) && priceRaw(PT).cur !== 'EUR' ? ' · ' + esc(priceText(PT)) : '') + '</small></td><td>' + esc(MODEL_TAG[PT.model] || PT.model || '') + '</td>' +
             '<td class="n usbig">' + o.qty + '</td><td class="n">' + (up == null ? '<span class="pill err">no price</span>' : up.toFixed(2)) + '</td><td class="n usbig">' + (up == null ? '—' : o.eur.toFixed(2)) + '</td><td class="n">' + o.n + '</td><td class="mono">' + esc(o.last) + '</td></tr>'; }).join('') +
-        '</tbody><tfoot><tr><td></td><td colspan="2"><b>TOTAL · ' + G2.length + ' parts</b></td><td class="n"><b>' + tq + '</b></td><td></td><td class="n"><b>' + te.toFixed(2) + '</b><small class="usaed">' + money(te * AED_PER_EUR, 'AED') + '</small></td><td class="n"><b>' + L.length + '</b></td><td></td></tr></tfoot>';
+        '</tbody><tfoot><tr><td></td><td colspan="2"><b>TOTAL · ' + G2.length + ' parts</b></td><td class="n"><b>' + tq + '</b></td><td></td><td class="n"><b>' + te.toFixed(2) + '</b></td><td class="n"><b>' + L.length + '</b></td><td></td></tr></tfoot>';
     }
     $('usTable').innerHTML = h; setTimeout(fillPhotos, 0);
     qsa('#usTable tr[data-who]').forEach(function (tr) { tr.onclick = function () { $('usWho').value = tr.dataset.who; us.view = 'list'; renderUsed(); }; });

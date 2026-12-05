@@ -1286,4 +1286,3 @@ button.bell .ripple { display: none; }
 #usTable tfoot td { vertical-align: middle; }
 /* every number sits in the middle of its column: header, rows and total in one straight line */
 #usTable th.n, #usTable td.n { text-align: center; }
-#usTable tfoot td.n small.usaed { display: block; font-size: 12px; font-weight: 600; color: var(--mute); }
