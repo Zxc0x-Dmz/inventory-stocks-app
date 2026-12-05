@@ -382,6 +382,12 @@ Core.prototype.putSetting_ = function (key, value, by) {
 /** Known shared settings and their check.  countPlan = when the cycle counts happen (see app.js countPlan()). */
 var SETTING_CHECKS = {
   usdPerEur: function (v) { return typeof v === 'number' && v > 0.5 && v < 3; },   // exchange rate: US dollars for 1 euro
+  incoming: function (v) {   // invoices / orders expected soon: [{id, ref, supplier, eta: 'YYYY-MM-DD', note, pages: [photo ids], by, added}]
+    return Array.isArray(v) && v.length <= 200 && v.every(function (x) {
+      return x && typeof x.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(x.eta || '') && Array.isArray(x.pages || []) && (x.pages || []).length <= 6 &&
+        String(x.ref || '').length <= 80 && String(x.supplier || '').length <= 80 && String(x.note || '').length <= 500;
+    });
+  },
   countPlan: function (v) {
     var d = /^\d{4}-\d\d-\d\d$/;
     return v && typeof v === 'object' && { '1w': 1, '2w': 1, '1m': 1, '2m': 1, '3m': 1 }[v.cycleEvery] && d.test(v.cycleStart || '') &&
@@ -393,7 +399,7 @@ Core.prototype.saveSetting = function (p) {
   var check = SETTING_CHECKS[String(p.key || '')], v = p.value;
   if (!check) fail_('Unknown setting ' + p.key);
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
-  if (!check(v)) fail_(p.key === 'usdPerEur' ? 'The rate must be a number like 1.12' : 'This count plan is not complete');
+  if (!check(v)) fail_(p.key === 'usdPerEur' ? 'The rate must be a number like 1.12' : p.key === 'incoming' ? 'The incoming invoice needs a date (and at most 6 pages)' : 'This count plan is not complete');
   return this.putSetting_(String(p.key), JSON.stringify(v), p.by);
 };
 

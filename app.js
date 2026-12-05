@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.62 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.63 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -2702,7 +2702,150 @@
     var mx = num(boxHigh()['CT-']); Object.keys(BOXES).concat(extra || []).forEach(function (k) { var m = /^CT-(\d+)$/.exec(k); if (m) mx = Math.max(mx, Number(m[1])); });
     return 'CT-' + ('000' + (mx + 1)).slice(-4);
   }
+  /* ---------------- INCOMING: invoices expected soon (a reminder, no stock yet) ----------------
+   * Shared setting 'incoming'.  Invoice pages are saved as photos (ids INC-…), so every phone can open them. */
+  function incList() {
+    var row = (snap.settings || []).filter(function (r) { return r.key === 'incoming'; })[0], v = [];
+    try { v = row ? JSON.parse(row.value) || [] : []; } catch (e) { v = []; }
+    return v.sort(function (a, b) { return a.eta.localeCompare(b.eta); });
+  }
+  function incSave(list, msg) {   // shortcut: the whole list is saved at once, so two supervisors editing in the same second can overwrite each other; fine for one office
+    var json = JSON.stringify(list);
+    return api('saveSetting', { key: 'incoming', value: json }).then(function () {
+      var row = (snap.settings = snap.settings || []).filter(function (x) { return x.key === 'incoming'; })[0];
+      if (row) row.value = json; else snap.settings.push({ key: 'incoming', value: json, by: cfg.user });
+      toast(msg, 'good'); renderShip(); refresh();
+    });
+  }
+  function incWhen(eta) {
+    var d = dayDiff(today(), eta);
+    return d < 0 ? { t: Math.abs(d) + ' day' + (d === -1 ? '' : 's') + ' late', c: 'late' } : d === 0 ? { t: 'due today', c: 'soon' } : { t: 'in ' + d + ' day' + (d === 1 ? '' : 's'), c: d <= 3 ? 'soon' : '' };
+  }
+  function renderIncoming() {
+    var L = incList();
+    $('incBox').innerHTML = '<div class="inchead"><h3>🚚 Incoming soon' + (L.length ? ' <span class="inccount">' + L.length + '</span>' : '') + '</h3>' +
+      (isSup() ? '<button type="button" class="pvbtn" id="incAdd">＋ Add an invoice</button>' : '') + '</div>' +
+      (L.length ? L.map(function (x) {
+        var w = incWhen(x.eta);
+        return '<div class="inccard ' + w.c + '"><div class="incmain"><b>' + esc(x.ref || 'Invoice') + '</b>' + (x.supplier ? ' · ' + esc(x.supplier) : '') +
+          '<div class="incwhen"><span class="incbadge">' + esc(w.t) + '</span> expected ' + esc(x.eta) + '</div>' +
+          (x.note ? '<div class="incnote">' + esc(x.note) + '</div>' : '') + '<small>Added by ' + esc(x.by || '-') + ' · ' + esc(x.added || '') + '</small></div>' +
+          ((x.pages || []).length ? '<div class="incpages">' + x.pages.map(function (ids, i) { return '<button type="button" class="incpg" data-incpg="' + esc(ids) + '" data-photo="' + esc(ids.split(',')[0]) + '" data-pv="1" title="Invoice page ' + (i + 1) + '"></button>'; }).join('') + '</div>' : '') +
+          '<div class="incbtns"><button type="button" class="pvbtn" data-incrcv="' + esc(x.id) + '">📦 It arrived: receive it</button>' + (isSup() ? '<button type="button" class="pvbtn" data-incdel="' + esc(x.id) + '">🗑 Remove</button>' : '') + '</div></div>';
+      }).join('') : '<p class="hint">Nothing expected. ' + (isSup() ? 'Tap <b>＋ Add an invoice</b> when an order is on the way, as a reminder.' : '') + '</p>');
+    if ($('incAdd')) $('incAdd').onclick = askIncoming;
+    qsa('#incBox [data-incpg]').forEach(function (b) { b.onclick = function () { incShow(b.dataset.incpg.split(',')); }; });
+    qsa('#incBox [data-incrcv]').forEach(function (b) { b.onclick = function () {
+      var x = incList().filter(function (y) { return y.id === b.dataset.incrcv; })[0]; if (!x) return;
+      openReceive({ doc_no: x.ref, supplier: x.supplier, notes: x.note });
+      toast('When it is saved, remove "' + (x.ref || 'the invoice') + '" from Incoming soon.', 'good');
+    }; });
+    qsa('#incBox [data-incdel]').forEach(function (b) { b.onclick = function () {
+      var x = incList().filter(function (y) { return y.id === b.dataset.incdel; })[0]; if (!x) return;
+      modal('<h3>Remove ' + esc(x.ref || 'this invoice') + ' from Incoming soon?</h3><p class="hint">Do this when it has arrived (or was cancelled). Stock does not change.</p><div class="btns"><button class="big" data-x="no">Cancel</button><button class="big bad" data-x="yes">🗑 Remove</button></div>',
+        function (k) { if (k === 'yes') incSave(incList().filter(function (y) { return y.id !== x.id; }), 'Removed from Incoming soon').catch(function (e) { toast(e.business ? e.message : 'Needs a connection. Try again.', 'bad'); }); });
+    }; });
+    fillPhotos();
+  }
+  /** A page (photo or PDF page) made small enough to save: under 49 000 characters, still readable. */
+  /** One invoice page cut into strips top to bottom, each small enough to save (under 49 000 characters).
+   *  Text pictures compress badly: a readable page is 120-200 KB, so it is saved as several strips and shown stacked. */
+  function incStrips(dataUrl) {
+    return new Promise(function (ok) {
+      var img = new Image();
+      img.onload = function () {
+        var W = Math.min(1100, img.width), sc = W / img.width, H = Math.round(img.height * sc), out = [], y = 0, h = 420;
+        while (y < H && out.length < 16) {
+          var hh = Math.min(h, H - y), c = document.createElement('canvas'); c.width = W; c.height = hh;
+          var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, hh); g.drawImage(img, 0, -y, W, H);
+          var d = c.toDataURL('image/jpeg', .6);
+          if (d.length >= 49000 && h > 60) { h = Math.round(h / 2); continue; }   // too big: a thinner strip
+          if (d.length < 49000) out.push(d);
+          y += hh; h = 420;
+        }
+        ok(out);
+      };
+      img.onerror = function () { ok([]); };
+      img.src = dataUrl;
+    });
+  }
+  function incShow(ids) {   // all strips of one page, stacked; scroll to read, tap to close
+    Promise.all(ids.map(getPhoto)).then(function (list) {
+      if (list.some(function (d) { return !d; })) return toast('That page needs a connection to open', 'bad');
+      var o = document.createElement('div'); o.className = 'photoBig incview';
+      o.innerHTML = '<div class="incstack">' + list.map(function () { return '<img alt="">'; }).join('') + '</div>';
+      qsa('img', o).forEach(function (im, i) { im.src = list[i]; });
+      o.onclick = function () { o.remove(); }; document.body.appendChild(o);
+    });
+  }
+  function incPdfPages(file) {   // the first 6 pages of a PDF as pictures (pdf.js loaded only when needed)
+    var base = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+    return loadScript(base + 'pdf.min.js').then(function () {
+      var lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+      return file.arrayBuffer().then(function (buf) { return lib.getDocument({ data: buf }).promise; });
+    }).then(function (pdf) {
+      var out = [], n = Math.min(6, pdf.numPages), chain = Promise.resolve();
+      for (var k = 1; k <= n; k++) (function (k) { chain = chain.then(function () { return pdf.getPage(k); }).then(function (pg) {
+        var v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 1600 / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');
+        c.width = vp.width; c.height = vp.height; var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        return pg.render({ canvasContext: g, viewport: vp }).promise.then(function () { out.push(c.toDataURL('image/jpeg', .9)); });
+      }); })(k);
+      return chain.then(function () { return out; });
+    });
+  }
+  function askIncoming() {
+    var f = { ref: '', supplier: '', days: 10, eta: '', note: '', pages: [] }, busy = false;
+    var etaOf = function () { if (f.eta) return f.eta; var d = new Date(); d.setDate(d.getDate() + f.days); return d.toISOString().slice(0, 10); };
+    var keep = function () { if (!$('incRef')) return; f.ref = $('incRef').value; f.supplier = $('incFrom').value; f.note = $('incNote').value; };
+    var draw = function () {
+      keep();
+      modal('<h3 class="formtitle">🚚 Add an incoming invoice</h3><p class="hint" style="margin-top:-4px">A reminder of what is on the way. Stock only changes when you receive it.</p>' +
+        '<label class="lbl" for="incRef">Invoice / PO number</label><input id="incRef" value="' + esc(f.ref) + '" placeholder="e.g. INV-2041 or PO 1180" autocomplete="off">' +
+        '<label class="lbl" for="incFrom">From (optional)</label><input id="incFrom" value="' + esc(f.supplier) + '" placeholder="Supplier" autocomplete="off">' +
+        '<label class="lbl">Expected in</label><div class="chips">' + [7, 10, 14, 20, 30].map(function (d) { return '<button type="button" class="chip' + (!f.eta && f.days === d ? ' on' : '') + '" data-incd="' + d + '">' + d + ' days</button>'; }).join('') +
+        '<input type="date" id="incEta" value="' + esc(f.eta) + '" title="Or pick the date"></div><p class="hint">Arrives about <b>' + esc(etaOf()) + '</b></p>' +
+        '<label class="lbl">Invoice (photo, screenshot or PDF, up to 6 pages)</label><div class="photobtns"><button type="button" class="photobtn" id="incCam">📷 Take photo</button><button type="button" class="photobtn" id="incGal">🖼 Photo / PDF file</button></div>' +
+        '<input type="file" id="incCamPick" accept="image/*" capture="environment" hidden><input type="file" id="incPick" accept="image/*,application/pdf" multiple hidden>' +
+        '<div class="incpages">' + f.pages.map(function (pg, i) { return '<span class="incpg" style="background-image:url(' + pg[0] + ')"><button type="button" data-incrm="' + i + '" title="Remove this page">✕</button></span>'; }).join('') + '</div>' +
+        '<label class="lbl" for="incNote">Note (optional)</label><textarea id="incNote" rows="2" placeholder="e.g. 200 brake pads, 50 tyres">' + esc(f.note) + '</textarea>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" id="incGo" data-x="stay">💾 Save</button></div>');
+      qsa('#modalBody [data-incd]').forEach(function (b) { b.onclick = function () { f.days = Number(b.dataset.incd); f.eta = ''; draw(); }; });
+      $('incEta').onchange = function () { f.eta = isoDate(this.value); draw(); };
+      $('incCam').onclick = function () { $('incCamPick').click(); };
+      $('incGal').onclick = function () { $('incPick').click(); };
+      qsa('#modalBody [data-incrm]').forEach(function (b) { b.onclick = function () { f.pages.splice(Number(b.dataset.incrm), 1); draw(); }; });
+      var add = function (files) {
+        keep(); var btn = $('incGal'); btn.disabled = true; btn.textContent = 'Reading…';
+        var chain = Promise.resolve();
+        [].slice.call(files || []).forEach(function (file) { chain = chain.then(function () {
+          if (f.pages.length >= 6) return;
+          var raw = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name) ? incPdfPages(file) : new Promise(function (ok) { var r = new FileReader(); r.onload = function () { ok([r.result]); }; r.onerror = function () { ok([]); }; r.readAsDataURL(file); });
+          return raw.then(function (list) { var c2 = Promise.resolve(); list.forEach(function (d) { c2 = c2.then(function () { if (f.pages.length >= 6) return; return incStrips(d).then(function (st) { if (st.length) f.pages.push(st); }); }); }); return c2; });
+        }); });
+        chain.catch(function () { toast('That file could not be read. Try a photo or screenshot of the invoice.', 'bad'); }).then(draw);
+      };
+      $('incCamPick').onchange = function () { add(this.files); };
+      $('incPick').onchange = function () { add(this.files); };
+      $('incGo').onclick = function () {
+        keep(); if (busy) return;
+        if (!f.ref.trim() && !f.pages.length) { $('incRef').focus(); return toast('Enter the invoice number or add the invoice', 'bad'); }
+        busy = true; var go = $('incGo'); go.disabled = true; go.textContent = 'Saving…';
+        var id = 'INC-' + Date.now().toString(36), items = [], pageIds = f.pages.map(function (pg, i) {
+          return pg.map(function (d, j) { var pid = id + '-' + (i + 1) + '-' + (j + 1); items.push({ id: pid, data: d }); return pid; }).join(',');
+        });
+        (items.length ? api('savePhotos', { items: items }) : Promise.resolve({ saved: 0 })).then(function (r) {
+          if (items.length && r.saved < items.length) throw Object.assign(new Error('Some invoice pages could not be saved. Try again.'), { business: true });
+          items.forEach(function (it) { photoMem[it.id] = it.data; cachePut(it.id, it.data); });
+          var list = incList().concat([{ id: id, ref: f.ref.trim().slice(0, 80), supplier: f.supplier.trim().slice(0, 80), eta: etaOf(), note: f.note.trim().slice(0, 500), pages: pageIds, by: cfg.user, added: today() }]);
+          return incSave(list, 'Added to Incoming soon: expected ' + etaOf()).then(closeModal);
+        }).catch(function (e) { busy = false; go.disabled = false; go.textContent = '💾 Save'; toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
+      };
+    };
+    draw();
+  }
+
   function renderShip() {
+    renderIncoming();
     var all = cartonsNow(), q = $('shSearch').value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
     var full = all.filter(function (c) { return c.pcs > 0; });
     var ws = full.filter(function (c) { return c.st.site === 'WS'; }), auh = full.filter(function (c) { return c.st.site === 'AUH'; });
@@ -2833,7 +2976,7 @@
   $('shRecv').onclick = function () { openReceive(); };
   function openReceive(preset) {
     var f = { doc_type: 'PO', doc_no: '', doc_date: '', received_date: today(), supplier: '', site: 'WS', pallet: '', notes: '', cartons: [] };
-    if (preset) { if (preset.site) f.site = preset.site; if (preset.doc_type) f.doc_type = preset.doc_type; }
+    if (preset) { ['site', 'doc_type', 'doc_no', 'supplier', 'notes'].forEach(function (k) { if (preset[k]) f[k] = preset[k]; }); }
     f.cartons.push({ loc: nextCarton(), lines: [{ t: '', q: '' }] });
     var keep = function () {   // read the form back before redrawing
       if (!$('rcNo')) return;
