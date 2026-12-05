@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.77 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.78 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -4026,7 +4026,7 @@
     var row = function (key, it, icon, name, sub, canLock) {
       return '<div class="lyr' + ((e.multi || []).indexOf(key) >= 0 ? ' on' : '') + (e.hidden[key] ? ' off' : '') + '" data-lk="' + key + '">' +
         '<button type="button" class="eye" data-eye="' + key + '" title="Show / hide while editing">' + (e.hidden[key] ? '◌' : '👁') + '</button>' +
-        (canLock ? '<button type="button" class="lk" data-lock="' + key + '" title="Lock so it cannot be moved">' + (it.lock ? '🔒' : '🔓') + '</button>' : '<span class="lk"></span>') +
+        (canLock ? '<button type="button" class="lk' + (it.lock ? ' locked' : '') + '" data-lock="' + key + '" aria-pressed="' + !!it.lock + '" title="' + (it.lock ? 'Locked: tap to unlock' : 'Unlocked: tap to lock so it cannot be moved') + '">' + (it.lock ? '🔒' : '🔓') + '</button>' : '<span class="lk"></span>') +
         '<span class="ic">' + icon + '</span><span class="nm"><b>' + name + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></div>';
     };
     rows.push('<div class="lgrp">Entrance</div>' + row('door', m.door, '🚪', 'Entrance', '', true));

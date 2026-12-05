@@ -548,6 +548,8 @@ body.sup .sup-hide { display: none !important; }
 #mapLayers .lyr.on { background: #e9f1fd; outline: 1.5px solid #1e6fd9; }
 #mapLayers .lyr.off .nm, #mapLayers .lyr.off .ic { opacity: .4; }
 #mapLayers .eye, #mapLayers .lk { flex: none; width: 28px; height: 28px; border: 0; background: transparent; font-size: 14px; padding: 0; }
+#mapLayers .lk { opacity: .35; border-radius: 6px; }
+#mapLayers .lk.locked { opacity: 1; background: #fde68a; box-shadow: inset 0 0 0 1.5px #d97706; }
 #mapLayers .ic { flex: none; width: 22px; display: flex; justify-content: center; }
 #mapLayers .ic .sw { display: inline-block; width: 16px; height: 16px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); }
 #mapLayers .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
