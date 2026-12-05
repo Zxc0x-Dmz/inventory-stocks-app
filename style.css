@@ -1280,3 +1280,7 @@ button.bell .ripple { display: none; }
 .kindbtn.kspot { font-size: 14.5px; }
 .formtitle small { font-size: 13px; font-weight: 600; color: var(--muted, #6b7280); }
 .kinds:has(.kspot) { grid-template-columns: 1fr 1fr 1fr; }
+
+/* Used tab: totals line up under the numbers (same size, AED on its own line) */
+#usTable tfoot td.n { font-size: 17px; font-weight: 800; vertical-align: top; }
+#usTable tfoot td.n small.usaed { display: block; font-size: 12px; font-weight: 600; color: var(--mute); }
