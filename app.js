@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.68 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.69 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -843,7 +843,7 @@
   function codeOf(p) { return p.ns_sku || (/Catalogue code (\S+)/.exec(p.notes || '') || [])[1] || p.sku; }
   /** A part belongs to a model when it is that model's part, or a shared part that fits it (e.g. brake levers C1 + A200). */
   function fitsModel(p, m) { return p.model === m || String(p.fits || '').split(/[\s,]+/).indexOf(m) >= 0; }
-  var MATERIALS = { RUBBER: '⚫ Rubber', PLASTIC: '🟦 Plastic', METAL: '⚙ Metal', ALUMINUM: '🔘 Aluminum' };
+  var MATERIALS = { RUBBER: '⚫ Rubber', PLASTIC: '🟦 Plastic', METAL: '⚙ Metal', ALUMINUM: '🔘 Aluminum', STICKER: '🏷 Sticker', CABLE: '🔌 Electronic cable' };
   function matName(p) { return MATERIALS[p.material] ? MATERIALS[p.material].replace(/^\S+ /, '') : ''; }
   function matchParts(text) {
     var q = String(text || '').trim().toLowerCase();
@@ -853,7 +853,7 @@
       var hay = (p.sku + ' ' + p.name + ' ' + (p.ns_sku || '') + ' ' + (p.notes || '') + ' ' + (p.tier_code || '') + ' ' + MODEL_TAG[p.model] + ' ' +
         String(p.fits || '').split(/[\s,]+/).map(function (f) { return MODEL_TAG[f] || f; }).join(' ') + ' ' +
         (BY[p.sku] || []).map(function (l) { return l.loc; }).join(' ')).toLowerCase();
-      if (p.material) hay += ' ' + matName(p).toLowerCase() + (p.material === 'ALUMINUM' ? ' aluminium alu' : '');
+      if (p.material) hay += ' ' + matName(p).toLowerCase() + (p.material === 'ALUMINUM' ? ' aluminium alu' : p.material === 'CABLE' ? ' wire wiring electric' : p.material === 'STICKER' ? ' label decal' : '');
       if (p.model === 'NB2') hay += ' ebike e-bike bike'; else if (p.model === 'OK4') hay += ' okai 400c'; else if (p.model === 'NB3') hay += ' ninebot scooter';
       return words.every(function (w) { return (SEARCH_SAME[w] || [w]).some(function (x) { return hay.indexOf(x) >= 0; }); });
     });
@@ -1023,7 +1023,7 @@
   function noMatParts() { return partRows().filter(function (r) { return !r.p.unknown && r.total > 0 && !MATERIALS[r.p.material]; }).sort(function (a, b) { return b.total - a.total || a.p.name.localeCompare(b.p.name); }); }
   function renderMatBanner() {   // in stock, no material yet: pick it right in the list
     var L = isSup() ? noMatParts() : [], n = L.length;
-    $('matBanner').innerHTML = n ? '<button type="button" class="orderbar photobar" id="matBar"><b>🧱 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no material</b><span>rubber, plastic, metal or aluminum · makes search easier</span><i>See list ›</i></button>' : '';
+    $('matBanner').innerHTML = n ? '<button type="button" class="orderbar photobar" id="matBar"><b>🧱 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no material</b><span>rubber, plastic, metal, aluminum, sticker or cable · makes search easier</span><i>See list ›</i></button>' : '';
     if (!n) return;
     $('matBar').onclick = function () {
       modal('<h3>🧱 In stock, no material (<span id="matLeft">' + n + '</span>)</h3><p class="hint">Tap the material under each part. Tap the name to open the part.</p><div class="nphlist">' + L.map(function (r) {
