@@ -178,6 +178,8 @@ Core.prototype.flagCount_ = function (loc, note) {
  * Second mismatch: saved as REVIEW for a supervisor.  A match stamps last_count.
  */
 Core.prototype.count = function (p) {
+  var seen = p.id && this.s.rows('Counts').filter(function (r) { return r.id === String(p.id); })[0];
+  if (seen) return { ok: true, duplicate: true, saved: true, match: seen.status === 'OK', version: this.s.version() };   // phone retried a sent count
   var loc = this.findLoc_(p.loc, p.sku);
   if (!loc) fail_('Location ' + p.loc + (p.sku ? ' has no ' + p.sku : ' is not set up'));
   var counted = Math.round(num_(p.counted)), expected = num_(loc.qty), now = this.nowIso();
@@ -509,7 +511,7 @@ function piecesFromGrams_(grams, weightG) {
 
 Core.prototype.history = function (p) {
   var n = Math.min(num_(p.limit) || 50, 500);
-  var rows = this.s.tail('Movements', p.sku || p.loc ? 3000 : n);
+  var rows = p.sku || p.loc ? this.s.rows('Movements') : this.s.tail('Movements', n);   // a part's history: the whole log, not only the newest actions
   if (p.sku) rows = rows.filter(function (r) { return r.sku === p.sku; });
   if (p.loc) rows = rows.filter(function (r) { return r.from_loc === p.loc || r.to_loc === p.loc; });
   return { ok: true, rows: rows.slice(-n).reverse() };

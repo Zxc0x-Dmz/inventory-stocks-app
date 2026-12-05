@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.60 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.61 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -285,6 +285,8 @@
     var tk = netStart(op);
     return apiRaw(op, p, auth).then(function (r) { netEnd(tk); return r; }, function (e) { netEnd(tk); throw e; });
   }
+  // Apps Script errors that mean "busy, try again" (lock wait, quotas, timeouts), not "the rules said no"
+  var BUSY_RE = /lock timeout|too many times|timed out|server error occurred|exceeded maximum execution|service unavailable|try again later/i;
   function apiRaw(op, p, auth) {
     var m = mode();
     auth = auth || { user: cfg.user || '', pin: cfg.pin || '' };
@@ -300,6 +302,7 @@
           return r.json();
         });
     return call.then(function (r) {
+      if (r && r.ok === false && BUSY_RE.test(r.error || '')) throw new Error('Server busy: ' + r.error);   // retried by the queue
       if (!r || r.ok === false) throw bizError((r && r.error) || 'Request failed', r && r.extra, r && r.code);
       return r;
     });
