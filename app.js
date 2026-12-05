@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.71 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.72 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -621,7 +621,7 @@
   }
 
   /* ---------------- 🔔 notices: one bell in the top bar, a pop-up with every notice (like Facebook) ---------------- */
-  var BELL_IDS = ['orderBanner', 'labelBanner', 'placeBanner', 'priceBanner', 'photoBanner', 'matBanner', 'emptyBanner'];
+  var BELL_IDS = ['orderBanner', 'labelBanner', 'placeBanner', 'priceBanner', 'photoBanner', 'matBanner', 'incBanner', 'emptyBanner'];
   function bellClose() { if ($('bellPanel')) $('bellPanel').classList.add('hidden'); }
   function bellCount() {
     var n = 0; BELL_IDS.forEach(function (id) { var el = $(id); if (el && el.firstElementChild && !el.querySelector('.ok')) n++; });
@@ -1038,7 +1038,7 @@
     };
   }
   function renderPriceBanner() {
-    renderPhotoBanner(); renderMatBanner();
+    renderPhotoBanner(); renderMatBanner(); renderIncBanner();
     var n = isSup() ? noPriceParts().length : 0, nAll = isSup() ? noPriceParts(true).length : 0, html = !n && nAll ? '<button type="button" class="orderbar pricebar ok" data-npl="0"><b>💶 All parts in stock have a price</b><span>' + nAll + ' catalogue part' + (nAll > 1 ? 's' : '') + ' without one (none in stock)</span><i>Prices ›</i></button>' : n ? '<button type="button" class="orderbar pricebar" data-npl="1"><b>💶 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no price</b><span>they are not in the stock value</span><i>See list ›</i></button>' : '';
     ['priceBanner', 'priceBanner2'].forEach(function (id) { if ($(id)) $(id).innerHTML = html; });
     qsa('[data-npl]').forEach(function (b) { b.onclick = function () { if (b.dataset.npl === '0') { $('prNone').checked = true; $('prStock').checked = false; prLimit = 80; showTab('price'); } else openPrices(true); }; });
@@ -2767,6 +2767,11 @@
   function incWhen(eta) {
     var d = dayDiff(today(), eta);
     return d < 0 ? { t: Math.abs(d) + ' day' + (d === -1 ? '' : 's') + ' late', c: 'late' } : d === 0 ? { t: 'due today', c: 'soon' } : { t: 'in ' + d + ' day' + (d === 1 ? '' : 's'), c: d <= 3 ? 'soon' : '' };
+  }
+  function renderIncBanner() {   // invoices whose expected date has come: due today or late
+    var L = incList().filter(function (x) { return dayDiff(today(), x.eta) <= 0; }), n = L.length;
+    $('incBanner').innerHTML = n ? '<button type="button" class="orderbar incbarn" id="incDue"><b>🚚 ' + (n === 1 ? esc(L[0].ref || 'An incoming invoice') + ' is ' + incWhen(L[0].eta).t : n + ' incoming invoices are due or late') + '</b><span>' + esc(L.map(function (x) { return (x.ref || 'invoice') + ' · ' + incWhen(x.eta).t; }).slice(0, 3).join(' · ')) + '</span><i>Shipments ›</i></button>' : '';
+    if (n) $('incDue').onclick = function () { bellClose(); showTab('ship'); setTimeout(function () { $('incBox').scrollIntoView({ block: 'start' }); }, 100); };
   }
   function renderIncoming() {
     var L = incList();
