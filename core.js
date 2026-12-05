@@ -6,7 +6,7 @@
  * the Movements log.  Nothing changes a quantity without a log line.
  */
 var TABLES = {
-  Parts:     ['sku', 'name', 'model', 'system', 'abc', 'ns_sku', 'tier_code', 'fits', 'unit', 'notes', 'price_eur', 'weight_g', 'photo_id', 'hs_code', 'reorder_at', 'more_photos', 'material'],
+  Parts:     ['sku', 'name', 'model', 'system', 'abc', 'ns_sku', 'tier_code', 'fits', 'unit', 'notes', 'price_eur', 'weight_g', 'photo_id', 'hs_code', 'reorder_at', 'more_photos', 'material', 'ytd_consumed', 'part_category', 'ship_mode', 'in_transit_stock'],
   Locations: ['loc', 'type', 'sku', 'qty', 'min', 'sealed_date', 'last_count', 'notes', 'label_printed', 'place'],
   Movements: ['id', 'ts', 'type', 'sku', 'from_loc', 'to_loc', 'qty', 'mechanic', 'vehicle', 'note', 'device'],
   Counts:    ['id', 'ts', 'loc', 'sku', 'expected', 'counted', 'variance', 'counter', 'status', 'resolved_by', 'resolved_ts'],
@@ -24,7 +24,7 @@ var ADMIN_NAME = 'Admin';
 var ROLES = { mechanic: 'Mechanic', supervisor: 'Supervisor' };
 /** Only supervisors may run these.  Mechanics can take, return, damaged, receive, restock, seal, count and add new parts
  *  (changing an existing part is checked in savePart). */
-var SUPERVISOR_OPS = { deletePart: 1, usage: 1, deleteBox: 1, resolveCount: 1, saveLocation: 1, saveLocations: 1, addStaff: 1, setStaff: 1, saveMap: 1, saveSetting: 1 };
+var SUPERVISOR_OPS = { importConsumption: 1, placeOrder: 1, deletePart: 1, usage: 1, deleteBox: 1, resolveCount: 1, saveLocation: 1, saveLocations: 1, addStaff: 1, setStaff: 1, saveMap: 1, saveSetting: 1 };
 /** These never need a sign-in (the sign-in screen needs the list of names). */
 var PUBLIC_OPS = { staffNames: 1 };
 
@@ -271,9 +271,47 @@ Core.prototype.saveLocations = function (p) {
 /** Add a part, or change one.  p = {sku, name, abc, ns_sku, notes, price_eur, weight_g, photo_id}; only the fields given are changed. */
 /** Order level of a part: order more when the stock (all its bins and boxes together) is at or below it.
  *  Empty = default by ABC class: A (expensive) 1, B 3, C (screws, small parts) 10. */
+/* ---------------- reorder forecast (parts come from China: sea 3 months, air 1 month) ----------------
+ * burn = ytd_consumed / months * (1 + growth%).  Thresholds are checked against NET stock = on shelf + in transit,
+ * so nothing is ordered twice while a shipment is on its way.  Category and ship mode can be overridden per part. */
+var REORDER = { months: 11.1, growth: 0 };   // the app sets this from the shared setting 'reorderCfg'
+var PART_CATS = ['Wear & Physical', 'Electronic & Core', 'Reworked (410xxxx)', 'Donor / Ultra-Slow'];
+var SHIP_MODES = ['Sea Freight (3 mos)', 'Air Freight (1 mo)', 'Air / Donor Harvest', 'Rework / Refurbish'];
+var WEAR_RE = /\b(grip|throttle|blinker|fender|mudguard|tyre|tire|bearing|cover|kickstand|pad|sticker|screw|bolt|nut|washer|spring|mirror|bell|stand|brake|cable cover)s?\b/i;
+var ELEC_RE = /\b(iot|dashboard|charger|mainboard|controller|motor|display|lock|module|board|bms|sensor|cable|harness|light|lamp|led|battery|screen|speaker|antenna|gps|wire|wiring|converter)s?\b/i;
+function roundUp_(x) { return Math.ceil(x - 1e-9); }   // Excel ROUNDUP(x, 0) for x >= 0, without 3.0000001 -> 4
+function partCat_(p) {
+  if (PART_CATS.indexOf(p.part_category) >= 0) return p.part_category;
+  if (/^410/.test(String(p.ns_sku || '')) || /rework|refurb/i.test(p.name || '')) return PART_CATS[2];
+  if (p.material === 'ELECTRONIC' || p.material === 'CABLE') return PART_CATS[1];
+  if (p.material) return PART_CATS[0];
+  var n = String(p.name || '');
+  if (/^dashboard pad/i.test(n) || (WEAR_RE.test(n) && !/\b(controller|motor|display|iot|mainboard|charger)\b/i.test(n))) return PART_CATS[0];
+  return ELEC_RE.test(n) ? PART_CATS[1] : PART_CATS[0];
+}
+/** Everything the "Parts to order" view needs for one part.  onShelf = live stock in the app (all boxes and cartons). */
+function forecast_(p, onShelf, cfg) {
+  cfg = cfg || REORDER;
+  var months = Number(cfg.months) > 0 ? Number(cfg.months) : 11.1, growth = Number(cfg.growth) || 0;
+  var has = String(p.ytd_consumed == null ? '' : p.ytd_consumed).trim() !== '', ytd = has ? Math.max(0, Number(p.ytd_consumed) || 0) : 0;
+  var burn = ytd / months * (1 + growth / 100), cat = partCat_(p), elec = cat === PART_CATS[1], tier, mode, thr, qty;
+  if (cat === PART_CATS[2]) { tier = 'R'; mode = SHIP_MODES[3]; thr = roundUp_(burn * 1.5); qty = roundUp_(burn * 2); }
+  else if (cat !== PART_CATS[3] && burn >= 10) { tier = 'A'; mode = elec ? SHIP_MODES[1] : SHIP_MODES[0]; thr = roundUp_(burn * (elec ? 1.5 : 4)); qty = roundUp_(burn * (elec ? 2 : 5)); }
+  else if (cat !== PART_CATS[3] && burn >= 3) { tier = 'B'; mode = elec ? SHIP_MODES[1] : SHIP_MODES[0]; thr = roundUp_(burn * (elec ? 1.5 : 4)); qty = roundUp_(burn * (elec ? 2 : 4.5)); }
+  else if (cat !== PART_CATS[3] && burn >= 1) { tier = 'C'; mode = SHIP_MODES[1]; thr = Math.max(2, roundUp_(burn * 1.5)); qty = Math.max(3, roundUp_(burn * 2.5)); }
+  else { tier = 'D'; mode = SHIP_MODES[2]; thr = ytd >= 4 ? 1 : 0; qty = ytd >= 4 ? 2 : 1; if (cat !== PART_CATS[2]) cat = PART_CATS[3]; }
+  if (SHIP_MODES.indexOf(p.ship_mode) >= 0) mode = p.ship_mode;
+  var manual = String(p.reorder_at == null ? '' : p.reorder_at).trim(); if (manual !== '' && Number(manual) >= 0) thr = Math.floor(Number(manual));
+  var transit = Math.max(0, Math.round(Number(p.in_transit_stock) || 0)), net = Math.max(0, Number(onShelf) || 0) + transit;
+  var status = thr === 0 ? 'DONOR / ON-DEMAND' : net <= thr ? 'ORDER NOW' : net <= thr * 1.25 ? 'WATCH / LOW' : 'OK';
+  return { has: has, ytd: ytd, burn: burn, cat: cat, tier: tier, mode: mode, threshold: thr, orderQty: qty, transit: transit, net: net, status: status,
+    qty: status === 'ORDER NOW' ? Math.max(qty, thr + qty - net) : 0, manual: manual !== '' };
+}
+
 function reorderLevel_(part) {
   var v = String(part && part.reorder_at != null ? part.reorder_at : '').trim();
   if (v !== '' && Number(v) >= 0) return Math.floor(Number(v));
+  if (part && String(part.ytd_consumed == null ? '' : part.ytd_consumed).trim() !== '') return forecast_(part, 0).threshold;   // from real consumption
   return { A: 1, B: 3, C: 10 }[part && part.abc] || 3;
 }
 
@@ -291,6 +329,9 @@ Core.prototype.setReorder = function (p) {
 Core.prototype.savePart = function (p, who) {
   if (!/^(OK4|NB3|NB2|UNI)-(ELC|WHL|BDY|DRV|FST)-[A-Z0-9]+$/.test(p.sku || '')) fail_('SKU must look like OK4-ELC-CTRL');
   if (p.abc !== undefined && !/^[ABC]$/.test(p.abc)) fail_('ABC class must be A, B or C');
+  if (p.part_category !== undefined && p.part_category !== '' && PART_CATS.indexOf(p.part_category) < 0) fail_('Unknown part category');
+  if (p.ship_mode !== undefined && p.ship_mode !== '' && SHIP_MODES.indexOf(p.ship_mode) < 0) fail_('Unknown ship mode');
+  ['ytd_consumed', 'in_transit_stock'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '' && !(Number(p[k]) >= 0 && Number(p[k]) <= 1000000)) fail_(k === 'in_transit_stock' ? 'In transit must be 0 or more' : 'Consumed must be 0 or more'); });
   if (p.material !== undefined && !/^(|RUBBER|PLASTIC|METAL|ALUMINUM|STICKER|CABLE|ELECTRONIC|PLASTIC_RUBBER|PLASTIC_METAL)$/.test(p.material)) fail_('Pick one of the materials in the list');
   ['price_eur', 'weight_g'].forEach(function (k) {
     var okNum = k === 'price_eur' ? /^\s*\d+(?:[.,]\d+)?\s*(EUR|USD|AED)?\s*$/i.test(String(p[k])) : Number(p[k]) >= 0;   // a price may carry its currency: "10 USD"
@@ -300,7 +341,7 @@ Core.prototype.savePart = function (p, who) {
   if (ex && who && who.role !== 'supervisor') fail_(p.sku + ' already exists. Only a supervisor can change an existing part.', { code: 'ROLE' });
   if (ex) {
     var patch = {};
-    ['name', 'abc', 'ns_sku', 'notes', 'price_eur', 'weight_g', 'photo_id', 'hs_code', 'material'].forEach(function (k) { if (p[k] !== undefined) patch[k] = p[k]; });
+    ['name', 'abc', 'ns_sku', 'notes', 'price_eur', 'weight_g', 'photo_id', 'hs_code', 'material', 'ytd_consumed', 'part_category', 'ship_mode', 'in_transit_stock'].forEach(function (k) { if (p[k] !== undefined) patch[k] = p[k]; });
     this.s.update('Parts', ex, patch);
   } else {
     if (!p.name) fail_('Enter the part name');
@@ -390,6 +431,7 @@ var SETTING_CHECKS = {
         Array.isArray(x.files || []) && (x.files || []).length <= 10 && Array.isArray(x.fileOf || []);   // files = the original PDF / photos in Drive [{id, name, mime}]
     });
   },
+  reorderCfg: function (v) { return v && typeof v === 'object' && Number(v.months) >= 1 && Number(v.months) <= 36 && Number(v.growth) >= -90 && Number(v.growth) <= 500; },   // analysis months, fleet growth %
   countPlan: function (v) {
     var d = /^\d{4}-\d\d-\d\d$/;
     return v && typeof v === 'object' && { '1w': 1, '2w': 1, '1m': 1, '2m': 1, '3m': 1 }[v.cycleEvery] && d.test(v.cycleStart || '') &&
@@ -397,11 +439,44 @@ var SETTING_CHECKS = {
   }
 };
 /** A shared setting other than the map.  p = {key, value}  Supervisors only, known keys only. */
+/** Consumption export (NetSuite no. / tier code / name / qty) -> ytd_consumed per part.  Stock and in-transit are not touched.
+ *  Parts in the file but not in the catalogue are added (UNI model).  Parts with a value but missing from the file go to 0. */
+Core.prototype.importConsumption = function (p) {
+  var rows = (p.rows || []).slice(0, 3000), self = this, parts = this.s.rows('Parts'), byNs = {}, byTier = {}, seen = {}, matched = 0, created = [], zeroed = 0;
+  if (!rows.length) fail_('The file has no parts in it');
+  parts.forEach(function (r) { if (r.ns_sku) byNs[String(r.ns_sku).trim()] = r; if (r.tier_code) byTier[String(r.tier_code).trim().toUpperCase()] = r; });
+  rows.forEach(function (x) {
+    var ns = String(x.ns || '').replace(/\D/g, ''), tier = String(x.tier || '').trim().toUpperCase(), q = Math.max(0, Math.round(num_(x.qty)));
+    var part = byNs[ns] || (tier && byTier[tier]);
+    if (!part) {
+      if (!ns) return;
+      var name = String(x.name || '').trim().slice(0, 120) || ('Part ' + ns), sku = 'UNI-' + (ELEC_RE.test(name) ? 'ELC' : 'BDY') + '-N' + ns;
+      part = self.findPart_(sku);
+      if (!part) { self.s.append('Parts', { sku: sku, name: name, model: 'UNI', system: sku.slice(4, 7), abc: 'C', ns_sku: ns, tier_code: tier, unit: 'pcs', notes: 'Added from a consumption import', photo_id: ns }); part = self.findPart_(sku); created.push(name); }
+      byNs[ns] = part;
+    } else matched++;
+    seen[part.sku] = (seen[part.sku] || 0) + q;
+  });
+  Object.keys(seen).forEach(function (sku) { var r = self.findPart_(sku); if (String(r.ytd_consumed) !== String(seen[sku])) self.s.update('Parts', r, { ytd_consumed: String(seen[sku]) }); });
+  this.s.rows('Parts').forEach(function (r) { if (!seen[r.sku] && String(r.ytd_consumed || '') !== '' && String(r.ytd_consumed) !== '0') { self.s.update('Parts', r, { ytd_consumed: '0' }); zeroed++; } });
+  this.s.bump();
+  return { ok: true, matched: matched, created: created, zeroed: zeroed, parts: Object.keys(seen).length, version: this.s.version() };
+};
+
+/** A purchase order was placed: p.items = [{sku, qty}] go into in_transit_stock (taken off again when the shipment is received). */
+Core.prototype.placeOrder = function (p) {
+  var self = this, items = (p.items || []).slice(0, 1000), n = 0;
+  items.forEach(function (x) { if (!self.findPart_(String(x.sku || '').toUpperCase())) fail_('Unknown SKU ' + x.sku); if (!(Math.round(num_(x.qty)) > 0)) fail_('Quantity must be 1 or more'); });
+  items.forEach(function (x) { var r = self.findPart_(String(x.sku).toUpperCase()); self.s.update('Parts', r, { in_transit_stock: String(Math.round(num_(r.in_transit_stock)) + Math.round(num_(x.qty))) }); n++; });
+  this.s.bump();
+  return { ok: true, parts: n, version: this.s.version() };
+};
+
 Core.prototype.saveSetting = function (p) {
   var check = SETTING_CHECKS[String(p.key || '')], v = p.value;
   if (!check) fail_('Unknown setting ' + p.key);
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
-  if (!check(v)) fail_(p.key === 'usdPerEur' ? 'The rate must be a number like 1.12' : p.key === 'incoming' ? 'The incoming invoice needs a date (and at most 6 pages)' : 'This count plan is not complete');
+  if (!check(v)) fail_(p.key === 'usdPerEur' ? 'The rate must be a number like 1.12' : p.key === 'incoming' ? 'The incoming invoice needs a date (and at most 6 pages)' : p.key === 'reorderCfg' ? 'Months must be 1 to 36 and growth -90% to 500%' : 'This count plan is not complete');
   return this.putSetting_(String(p.key), JSON.stringify(v), p.by);
 };
 
@@ -501,6 +576,8 @@ Core.prototype.receiveShipment = function (p) {
       var sku = String(l.sku).toUpperCase(), box = self.ensureBox_(loc, sku, 0);
       self.move({ id: p.id + '-' + ci + '-' + li, type: 'RECEIVE', loc: box.loc, sku: sku, qty: q, mechanic: p.mechanic, note: note + (p.supplier ? ' from ' + p.supplier : ''), device: p.device });
       n++; pcs += q;
+      var part = self.findPart_(sku), tr = part ? Math.round(num_(part.in_transit_stock)) : 0;   // it arrived: no longer in transit
+      if (tr > 0) self.s.update('Parts', part, { in_transit_stock: String(Math.max(0, tr - q)) });
     });
     self.boxRows_(loc).forEach(function (r) { self.s.update('Locations', r, { place: place, notes: note }); });
   });
@@ -610,6 +687,8 @@ Core.prototype.handle = function (op, p, who) {
     case 'markPrinted': return this.markPrinted(p);
     case 'saveMap': return this.saveMap(p);
     case 'saveSetting': return this.saveSetting(p);
+    case 'importConsumption': return this.importConsumption(p);
+    case 'placeOrder': return this.placeOrder(p);
     case 'setPlace': return this.setPlace(p);
     case 'deleteBox': return this.deleteBox(p);
     case 'history': return this.history(p);

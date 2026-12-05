@@ -13,13 +13,16 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.74 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.75 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
   function applyFx() {
     var row = ((snap && snap.settings) || []).filter(function (x) { return x.key === 'usdPerEur'; })[0], v = row ? Number(row.value) : Number(localStorage.getItem('inv.usdPerEur') || 0);   // shared setting, or this device until the backend knows it
     if (v > 0.5 && v < 3) { USD_PER_EUR = v; AED_PER_EUR = USD_PER_EUR * AED_PER_USD; }
+    var rc = ((snap && snap.settings) || []).filter(function (x) { return x.key === 'reorderCfg'; })[0], rv = null;
+    try { rv = rc && JSON.parse(rc.value); } catch (e) { }
+    REORDER = rv && Number(rv.months) >= 1 ? { months: Number(rv.months), growth: Number(rv.growth) || 0, imported: rv.imported || '' } : { months: 11.1, growth: 0, imported: '' };
     if ($('fxRate') && document.activeElement !== $('fxRate')) $('fxRate').value = USD_PER_EUR;
     if ($('fxAed')) $('fxAed').textContent = '1 € = $ ' + USD_PER_EUR.toFixed(4) + ' = AED ' + AED_PER_EUR.toFixed(4) + ' (1 $ = AED ' + AED_PER_USD + ', fixed)';
   }
@@ -514,9 +517,128 @@
     if (current === 'ship') renderShip();
     if (current === 'auh') renderAuh();
     if (current === 'price') renderPrices();
+    if (current === 'reorder') renderReorder();
     if (current === 'used') renderUsed();
     if (current === 'setup') renderSetup();
     fillPhotos();
+  }
+
+  /* ---------------- 🧾 REORDER: forecast thresholds from real consumption (rules in core.js forecast_) ---------------- */
+  var ro = { status: 'ORDER NOW', mode: '', q: '' };
+  var RO_BADGE = { 'ORDER NOW': 'order', 'WATCH / LOW': 'watch', 'OK': 'ok', 'DONOR / ON-DEMAND': 'donor' };
+  function roRows() {
+    return snap.parts.filter(function (p) { return String(p.ytd_consumed == null ? '' : p.ytd_consumed).trim() !== ''; }).map(function (p) {
+      return { p: p, f: forecast_(p, stockOf(p.sku).total) };
+    }).sort(function (a, b) { return b.f.qty - a.f.qty || b.f.burn - a.f.burn; });
+  }
+  function roCsv(rows, name) {
+    var lines = [['NetSuite SKU', 'Tier code', 'Part', 'Model', 'Category', 'Tier', 'Burn / month', 'Used in period', 'On shelf', 'In transit', 'Net stock', 'Threshold', 'Standard order qty', 'Status', 'Qty to order', 'Ship mode'].join(',')];
+    rows.forEach(function (r) { var f = r.f; lines.push([r.p.ns_sku || '', r.p.tier_code || '', r.p.name, MODEL_TAG[r.p.model] || r.p.model, f.cat, f.tier, f.burn.toFixed(2), f.ytd, f.net - f.transit, f.transit, f.net, f.threshold, f.orderQty, f.status, f.qty, f.mode].map(csvQ).join(',')); });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = name + ' ' + today() + '.csv'; a.click();
+  }
+  function renderReorder() {
+    var all = roRows(), cfg = REORDER, cnt = {};
+    all.forEach(function (r) { cnt[r.f.status] = (cnt[r.f.status] || 0) + 1; });
+    var q = ro.q.toLowerCase(), rows = all.filter(function (r) {
+      return (!ro.status || r.f.status === ro.status) && (!ro.mode || r.f.mode === ro.mode) && (!q || (r.p.name + ' ' + (r.p.ns_sku || '') + ' ' + (r.p.tier_code || '')).toLowerCase().indexOf(q) >= 0);
+    });
+    var now = all.filter(function (r) { return r.f.status === 'ORDER NOW'; }), byMode = function (m) { return now.filter(function (r) { return r.f.mode === m; }); };
+    var h = '<div class="panel rocfg"><div class="rocfgrow"><label>Months in the data <input id="roMonths" type="number" step="0.01" min="1" max="36" value="' + cfg.months + '"></label>' +
+      '<label>Fleet growth % <input id="roGrowth" type="number" step="1" min="-90" max="500" value="' + cfg.growth + '"></label><button type="button" class="pvbtn" id="roCfgSave">Save</button>' +
+      '<button type="button" class="pvbtn" id="roImport">⬆ Import consumption (Excel / CSV)</button><input type="file" id="roFile" accept=".xlsx,.xls,.csv" hidden></div>' +
+      '<p class="hint">' + (all.length ? all.length + ' parts have consumption data' + (cfg.imported ? ' · imported ' + esc(cfg.imported) : '') + '. ' : 'No consumption yet: import your export (spare_part_name_and_sku, total_quantity_consumed). ') +
+      'Burn = used ÷ ' + cfg.months + ' months' + (cfg.growth ? ' × ' + (1 + cfg.growth / 100).toFixed(2) : '') + '. Thresholds compare <b>on shelf + in transit</b>.</p></div>';
+    h += '<div class="chips">' + [['ORDER NOW', '🔴 Order now'], ['WATCH / LOW', '🟠 Watch / low'], ['OK', '🟢 OK'], ['DONOR / ON-DEMAND', '⚪ Donor / on demand'], ['', 'All']].map(function (x) {
+      return '<button class="chip' + (ro.status === x[0] ? ' on' : '') + '" data-ros="' + x[0] + '">' + x[1] + ' (' + (x[0] ? cnt[x[0]] || 0 : all.length) + ')</button>'; }).join('') + '</div>';
+    h += '<div class="chips">' + [''].concat(SHIP_MODES).map(function (m) { return '<button class="chip' + (ro.mode === m ? ' on' : '') + '" data-rom="' + esc(m) + '">' + (m ? esc(m) : 'All ship modes') + '</button>'; }).join('') + '</div>';
+    h += '<div class="robar">' + [SHIP_MODES[0], SHIP_MODES[1]].map(function (m, i) { var L = byMode(m), pcs = L.reduce(function (a, r) { return a + r.f.qty; }, 0);
+      return '<div class="robox"><b>' + (i ? '✈ Air' : '🚢 Sea') + ' PO: ' + L.length + ' parts · ' + pcs + ' pcs</b><button type="button" class="pvbtn" data-rocsv="' + i + '"' + (L.length ? '' : ' disabled') + '>⬇ Export</button><button type="button" class="pvbtn ok" data-ropo="' + i + '"' + (L.length ? '' : ' disabled') + '>✓ Mark PO placed</button></div>'; }).join('') +
+      '<button type="button" class="pvbtn" id="roCsvAll">⬇ Export this list (' + rows.length + ')</button></div>';
+    h += '<input id="roQ" type="search" placeholder="Search part, NetSuite no. or tier code" value="' + esc(ro.q) + '" autocomplete="off">';
+    h += '<div class="tablewrap"><table class="rotable"><thead><tr><th>Part</th><th>Cat.</th><th>Tier</th><th class="n">Burn /mo</th><th class="n">Used</th><th class="n">Shelf</th><th class="n">Transit</th><th class="n">Net</th><th class="n">Threshold</th><th class="n">Std qty</th><th>Status</th><th class="n">To order</th><th>Ship mode</th></tr></thead><tbody>' +
+      rows.slice(0, 400).map(function (r) { var f = r.f, p = r.p;
+        return '<tr data-roe="' + esc(p.sku) + '"><td><b>' + esc(p.name) + '</b><br><small class="mono">' + esc(p.ns_sku || p.sku) + '</small></td><td><small>' + esc(f.cat) + (p.part_category ? ' ✎' : '') + '</small></td><td>' + f.tier + '</td><td class="n">' + f.burn.toFixed(1) + '</td><td class="n">' + f.ytd + '</td><td class="n">' + (f.net - f.transit) + '</td><td class="n">' + (f.transit || '') + '</td><td class="n"><b>' + f.net + '</b></td><td class="n">' + f.threshold + (f.manual ? ' ✎' : '') + '</td><td class="n">' + f.orderQty + '</td><td><span class="rst ' + RO_BADGE[f.status] + '">' + f.status + '</span></td><td class="n"><b>' + (f.qty || '') + '</b></td><td><small>' + esc(f.mode) + (p.ship_mode ? ' ✎' : '') + '</small></td></tr>';
+      }).join('') + '</tbody></table></div>' + (rows.length ? '' : '<p class="hint">Nothing here.</p>') + '<p class="hint">Tap a row to change its category, ship mode, threshold or in-transit qty (✎ = set by hand).</p>';
+    $('roBody').innerHTML = h;
+    $('roCfgSave').onclick = function () {
+      var v = { months: Number($('roMonths').value), growth: Number($('roGrowth').value) || 0, imported: cfg.imported || '' };
+      saveRoCfg(v, 'Saved: thresholds use ' + v.months + ' months' + (v.growth ? ', fleet growth ' + v.growth + '%' : ''));
+    };
+    $('roImport').onclick = function () { $('roFile').click(); };
+    $('roFile').onchange = function () { var f = this.files && this.files[0]; this.value = ''; if (f) roImportFile(f); };
+    qsa('[data-ros]').forEach(function (b) { b.onclick = function () { ro.status = b.dataset.ros; renderReorder(); }; });
+    qsa('[data-rom]').forEach(function (b) { b.onclick = function () { ro.mode = b.dataset.rom; renderReorder(); }; });
+    $('roQ').oninput = function () { ro.q = this.value; var pos = this.selectionStart; renderReorder(); $('roQ').focus(); try { $('roQ').setSelectionRange(pos, pos); } catch (e) { } };
+    qsa('[data-rocsv]').forEach(function (b) { b.onclick = function () { var m = SHIP_MODES[Number(b.dataset.rocsv)]; roCsv(byMode(m), (b.dataset.rocsv === '1' ? 'Air' : 'Sea') + ' Freight PO'); }; });
+    $('roCsvAll').onclick = function () { roCsv(rows, 'Reorder list'); };
+    qsa('[data-ropo]').forEach(function (b) { b.onclick = function () { roPlace(SHIP_MODES[Number(b.dataset.ropo)], byMode(SHIP_MODES[Number(b.dataset.ropo)])); }; });
+    qsa('[data-roe]').forEach(function (tr) { tr.onclick = function () { roEdit(P[tr.dataset.roe]); }; });
+  }
+  function saveRoCfg(v, msg) {
+    return api('saveSetting', { key: 'reorderCfg', value: JSON.stringify(v) }).then(function () {
+      var row = (snap.settings = snap.settings || []).filter(function (x) { return x.key === 'reorderCfg'; })[0];
+      if (row) row.value = JSON.stringify(v); else snap.settings.push({ key: 'reorderCfg', value: JSON.stringify(v) });
+      applyFx(); if (msg) toast(msg, 'good'); renderAll();
+    }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
+  }
+  function roPlace(mode, L) {
+    var pcs = L.reduce(function (a, r) { return a + r.f.qty; }, 0);
+    modal('<h3>✓ ' + esc(mode) + ' PO placed?</h3><p>' + L.length + ' parts, ' + pcs + ' pcs go into <b>in transit</b>. They come off again when you receive the shipment.</p><div class="nphlist">' +
+      L.map(function (r) { return '<div class="item"><span class="grow">' + esc(r.p.name) + ' <small class="mono">' + esc(r.p.ns_sku || '') + '</small></span><b>' + r.f.qty + '</b></div>'; }).join('') +
+      '</div><div class="btns"><button class="big" data-x="close">Cancel</button><button class="big ok" id="roPoOk">✓ Placed</button></div>');
+    $('roPoOk').onclick = function () {
+      var items = L.map(function (r) { return { sku: r.p.sku, qty: r.f.qty }; });
+      api('placeOrder', { items: items }).then(function () {
+        items.forEach(function (x) { P[x.sku].in_transit_stock = String((Number(P[x.sku].in_transit_stock) || 0) + x.qty); });
+        closeModal(); toast(items.length + ' parts now in transit (' + esc(mode) + ')', 'good'); renderAll();
+      }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
+    };
+  }
+  function roEdit(p) {
+    if (!p) return; var f = forecast_(p, stockOf(p.sku).total);
+    var sel = function (id, list, cur) { return '<select id="' + id + '"><option value="">Automatic</option>' + list.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>'; };
+    modal('<h3>' + esc(p.name) + '</h3><p class="hint">Used ' + f.ytd + ' in the period · burn ' + f.burn.toFixed(2) + ' / month · tier ' + f.tier + '</p>' +
+      '<label class="lbl">Category</label>' + sel('roCat', PART_CATS, p.part_category) + '<label class="lbl">Ship mode</label>' + sel('roMode', SHIP_MODES, p.ship_mode) +
+      '<label class="lbl">Reorder threshold (empty = from the rules: ' + forecast_(Object.assign({}, p, { reorder_at: '' }), 0).threshold + ')</label><input id="roThr" type="number" min="0" inputmode="numeric" value="' + esc(p.reorder_at || '') + '">' +
+      '<label class="lbl">In transit (on an open PO)</label><input id="roTr" type="number" min="0" inputmode="numeric" value="' + (Number(p.in_transit_stock) || 0) + '">' +
+      '<div class="btns"><button class="big" data-x="close">Cancel</button><button class="big ok" id="roEdOk">Save</button></div>');
+    $('roEdOk').onclick = function () {
+      var patch = { sku: p.sku, part_category: $('roCat').value, ship_mode: $('roMode').value, in_transit_stock: String(Math.max(0, Math.round(Number($('roTr').value) || 0))) }, thr = $('roThr').value.trim();
+      api('savePart', patch).then(function () { return String(p.reorder_at || '') === thr ? null : api('setReorder', { sku: p.sku, level: thr === '' ? '' : Math.max(0, Math.round(Number(thr))) }); }).then(function () {
+        p.part_category = patch.part_category; p.ship_mode = patch.ship_mode; p.in_transit_stock = patch.in_transit_stock; p.reorder_at = thr === '' ? '' : String(Math.max(0, Math.round(Number(thr))));
+        closeModal(); toast('Saved ' + p.name, 'good'); renderAll();
+      }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
+    };
+  }
+  /** Consumption export -> [{ns, tier, name, qty}].  Names look like "4001250 (SP.SC0269) - Handle Grip - Left". */
+  function roParse(table) {
+    var head = (table[0] || []).map(function (x) { return String(x || '').toLowerCase(); });
+    var ci = head.findIndex(function (x) { return /name|sku|part/.test(x); }), cq = head.findIndex(function (x) { return /consum|quantity|qty/.test(x); });
+    if (ci < 0 || cq < 0) return null;
+    return table.slice(1).map(function (r) {
+      var t = String(r[ci] || '').trim(), m = /^\s*(\d{5,})\s*(?:\(([^)]*)\))?\s*-?\s*(.*)$/.exec(t);
+      return m ? { ns: m[1], tier: (m[2] || '').trim(), name: m[3].trim(), qty: Number(r[cq]) || 0 } : null;
+    }).filter(Boolean);
+  }
+  function roImportFile(file) {
+    loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js').then(function () { return file.arrayBuffer(); }).then(function (buf) {
+      var X = window.XLSX, wb = X.read(buf, { type: 'array' }), rows = roParse(X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true }));
+      if (!rows || !rows.length) return toast('No parts found. The file needs a part name/SKU column and a quantity consumed column.', 'bad');
+      var known = {}; snap.parts.forEach(function (p) { if (p.ns_sku) known[String(p.ns_sku)] = 1; if (p.tier_code) known[String(p.tier_code).toUpperCase()] = 1; });
+      var fresh = rows.filter(function (x) { return !known[x.ns] && !known[x.tier.toUpperCase()]; }), pcs = rows.reduce(function (a, x) { return a + x.qty; }, 0);
+      modal('<h3>⬆ Import consumption</h3><p><b>' + rows.length + '</b> parts · <b>' + pcs + '</b> pcs used, from <b>' + esc(file.name) + '</b>.</p>' +
+        '<label class="lbl">How many months does this file cover?</label><input id="roImpMonths" type="number" step="0.01" min="1" max="36" value="' + REORDER.months + '">' +
+        (fresh.length ? '<p class="hint">' + fresh.length + ' are not in the parts list yet and will be added: ' + esc(fresh.slice(0, 6).map(function (x) { return x.name; }).join(', ')) + (fresh.length > 6 ? '…' : '') + '</p>' : '') +
+        '<p class="hint">Stock on the shelf and in transit are not changed. Parts not in this file go to 0 used.</p><div class="btns"><button class="big" data-x="close">Cancel</button><button class="big ok" id="roImpOk">Import</button></div>');
+      $('roImpOk').onclick = function () {
+        var months = Number($('roImpMonths').value); if (!(months >= 1 && months <= 36)) return toast('Months must be 1 to 36', 'bad');
+        $('roImpOk').disabled = true; $('roImpOk').textContent = 'Importing…';
+        api('importConsumption', { rows: rows }).then(function (r) {
+          closeModal(); toast('Imported: ' + r.parts + ' parts' + (r.created.length ? ', ' + r.created.length + ' new' : '') + (r.zeroed ? ', ' + r.zeroed + ' set to 0' : ''), 'good');
+          return saveRoCfg({ months: months, growth: REORDER.growth, imported: today() + ' · ' + file.name.slice(0, 60) }).then(refresh);
+        }).catch(function (e) { $('roImpOk').disabled = false; $('roImpOk').textContent = 'Import'; toast(e.business ? e.message : 'Import needs a connection. Try again.', 'bad'); });
+      };
+    }).catch(function () { toast('That file could not be read', 'bad'); });
   }
 
   /* ---------------- scanning ---------------- */
@@ -833,12 +955,17 @@
   var CODE_MODEL = { NB2: 'A200', NB3: 'C1', OK4: 'OK', UNI: 'UNI' };   // first part of a box code
   function kindTag(k) { return '<span class="ktag ' + KIND[k].cls + '"><i></i>' + KIND[k].name + '</span>'; }
 
+  function lowOf(p, total, nLocs) {   // with consumption data: the forecast (net = shelf + in transit); otherwise the old order level
+    if (!p) return false;
+    if (String(p.ytd_consumed == null ? '' : p.ytd_consumed).trim() !== '') return forecast_(p, total).status === 'ORDER NOW';
+    return nLocs > 0 && total <= reorderLevel_(p);
+  }
   function stockOf(sku) {
     var locs = (BY[sku] || []).slice().sort(function (a, b) { return num(b.qty) - num(a.qty); });
     var total = locs.reduce(function (a, l) { return a + num(l.qty); }, 0);
     var bins = locs.filter(function (l) { return l.type === 'BIN'; });
     var min = bins.reduce(function (a, l) { return a + num(l.min); }, 0);
-    return { locs: locs, total: total, low: locs.length > 0 && total <= reorderLevel_(P[sku]) };
+    return { locs: locs, total: total, low: lowOf(P[sku], total, locs.length) };
   }
   function codeOf(p) { return p.ns_sku || (/Catalogue code (\S+)/.exec(p.notes || '') || [])[1] || p.sku; }
   /** A part belongs to a model when it is that model's part, or a shared part that fits it (e.g. brake levers C1 + A200). */
@@ -2467,7 +2594,7 @@
       var cartons = locs.filter(function (l) { return l.type === 'CARTON' || isCarton_(l.loc); }), ctQty = 0, auhQty = 0;
       cartons.forEach(function (l) { var q = num(l.qty); ctQty += q; if (siteOf(l.loc).site === 'AUH') auhQty += q; });
       var total = binQty + toteQty + ctQty, min = reorderLevel_(p), pr = price(p);
-      return { p: p, bins: bins, totes: totes, cartons: cartons, binQty: binQty, toteQty: toteQty, ctQty: ctQty, auhQty: auhQty, dxbQty: total - auhQty, total: total, pr: pr, min: min, low: locs.length > 0 && total <= min,
+      return { p: p, bins: bins, totes: totes, cartons: cartons, binQty: binQty, toteQty: toteQty, ctQty: ctQty, auhQty: auhQty, dxbQty: total - auhQty, total: total, pr: pr, min: min, low: lowOf(p, total, locs.length),
         value: pr == null ? null : pr * total };
     });
   }

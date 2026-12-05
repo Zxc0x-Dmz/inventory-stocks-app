@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.74">
+<link rel="stylesheet" href="style.css?v=3.75">
 </head>
 <body>
 <header class="top">
@@ -33,6 +33,7 @@
   <button data-tab="auh"><span>🏭</span>Abu Dhabi</button>
   <button data-tab="stock"><span>☰</span>Stock</button>
   <button data-tab="price" class="sup-only"><span>💶</span>Prices</button>
+  <button data-tab="reorder" class="sup-only"><span>🧾</span>Reorder</button>
   <button data-tab="used" class="sup-only"><span>📋</span>Used</button>
   <button data-tab="count"><span>✓</span>Count<i class="tbadge" id="countBadge" hidden></i></button>
   <button data-tab="labels"><span>▤</span>Labels</button>
@@ -148,6 +149,9 @@
       <button id="rsGo" class="big go">Move stock</button>
     </div>
   </section>
+
+  <!-- REORDER: thresholds and order quantities from real consumption (supervisors) -->
+  <section id="tab-reorder" class="tab"><div id="roBody"></div></section>
 
   <!-- PRICES: every part's unit price, searchable, changed in place (supervisors) -->
   <section id="tab-price" class="tab">
@@ -442,9 +446,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.74"></script>
-<script src="demo-seed.js?v=3.74"></script>
-<script src="walk3d.js?v=3.74"></script>
-<script src="app.js?v=3.74"></script>
+<script src="core.js?v=3.75"></script>
+<script src="demo-seed.js?v=3.75"></script>
+<script src="walk3d.js?v=3.75"></script>
+<script src="app.js?v=3.75"></script>
 </body>
 </html>
