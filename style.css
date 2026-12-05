@@ -1342,3 +1342,7 @@ html.dark .inccard.late .incbadge { background: #3a1616; }
 .pd-mat { grid-column: 1 / -1; }
 .matchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .matchips .chip { font-size: 13px; }
+
+/* 3.68 no-material list: chips under each part */
+.matrow { align-items: flex-start; }
+.linkbtn { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 0; width: auto; }

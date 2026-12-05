@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.67 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.68 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -621,7 +621,7 @@
   }
 
   /* ---------------- 🔔 notices: one bell in the top bar, a pop-up with every notice (like Facebook) ---------------- */
-  var BELL_IDS = ['orderBanner', 'labelBanner', 'placeBanner', 'priceBanner', 'photoBanner', 'emptyBanner'];
+  var BELL_IDS = ['orderBanner', 'labelBanner', 'placeBanner', 'priceBanner', 'photoBanner', 'matBanner', 'emptyBanner'];
   function bellClose() { if ($('bellPanel')) $('bellPanel').classList.add('hidden'); }
   function bellCount() {
     var n = 0; BELL_IDS.forEach(function (id) { var el = $(id); if (el && el.firstElementChild && !el.querySelector('.ok')) n++; });
@@ -1016,8 +1016,29 @@
       qsa('#modalBody [data-nph]').forEach(function (b) { b.onclick = function () { var sku = b.dataset.nph; closeModal(); openPart(sku); }; });
     };
   }
+  function setMaterial(p, v) {   // supervisors; '' clears it
+    return api('savePart', { sku: p.sku, material: v }).then(function () { p.material = v; toast(p.name + ': ' + (v ? matName(p).toLowerCase() : 'no material'), 'good'); })
+      .catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); throw e; });
+  }
+  function noMatParts() { return partRows().filter(function (r) { return !r.p.unknown && r.total > 0 && !MATERIALS[r.p.material]; }).sort(function (a, b) { return b.total - a.total || a.p.name.localeCompare(b.p.name); }); }
+  function renderMatBanner() {   // in stock, no material yet: pick it right in the list
+    var L = isSup() ? noMatParts() : [], n = L.length;
+    $('matBanner').innerHTML = n ? '<button type="button" class="orderbar photobar" id="matBar"><b>🧱 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no material</b><span>rubber, plastic, metal or aluminum · makes search easier</span><i>See list ›</i></button>' : '';
+    if (!n) return;
+    $('matBar').onclick = function () {
+      modal('<h3>🧱 In stock, no material (<span id="matLeft">' + n + '</span>)</h3><p class="hint">Tap the material under each part. Tap the name to open the part.</p><div class="nphlist">' + L.map(function (r) {
+        return '<div class="item matrow" data-mrow="' + esc(r.p.sku) + '"><span class="swatch sw-' + esc(r.p.model) + '"></span><span class="grow"><button type="button" class="linkbtn" data-nph="' + esc(r.p.sku) + '"><b>' + esc(r.p.name) + '</b></button><small class="mono"> ' + esc(codeOf(r.p)) + '</small><br><small>' + r.total + ' in stock · ' + esc(MODEL_TAG[r.p.model] || r.p.model) + '</small>' +
+          '<span class="matchips">' + Object.keys(MATERIALS).map(function (k) { return '<button type="button" class="chip" data-mset="' + k + '">' + MATERIALS[k] + '</button>'; }).join('') + '</span></span></div>';
+      }).join('') + '</div><div class="btns"><button class="big" data-x="close">Close</button></div>');
+      qsa('#modalBody [data-nph]').forEach(function (b) { b.onclick = function () { var sku = b.dataset.nph; closeModal(); openPart(sku); }; });
+      qsa('#modalBody [data-mset]').forEach(function (b) { b.onclick = function () {
+        var row = b.closest('[data-mrow]'), p = P[row.dataset.mrow]; row.style.opacity = .5;
+        setMaterial(p, b.dataset.mset).then(function () { row.remove(); $('matLeft').textContent = qsa('#modalBody [data-mrow]').length; renderMatBanner(); bellCount(); }, function () { row.style.opacity = ''; });
+      }; });
+    };
+  }
   function renderPriceBanner() {
-    renderPhotoBanner();
+    renderPhotoBanner(); renderMatBanner();
     var n = isSup() ? noPriceParts().length : 0, nAll = isSup() ? noPriceParts(true).length : 0, html = !n && nAll ? '<button type="button" class="orderbar pricebar ok" data-npl="0"><b>💶 All parts in stock have a price</b><span>' + nAll + ' catalogue part' + (nAll > 1 ? 's' : '') + ' without one (none in stock)</span><i>Prices ›</i></button>' : n ? '<button type="button" class="orderbar pricebar" data-npl="1"><b>💶 ' + n + ' part' + (n > 1 ? 's' : '') + ' in stock ha' + (n > 1 ? 've' : 's') + ' no price</b><span>they are not in the stock value</span><i>See list ›</i></button>' : '';
     ['priceBanner', 'priceBanner2'].forEach(function (id) { if ($(id)) $(id).innerHTML = html; });
     qsa('[data-npl]').forEach(function (b) { b.onclick = function () { if (b.dataset.npl === '0') { $('prNone').checked = true; $('prStock').checked = false; prLimit = 80; showTab('price'); } else openPrices(true); }; });
@@ -2086,10 +2107,7 @@
     qsa('#modalBody [data-cam]').forEach(function (b) { b.onclick = function () { openCam(b.dataset.cam); }; });
     if ($('photoCam')) $('photoCam').onclick = function () { $('photoCamPick').click(); };    // opens the camera straight away
     qsa('[data-mat]').forEach(function (b) { b.onclick = function () {   // tap again to clear
-      var v = p.material === b.dataset.mat ? '' : b.dataset.mat;
-      api('savePart', { sku: p.sku, material: v }).then(function () {
-        p.material = v; toast(p.name + ': ' + (v ? matName(p).toLowerCase() : 'no material'), 'good'); renderPart(); renderAll();
-      }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
+      setMaterial(p, p.material === b.dataset.mat ? '' : b.dataset.mat).then(function () { renderPart(); renderAll(); }, function () { });
     }; });
     $('ordSave').onclick = function () {
       var v = Math.max(0, Math.round(num($('ordLevel').value)));
