@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.70 (2026-12-05)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.71 (2026-12-05)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -4993,6 +4993,8 @@
     })() : '';
     // nothing is ticked for you, and ticks stay when you switch racks: tick 1 on R01, 2 on R05 ... and print them together
     qsa('#lbRackPick [data-lbr]').forEach(function (b) { b.onclick = function () { lbRack = b.dataset.lbr; renderLabels(); }; });
+    var lbRow = document.querySelector('#lbRackPick .rsrow'), lbOn = lbRow && lbRow.querySelector('.rs.on');   // keep the chosen rack in view (the row is rebuilt on every tap)
+    if (lbOn) lbRow.scrollLeft += lbOn.getBoundingClientRect().left - lbRow.getBoundingClientRect().left - (lbRow.clientWidth - lbOn.offsetWidth) / 2;
     if (rkb) { var tk = Object.keys(lbSel).filter(function (k) { return lbSel[k] && BOXES[k]; }), here = rkboxPool().map(function (x) { return x.loc; }), other = tk.filter(function (k) { return here.indexOf(k) < 0; });
       if (other.length) $('lbRackPick').insertAdjacentHTML('beforeend', '<p class="hint">☑ Also ticked on other racks: <b class="mono">' + other.map(esc).join(', ') + '</b> <button type="button" class="pvbtn" id="lbClrAll">Untick all</button></p>');
       if ($('lbClrAll')) $('lbClrAll').onclick = function () { lbSel = {}; renderLabels(); }; }
