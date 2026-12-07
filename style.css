@@ -183,7 +183,7 @@ td.mono { white-space: nowrap; }
 body:not(.sup) #tabs button:not([data-tab="take"]):not([data-tab="boxes"]):not([data-tab="map"]):not([data-tab="racks"]):not([data-tab="stock"]):not([data-tab="setup"]) { display: none; }
 /* mechanics: look and take out only (the server refuses the rest anyway) */
 body:not(.sup) #packOpen, body:not(.sup) .photobtns, body:not(.sup) #doAdd, body:not(.sup) #doAuh, body:not(.sup) details.more, body:not(.sup) details.ordlvl,
-body:not(.sup) #doPlace, body:not(.sup) #doKind, body:not(.sup) .rkedbtn, body:not(.sup) .rkmv, body:not(.sup) .bxbtns, body:not(.sup) #spMove, body:not(.sup) #boxNoStk, body:not(.sup) [data-place] { display: none !important; }
+body:not(.sup) #doPlace, body:not(.sup) #doKind, body:not(.sup) .rkedbtn, body:not(.sup) .rkmv, body:not(.sup) .bxbtns, body:not(.sup) #spMove, body:not(.sup) #boxNoStk, body:not(.sup) [data-place], body:not(.sup) .stkbar { display: none !important; }
 body:not(.sup) .sup-only { display: none !important; }
 @media (max-width: 700px) {
   body:not(.sup) .tabs { position: fixed; top: auto; bottom: 0; left: 0; right: 0; z-index: 30; border-bottom: 0; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: 0 -2px 10px rgba(0,0,0,.06); }
