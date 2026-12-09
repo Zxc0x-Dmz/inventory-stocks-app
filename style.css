@@ -481,6 +481,19 @@ body.sup .sup-hide { display: none !important; }
 .page.land { page: land; }
 @media print { .page.land { width: 297mm; height: 210mm; } }
 .pvpages .page.land { width: 297mm; height: 210mm; }
+@page roll { size: 50mm 30mm; margin: 0; }
+.page.roll { page: roll; display: grid; }
+@media print { .page.roll { width: 50mm; height: 30mm; } }
+.pvpages .page.roll { width: 50mm; height: 30mm; }
+.pvpages:has(.page.roll) { width: 50mm; }
+.roll .lab { margin: .8mm; border-width: .8mm; }
+.roll .lab .lh { font-size: 6.5pt; padding: .3mm 1.2mm; }
+.roll .lab .lb { padding: .6mm 1.2mm .8mm; gap: 1.2mm; }
+.roll .lab .lsku { font-size: 7pt; }
+.roll .lab .lname { font-size: 6pt; max-height: 2.3em; }
+.roll .lab .lloc { font-size: 8.5pt; white-space: nowrap; }
+.roll .lab .lrack { display: none; }   /* the box code already says rack, shelf and box */
+.roll .lab .lt { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
 .pvpages:has(.page.land) { width: 297mm; }
 .tote { margin: 4mm; border-width: 1.6mm; border-radius: 3mm; }
 .tote .lh { font-size: 10pt; padding: 1.2mm 3mm; }

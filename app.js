@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.80 (2026-12-07)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.81 (2026-12-09)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -5024,7 +5024,9 @@
   var lbMode = 'BIN', lbSel = {};
   if ($('labelMix')) { $('labelMix').checked = localStorage.getItem('inv.labelMix') !== '0'; $('labelMix').onchange = function () { localStorage.setItem('inv.labelMix', this.checked ? '1' : '0'); }; }
   if ($('labelEdge')) { $('labelEdge').value = localStorage.getItem('inv.labelEdge') || '4'; $('labelEdge').onchange = function () { localStorage.setItem('inv.labelEdge', this.value); }; }
-  var LAYOUTS = { '3x8': [3, 8, 70, 37], '3x7': [3, 7, 70, 42.3], '2x7': [2, 7, 99.1, 38.1], '2x4': [2, 4, 99.1, 67.7] };
+  var LAYOUTS = { '3x8': [3, 8, 70, 37], '3x7': [3, 7, 70, 42.3], '2x7': [2, 7, 99.1, 38.1], '2x4': [2, 4, 99.1, 67.7], roll: [1, 1, 50, 30] };   // roll: small USB label printer, one sticker per label
+  $('labelLayout').value = localStorage.getItem('inv.labelLayout') || '3x8'; if (!$('labelLayout').value) $('labelLayout').value = '3x8';
+  $('labelLayout').addEventListener('change', function () { localStorage.setItem('inv.labelLayout', this.value); });
   qsa('#labelSeg button').forEach(function (b) {
     b.onclick = function () { lbMode = b.dataset.lb; lbSel = {}; $('labelSearch').value = ''; $('labelNew').checked = false; $('labelAll').checked = false; qsa('#labelSeg button').forEach(function (x) { x.classList.toggle('on', x === b); }); renderLabels(); };
   });
@@ -5068,7 +5070,7 @@
   function previewPart(sku) {
     var p = P[sku]; if (!p) return;
     var L4 = LAYOUTS[$('labelLayout').value], w = L4[2], h = L4[3];
-    modal('<h3 class="formtitle">' + esc(p.name) + ' · part label</h3><div class="pvwrap one"><div class="pvone" style="width:' + w + 'mm;height:' + h + 'mm">' + partLabel(p) + '</div></div>' +
+    modal('<h3 class="formtitle">' + esc(p.name) + ' · part label</h3><div class="pvwrap one"><div class="pvone' + (L4 === LAYOUTS.roll ? ' roll' : '') + '" style="width:' + w + 'mm;height:' + h + 'mm">' + partLabel(p) + '</div></div>' +
       '<p class="hint">Real size ' + w + ' × ' + h + ' mm (' + esc($('labelLayout').selectedOptions[0].textContent) + '), shown bigger. Scanning the barcode opens this part.</p>' +
       '<div class="btns"><button type="button" class="big" data-x="close">Close</button><button type="button" class="big go" data-x="stay" id="ppPrint">Print this one</button></div>');
     $('ppPrint').onclick = function () { closeModal(); lbSel = {}; lbSel[p.sku] = true; $('labelPrint').onclick(); };
@@ -5314,7 +5316,7 @@
     document.documentElement.style.setProperty('--edge', (Number(localStorage.getItem('inv.labelEdge') || 4)) + 'mm');
     if (kind === 'RKBOX') {
       var bins = chosen.filter(function (b) { return b.type !== 'TOTE'; }), totes = chosen.filter(function (b) { return b.type === 'TOTE'; });
-      if (localStorage.getItem('inv.labelMix') === '0' || !bins.length || !totes.length) return labelPages('BIN', bins) + labelPages('TOTE', totes);
+      if (localStorage.getItem('inv.labelMix') === '0' || $('labelLayout').value === 'roll' || !bins.length || !totes.length) return labelPages('BIN', bins) + labelPages('TOTE', totes);
       // ♻ save paper: the white box labels first; the small bin labels go into the free quarters of their last page, the rest on bin sheets
       var Lm = LAYOUTS[$('labelLayout').value] || LAYOUTS['3x8'], bw = Lm[2], bh = Lm[3], fc = Math.max(1, Math.floor(148.5 / bw)), fr = Math.max(1, Math.floor(105 / bh)), perQ = fc * fr;
       var full = Math.floor(totes.length / 4) * 4, out = full ? labelPages('TOTE', totes.slice(0, full)) : '', last = totes.slice(full), bi = 0;
@@ -5330,6 +5332,7 @@
     }
     if (kind === 'BIN' || kind === 'PART') {
       var L4 = LAYOUTS[$('labelLayout').value], cols = L4[0], rows = L4[1], w = L4[2], h = L4[3], per = cols * rows;
+      if ($('labelLayout').value === 'roll') return chosen.map(function (r) { return '<div class="page roll">' + (kind === 'PART' ? partLabel(r.part) : binLabel(r)) + '</div>'; }).join('');
       var padT = Math.max(0, (297 - rows * h) / 2), padL = Math.max(0, (210 - cols * w) / 2);
       for (var i = 0; i < chosen.length; i += per) {
         html += '<div class="page" style="padding:' + padT + 'mm ' + padL + 'mm;grid-template-columns:repeat(' + cols + ',' + w + 'mm);grid-template-rows:repeat(' + rows + ',' + h + 'mm)">' +
@@ -5803,7 +5806,7 @@
     var kind = b.type === 'TOTE' ? 'TOTE' : 'BIN';
     withQr().then(function () {
       var L4 = LAYOUTS[$('labelLayout').value], w = kind === 'BIN' ? L4[2] : 148.5, h = kind === 'BIN' ? L4[3] : 105;
-      modal('<h3 class="formtitle mono">' + esc(b.loc) + ' · sticker</h3><div class="pvwrap one"><div class="pvone" style="width:' + w + 'mm;height:' + h + 'mm">' + (kind === 'BIN' ? binLabel(b) : toteLabel(b)) + '</div></div>' +
+      modal('<h3 class="formtitle mono">' + esc(b.loc) + ' · sticker</h3><div class="pvwrap one"><div class="pvone' + (kind === 'BIN' && L4 === LAYOUTS.roll ? ' roll' : '') + '" style="width:' + w + 'mm;height:' + h + 'mm">' + (kind === 'BIN' ? binLabel(b) : toteLabel(b)) + '</div></div>' +
         '<p class="hint">' + (kind === 'BIN' ? 'Real size ' + w + ' × ' + h + ' mm (' + esc($('labelLayout').selectedOptions[0].textContent) + '), shown bigger.' : 'White box label: 148.5 × 105 mm, 4 per A4 landscape sheet.') + '</p>' +
         '<div class="btns"><button type="button" class="big" data-x="close">Close</button><button type="button" class="big go" data-x="stay" id="pvOnePrint">Print this one</button></div>');
       $('pvOnePrint').onclick = function () {
