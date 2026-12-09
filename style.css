@@ -481,9 +481,9 @@ body.sup .sup-hide { display: none !important; }
 .page.land { page: land; }
 @media print { .page.land { width: 297mm; height: 210mm; } }
 .pvpages .page.land { width: 297mm; height: 210mm; }
-@page roll { size: 50mm 30mm; margin: 0; }
+@page roll { size: auto; margin: 0; }   /* auto: use the label printer's own 50x30 paper; a forced 50x30 size made the driver turn it sideways */
 .page.roll { page: roll; display: grid; }
-@media print { .page.roll { width: 50mm; height: 30mm; } }
+@media print { .page.roll { width: 50mm; height: 30mm; margin: 0 auto; } }
 .pvpages .page.roll { width: 50mm; height: 30mm; }
 .pvpages:has(.page.roll) { width: 50mm; }
 .roll .lab { margin: .8mm; border-width: .8mm; }
