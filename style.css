@@ -487,11 +487,16 @@ body.sup .sup-hide { display: none !important; }
 .pvpages .page.roll { width: 50mm; height: 30mm; }
 .pvpages:has(.page.roll) { width: 50mm; }
 .roll .lab { margin: .8mm; border-width: .8mm; }
-.roll .lab .lh { font-size: 6.5pt; padding: .3mm 1.2mm; }
+/* thermal label printer: colour comes out as a fuzzy grey dot pattern, so pure black and white with bigger, bolder text */
+.roll .lab, .roll .lab.plab { border-color: #000 !important; }
+.roll .lab .lh { font-size: 8pt; font-weight: 800; padding: .3mm 1.2mm; background: #000 !important; color: #fff !important; border: 0 !important; }
 .roll .lab .lb { padding: .6mm 1.2mm .8mm; gap: 1.2mm; }
-.roll .lab .lsku { font-size: 7pt; }
-.roll .lab .lname { font-size: 6pt; max-height: 2.3em; }
-.roll .lab .lloc { font-size: 8.5pt; white-space: nowrap; }
+.roll .lab .lsku { font-size: 9pt; font-weight: 800; }
+.roll .lab .lname { font-size: 7.5pt; font-weight: 700; line-height: 1.1; max-height: 2.2em; }
+.roll .lab .lloc { font-size: 10pt; font-weight: 900; letter-spacing: -.2px; white-space: nowrap; }
+.roll .lab.plab .pm { background: #000 !important; border-color: #000 !important; color: #fff !important; }
+.roll .lab.plab .pn { font-size: 10pt; }
+.roll .lab.plab .ps { font-size: 11pt; font-weight: 800; }
 .roll .lab .lrack { display: none; }   /* the box code already says rack, shelf and box */
 .roll .lab .lt { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
 .pvpages:has(.page.land) { width: 297mm; }
