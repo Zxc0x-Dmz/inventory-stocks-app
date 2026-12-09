@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.81 (2026-12-09)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.82 (2026-12-09)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -5153,6 +5153,7 @@
     $('labelNew').parentNode.style.display = lbMode === 'RACK' || rkb ? 'none' : '';
     $('labelLayout').style.display = lbMode === 'BIN' || lbMode === 'PART' || rkb ? '' : 'none';
     $('labelEdge').style.display = $('labelLayout').style.display;
+    $('labelRoll').style.display = $('labelRollHint').style.display = lbMode === 'BIN' || lbMode === 'PART' ? '' : 'none';
     var pool = labelPool();
     var n = Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length;
     if (lbMode === 'PART') {
@@ -5331,8 +5332,9 @@
       return out + labelPages('BIN', bins.slice(bi));
     }
     if (kind === 'BIN' || kind === 'PART') {
-      var L4 = LAYOUTS[$('labelLayout').value], cols = L4[0], rows = L4[1], w = L4[2], h = L4[3], per = cols * rows;
-      if ($('labelLayout').value === 'roll') return chosen.map(function (r) { return '<div class="page roll">' + (kind === 'PART' ? partLabel(r.part) : binLabel(r)) + '</div>'; }).join('');
+      var lay = rollOnce ? 'roll' : $('labelLayout').value; rollOnce = false;   // the label printer button prints roll stickers whatever the dropdown says
+      var L4 = LAYOUTS[lay], cols = L4[0], rows = L4[1], w = L4[2], h = L4[3], per = cols * rows;
+      if (lay === 'roll') return chosen.map(function (r) { return '<div class="page roll">' + (kind === 'PART' ? partLabel(r.part) : binLabel(r)) + '</div>'; }).join('');
       var padT = Math.max(0, (297 - rows * h) / 2), padL = Math.max(0, (210 - cols * w) / 2);
       for (var i = 0; i < chosen.length; i += per) {
         html += '<div class="page" style="padding:' + padT + 'mm ' + padL + 'mm;grid-template-columns:repeat(' + cols + ',' + w + 'mm);grid-template-rows:repeat(' + rows + ',' + h + 'mm)">' +
@@ -5820,6 +5822,11 @@
     });
   }
 
+  var rollOnce = false;
+  $('labelRoll').onclick = function () {
+    if (!selectedForPrint().length) return toast('Tick the labels to print first', 'bad');
+    rollOnce = true; $('labelPrint').onclick();
+  };
   $('labelPrint').onclick = function () {
     var chosen = selectedForPrint();
     if (lbMode === 'RACK') {
