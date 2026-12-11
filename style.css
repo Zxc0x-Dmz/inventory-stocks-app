@@ -1329,6 +1329,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); v
 .inccard.late .incbadge { background: #fde8e8; color: var(--bad); }
 .incnote { margin: 4px 0; white-space: pre-wrap; }
 .inccard small { color: var(--mute); }
+.inchist summary { cursor: pointer; font-weight: 700; margin: 6px 0 8px; }
 .incpages { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .incpg { position: relative; display: inline-block; width: 64px; height: 84px; border: 1px solid var(--line); border-radius: 8px; background: #f1f3f5 center/cover no-repeat; padding: 0; cursor: zoom-in; }
 .incpg button { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: var(--bad); color: #fff; font-weight: 800; padding: 0; }

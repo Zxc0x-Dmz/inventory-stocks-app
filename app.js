@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.84 (2026-12-09)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.85 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -772,10 +772,14 @@
     sp.style.left = (ev.clientX - r.left - size / 2) + 'px'; sp.style.top = (ev.clientY - r.top - size / 2) + 'px';
     b.appendChild(sp); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 550);
   }, true);
-  function modal(html, cb) {
-    $('modalBody').innerHTML = html; modalCb = cb || null;
+  function modal(html, cb, keep) {
+    // keep: a redraw of the same window, so stay where the user was (scroll + the field they are in) instead of jumping to the top
+    var mb = $('modalBody'), top = mb.scrollTop, a = document.activeElement, sel = null;
+    if (keep && a && mb.contains(a)) sel = a.id ? '#' + CSS.escape(a.id) : [].slice.call(a.attributes).filter(function (x) { return /^data-/.test(x.name); }).map(function (x) { return '[' + x.name + '="' + CSS.escape(x.value) + '"]'; }).join('') || null;
+    mb.innerHTML = html; modalCb = cb || null;
     $('modal').classList.remove('hidden');
-    var f = $('modalBody').querySelector('input'); if (f) setTimeout(function () { f.focus(); }, 60);
+    if (keep) { mb.scrollTop = top; var t = sel && mb.querySelector(sel); if (t) t.focus({ preventScroll: true }); }
+    else { var f = mb.querySelector('input'); if (f) setTimeout(function () { f.focus(); }, 60); }
     setTimeout(fillPhotos, 0);
   }
   function closeModal() {
@@ -2903,22 +2907,25 @@
     return d < 0 ? { t: Math.abs(d) + ' day' + (d === -1 ? '' : 's') + ' late', c: 'late' } : d === 0 ? { t: 'due today', c: 'soon' } : { t: 'in ' + d + ' day' + (d === 1 ? '' : 's'), c: d <= 3 ? 'soon' : '' };
   }
   function renderIncBanner() {   // invoices whose expected date has come: due today or late
-    var L = incList().filter(function (x) { return dayDiff(today(), x.eta) <= 0; }), n = L.length;
+    var L = incList().filter(function (x) { return !x.got && dayDiff(today(), x.eta) <= 0; }), n = L.length;
     $('incBanner').innerHTML = n ? '<button type="button" class="orderbar incbarn" id="incDue"><b>🚚 ' + (n === 1 ? esc(L[0].ref || 'An incoming invoice') + ' is ' + incWhen(L[0].eta).t : n + ' incoming invoices are due or late') + '</b><span>' + esc(L.map(function (x) { return (x.ref || 'invoice') + ' · ' + incWhen(x.eta).t; }).slice(0, 3).join(' · ')) + '</span><i>Shipments ›</i></button>' : '';
     if (n) $('incDue').onclick = function () { bellClose(); showTab('ship'); setTimeout(function () { $('incBox').scrollIntoView({ block: 'start' }); }, 100); };
   }
   function renderIncoming() {
-    var L = incList();
-    $('incBox').innerHTML = '<div class="inchead"><h3>🚚 Incoming soon' + (L.length ? ' <span class="inccount">' + L.length + '</span>' : '') + '</h3>' +
-      (isSup() ? '<button type="button" class="pvbtn" id="incAdd">＋ Add an invoice</button>' : '') + '</div>' +
-      (L.length ? L.map(function (x) {
+    var all = incList(), L = all.filter(function (x) { return !x.got; }), H = all.filter(function (x) { return x.got; }).sort(function (a, b) { return b.got.localeCompare(a.got); });
+    var card = function (x) {
         var w = incWhen(x.eta);
-        return '<div class="inccard ' + w.c + '"><div class="incmain"><b>' + esc(x.ref || 'Invoice') + '</b>' + (x.supplier ? ' · ' + esc(x.supplier) : '') +
-          '<div class="incwhen"><span class="incbadge">' + esc(w.t) + '</span> expected ' + esc(x.eta) + '</div>' +
+        return '<div class="inccard ' + (x.got ? '' : w.c) + '"><div class="incmain"><b>' + esc(x.ref || 'Invoice') + '</b>' + (x.supplier ? ' · ' + esc(x.supplier) : '') +
+          (x.got ? '<div class="incwhen"><span class="incbadge">✅ Received</span> ' + esc(x.got) + (x.got_by ? ' by ' + esc(x.got_by) : '') + ' · expected ' + esc(x.eta) + '</div>' :
+          '<div class="incwhen"><span class="incbadge">' + esc(w.t) + '</span> expected ' + esc(x.eta) + '</div>') +
           (x.note ? '<div class="incnote">' + esc(x.note) + '</div>' : '') + '<small>Added by ' + esc(x.by || '-') + ' · ' + esc(x.added || '') + '</small></div>' +
           ((x.pages || []).length ? '<div class="incpages">' + x.pages.map(function (ids, i) { return '<button type="button" class="incpg" data-inc="' + esc(x.id) + '" data-pgi="' + i + '" data-incpg="' + esc(ids) + '" data-photo="' + esc(ids.split(',')[0]) + '" data-pv="1" title="Invoice page ' + (i + 1) + '"></button>'; }).join('') + '</div>' : '') +
-          '<div class="incbtns"><button type="button" class="pvbtn" data-incrcv="' + esc(x.id) + '">📦 It arrived: receive it</button>' + (isSup() ? '<button type="button" class="pvbtn" data-incdel="' + esc(x.id) + '">🗑 Remove</button>' : '') + '</div></div>';
-      }).join('') : '<p class="hint">Nothing expected. ' + (isSup() ? 'Tap <b>＋ Add an invoice</b> when an order is on the way, as a reminder.' : '') + '</p>');
+          (x.got ? '' : '<div class="incbtns"><button type="button" class="pvbtn" data-incrcv="' + esc(x.id) + '">📦 It arrived: receive it</button>' + (isSup() ? '<button type="button" class="pvbtn" data-incdel="' + esc(x.id) + '">🗑 Remove</button>' : '') + '</div>') + '</div>';
+    };
+    $('incBox').innerHTML = '<div class="inchead"><h3>🚚 Incoming soon' + (L.length ? ' <span class="inccount">' + L.length + '</span>' : '') + '</h3>' +
+      (isSup() ? '<button type="button" class="pvbtn" id="incAdd">＋ Add an invoice</button>' : '') + '</div>' +
+      (L.length ? L.map(card).join('') : '<p class="hint">Nothing expected. ' + (isSup() ? 'Tap <b>＋ Add an invoice</b> when an order is on the way, as a reminder.' : '') + '</p>') +
+      (H.length ? '<details class="inchist"><summary>✅ Received invoices (' + H.length + ')</summary>' + H.slice(0, 60).map(card).join('') + '</details>' : '');
     if ($('incAdd')) $('incAdd').onclick = askIncoming;
     qsa('#incBox [data-incpg]').forEach(function (b) { b.onclick = function () {
       var x = incList().filter(function (y) { return y.id === b.dataset.inc; })[0], i = Number(b.dataset.pgi), strips = function () { incShow(b.dataset.incpg.split(',')); };
@@ -2929,8 +2936,8 @@
     }; });
     qsa('#incBox [data-incrcv]').forEach(function (b) { b.onclick = function () {
       var x = incList().filter(function (y) { return y.id === b.dataset.incrcv; })[0]; if (!x) return;
-      openReceive({ doc_no: x.ref, supplier: x.supplier, notes: x.note });
-      toast('When it is saved, remove "' + (x.ref || 'the invoice') + '" from Incoming soon.', 'good');
+      // once saved, it has arrived: move it to Received invoices (history)
+      openReceive({ doc_no: x.ref, supplier: x.supplier, notes: x.note }, function () { incSave(incList().map(function (y) { return y.id === x.id ? Object.assign({}, y, { got: today(), got_by: cfg.user }) : y; }), 'Moved to Received invoices').catch(function () { toast('Shipment saved, but the invoice is still in Incoming soon. Try again later.', 'bad'); }); });
     }; });
     qsa('#incBox [data-incdel]').forEach(function (b) { b.onclick = function () {
       var x = incList().filter(function (y) { return y.id === b.dataset.incdel; })[0]; if (!x) return;
@@ -3094,10 +3101,14 @@
     $('shCartons').innerHTML = list.length ? list.map(function (c) {
       return '<div class="ctcard' + (c.st.site === 'AUH' ? ' auh' : '') + '"><div class="cth"><b class="mono">' + esc(c.loc) + '</b><span class="ctsite">' + esc(siteText(c.st)) + '</span><span class="ctdoc">' + esc(/OPENING-/.test(c.doc) ? '📋 Old stock' : c.doc) + ' · ' + c.pcs + ' pcs</span></div>' +
         '<div class="ctlines">' + c.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</div>' +
-        '<div class="ctbtns"><button type="button" class="pvbtn" data-ctd="' + esc(c.loc) + '">⇄ Put into a box (restock)</button><button type="button" class="pvbtn" data-ctm="' + esc(c.loc) + '">🚚 Change where it is kept</button></div></div>';
+        '<div class="ctbtns"><button type="button" class="pvbtn" data-ctd="' + esc(c.loc) + '">⇄ Put into a box (restock)</button><button type="button" class="pvbtn" data-ctm="' + esc(c.loc) + '">🚚 Change where it is kept</button><button type="button" class="pvbtn" data-ctl="' + esc(c.loc) + '">🏷 Sticker</button></div></div>';
     }).join('') : '<p class="hint">' + (all.length ? 'No carton matches.' : 'No cartons yet. Tap <b>＋ Receive a shipment</b> when a delivery arrives.') + '</p>';
     qsa('#shCartons [data-ctd]').forEach(function (b) { b.onclick = function () { askMoveParts(b.dataset.ctd, renderShip); }; });
     qsa('#shCartons [data-ctm]').forEach(function (b) { b.onclick = function () { askCartonSite(b.dataset.ctm); }; });
+    qsa('#shCartons [data-ctl]').forEach(function (b) { b.onclick = function () {   // straight to the Labels tab with this carton ticked
+      var t = document.querySelector('nav button[data-tab=labels]'), sg = document.querySelector('#labelSeg [data-lb=CARTON]'); if (t) t.click(); if (sg) sg.click();
+      lbSel[b.dataset.ctl] = true; renderLabels(); toast('Carton ' + b.dataset.ctl + ' is ticked. Tap print.', 'good');
+    }; });
     var sh = (snap.shipments || []).slice().reverse();
     $('shList').innerHTML = sh.length ? sh.slice(0, 60).map(function (r) {
       return '<div class="shrow"><b>' + (/^OPENING-/.test(r.doc_no) ? '📋 Old stock registered' : esc({ PO: 'Purchase order', TO: 'Transfer order', OTHER: 'Document' }[r.doc_type] || r.doc_type) + ' ' + esc(r.doc_no)) + '</b>' + (r.supplier ? ' · from ' + esc(r.supplier) : '') +
@@ -3206,7 +3217,7 @@
     var m = matchParts(t); return m.length === 1 ? m[0] : null;
   }
   $('shRecv').onclick = function () { openReceive(); };
-  function openReceive(preset) {
+  function openReceive(preset, onSaved) {
     var f = { doc_type: 'PO', doc_no: '', doc_date: '', received_date: today(), supplier: '', site: 'WS', pallet: '', notes: '', cartons: [] };
     if (preset) { ['site', 'doc_type', 'doc_no', 'supplier', 'notes'].forEach(function (k) { if (preset[k]) f[k] = preset[k]; }); }
     f.cartons.push({ loc: nextCarton(), lines: [{ t: '', q: '' }] });
@@ -3219,6 +3230,7 @@
       qsa('#modalBody [data-lq]').forEach(function (inp) { var a = inp.dataset.lq.split(':'); f.cartons[a[0]].lines[a[1]].q = inp.value; });
     };
     var opts = Object.keys(P).map(function (k) { var p = P[k]; return '<option value="' + esc(codeOf(p) + ' · ' + p.name + ' · ' + (MODEL_TAG[p.model] || p.model)) + '">'; }).join('');
+    var redraw = false;   // first draw focuses the top field; later redraws keep the user's place
     var draw = function () {
       modal('<h3 class="formtitle">📦 Receive a shipment</h3><div class="rcv">' +
         '<label class="lbl">Document</label><div class="seg2">' + [['PO', 'Purchase order'], ['TO', 'Transfer order'], ['OTHER', 'Other'], ['OPEN', '📋 Already there (old stock)']].map(function (x) { return '<button type="button" data-rt="' + x[0] + '" class="' + (f.doc_type === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
@@ -3240,13 +3252,13 @@
         '<button type="button" class="pvbtn" id="rcAddCt">＋ Add another carton</button>' +
         '<label class="lbl" for="rcNotes">Notes</label><input id="rcNotes" type="text" value="' + esc(f.notes) + '" placeholder="e.g. 2 cartons damaged">' +
         '<p class="hint">Write each carton code (CT-…) on its carton with a marker. Later, use <b>⇄ Put into a box</b> to restock from it.</p></div>' +
-        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="rcGo">Save shipment</button></div>');
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="rcGo">Save shipment</button></div>', null, redraw); redraw = true;
       qsa('#modalBody [data-rt]').forEach(function (b) { b.onclick = function () { keep(); f.doc_type = b.dataset.rt; draw(); }; });
       qsa('#modalBody [data-rs2]').forEach(function (b) { b.onclick = function () { keep(); f.site = b.dataset.rs2; draw(); }; });
       qsa('#modalBody [data-ral]').forEach(function (b) { b.onclick = function () { keep(); f.cartons[Number(b.dataset.ral)].lines.push({ t: '', q: '' }); draw(); }; });
       qsa('#modalBody [data-rdl]').forEach(function (b) { b.onclick = function () { keep(); var a = b.dataset.rdl.split(':'); f.cartons[a[0]].lines.splice(Number(a[1]), 1); draw(); }; });
       qsa('#modalBody [data-rdc]').forEach(function (b) { b.onclick = function () { keep(); f.cartons.splice(Number(b.dataset.rdc), 1); draw(); }; });
-      qsa('#modalBody [data-lp]').forEach(function (inp) { inp.addEventListener('change', function () { keep(); draw(); }); });
+      qsa('#modalBody [data-lp]').forEach(function (inp) { inp.addEventListener('change', function () { setTimeout(function () { if (!inp.isConnected) return; keep(); draw(); }, 0); }); });
       $('rcAddCt').onclick = function () { keep(); f.cartons.push({ loc: nextCarton(f.cartons.map(function (c) { return c.loc; })), lines: [{ t: '', q: '' }] }); draw(); };
       $('rcGo').onclick = function () {
         keep();
@@ -3268,7 +3280,7 @@
         if (bad) return toast(bad, 'bad');
         $('rcGo').disabled = true;
         api('receiveShipment', { id: 'SH' + uid(), doc_type: opening ? 'OTHER' : f.doc_type, doc_no: f.doc_no.trim().toUpperCase(), doc_date: f.doc_date, received_date: f.received_date, supplier: f.supplier.trim(), site: f.site, pallet: f.pallet, notes: (opening ? 'Opening stock (already there, registered ' + today() + ')' + (f.notes.trim() ? ' · ' : '') : '') + f.notes.trim(), cartons: cartons, device: cfg.device })
-          .then(function (r) { closeModal(); toast((opening ? 'Registered old stock' : 'Received ' + f.doc_type + ' ' + f.doc_no.trim().toUpperCase()) + ': ' + (r.cartons || []).length + ' cartons, ' + (r.pcs || 0) + ' pcs. Counted in stock.', 'good'); return refresh(); })
+          .then(function (r) { closeModal(); if (onSaved) onSaved(); toast((opening ? 'Registered old stock' : 'Received ' + f.doc_type + ' ' + f.doc_no.trim().toUpperCase()) + ': ' + (r.cartons || []).length + ' cartons, ' + (r.pcs || 0) + ' pcs. Counted in stock.', 'good'); return refresh(); })
           .catch(function (e) { $('rcGo').disabled = false; toast(/Unknown request/.test(e.message || '') ? 'The server needs the new backend files first (paste and deploy).' : (e.business ? e.message : 'Saving needs a connection. Try again.'), 'bad'); });
       };
     };
@@ -5117,6 +5129,14 @@
         return r.no.toLowerCase().indexOf(q) >= 0;
       });
     }
+    if (lbMode === 'CARTON') {   // shipment cartons (CT-…) that still hold parts
+      var cw = q ? q.split(/\s+/) : [];
+      return cartonsNow().filter(function (c) {
+        if (!(c.pcs > 0)) return false;
+        var hay = (c.loc + ' ' + c.doc + ' ' + siteText(c.st) + ' ' + c.rows.map(function (r) { var p = P[r.sku]; return p.name + ' ' + codeOf(p); }).join(' ')).toLowerCase();
+        return cw.every(function (w) { return hay.indexOf(w) >= 0; });
+      }).sort(function (a, b) { return a.loc.localeCompare(b.loc, undefined, { numeric: true }); });
+    }
     if (lbMode === 'PART') {
       var words = q ? q.split(/\s+/) : [], stockOnly = $('labelNew').checked, order = { OK4: 0, NB3: 1, NB2: 2, UNI: 3 };
       return snap.parts.filter(function (p) {
@@ -5150,10 +5170,11 @@
       if (other.length) $('lbRackPick').insertAdjacentHTML('beforeend', '<p class="hint">☑ Also ticked on other racks: <b class="mono">' + other.map(esc).join(', ') + '</b> <button type="button" class="pvbtn" id="lbClrAll">Untick all</button></p>');
       if ($('lbClrAll')) $('lbClrAll').onclick = function () { lbSel = {}; renderLabels(); }; }
     $('labelNewTxt').textContent = lbMode === 'PART' ? 'Only parts in stock' : 'Only labels not printed yet';
-    $('labelNew').parentNode.style.display = lbMode === 'RACK' || rkb ? 'none' : '';
-    $('labelLayout').style.display = lbMode === 'BIN' || lbMode === 'PART' || rkb ? '' : 'none';
+    var ct = lbMode === 'CARTON';
+    $('labelNew').parentNode.style.display = lbMode === 'RACK' || rkb || ct ? 'none' : '';
+    $('labelLayout').style.display = lbMode === 'BIN' || lbMode === 'PART' || rkb || ct ? '' : 'none';
     $('labelEdge').style.display = $('labelLayout').style.display;
-    $('labelRoll').style.display = $('labelRollHint').style.display = lbMode === 'BIN' || lbMode === 'PART' ? '' : 'none';
+    $('labelRoll').style.display = $('labelRollHint').style.display = lbMode === 'BIN' || lbMode === 'PART' || ct ? '' : 'none';
     var pool = labelPool();
     var n = Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length;
     if (lbMode === 'PART') {
@@ -5167,6 +5188,16 @@
       qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected labels (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
       qsa('#labelList [data-pp]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); previewPart(b.dataset.pp); }; });
       $('labelPrint').textContent = 'Print selected labels (' + n + ')';
+      return;
+    }
+    if (ct) {
+      $('labelList').innerHTML = pool.length ? pool.map(function (c) {
+        return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(c.loc) + '"' + (lbSel[c.loc] ? ' checked' : '') + '><span class="lqrp" data-qr="' + esc(c.loc) + '"></span><div class="grow"><div class="t1"><span class="mono">' + esc(c.loc) + '</span> · ' + esc(siteText(c.st)) + '</div><div class="t2">' + esc(cartonDoc(c)) + ' · ' + c.pcs + ' pcs · ' + esc(c.rows.map(function (r) { return P[r.sku].name + ' (' + num(r.qty) + ')'; }).join(', ')) + '</div></div></label>';
+      }).join('') : '<p class="hint">No cartons with parts. They appear here after <b>＋ Receive a shipment</b> in the Shipments tab.</p>';
+      qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected labels (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
+      $('labelPrint').textContent = 'Print selected labels (' + n + ')';
+      fillQrs();
+      qsa('#labelList [data-qr]').forEach(function (el) { el.onclick = null; });
       return;
     }
     if (lbMode === 'RACK') {
@@ -5190,7 +5221,7 @@
     var nb = needLabel(), segN = { BIN: 0, TOTE: 0 };
     nb.forEach(function (k) { segN[kindOf(k)]++; });
     qsa('#labelSeg button').forEach(function (x) {
-      var base = { BIN: 'Bin labels', TOTE: 'White box labels', PART: 'Parts labels', RACK: 'Rack signs', RKBOX: 'Rack + parts' }[x.dataset.lb];
+      var base = { BIN: 'Bin labels', TOTE: 'White box labels', PART: 'Parts labels', RACK: 'Rack signs', RKBOX: 'Rack + parts', CARTON: 'Carton labels' }[x.dataset.lb];
       x.textContent = base + (segN[x.dataset.lb] ? ' (' + segN[x.dataset.lb] + ' new)' : '');
     });
     var grpHead = function (b, i) {   // "Rack + parts": a line and a heading between the blue bins and the white boxes
@@ -5274,6 +5305,14 @@
     }
     return sh;
   }
+  function cartonDoc(c) { return /OPENING-/.test(c.doc) ? 'Old stock' : c.doc; }
+  /** Shipment carton sticker: QR + big CT code, where it is kept, the order it came on and how many pieces. */
+  function cartonLabel(c) {
+    var p = c.rows[0] && P[c.rows[0].sku], mdl = p ? p.model : 'UNI', models = {}; c.rows.forEach(function (r) { models[P[r.sku].model] = 1; });
+    return '<div class="lab c-' + (Object.keys(models).length > 1 ? 'UNI' : mdl) + '"><div class="lh"><span>CARTON</span><span>' + (c.st.site === 'AUH' ? 'ABU DHABI' + (c.st.pallet ? ' P' + esc(c.st.pallet) : '') : 'WORKSHOP') + '</span></div>' +
+      '<div class="lb"><div class="lq">' + qrSvg(c.loc) + '</div><div class="lt"><div class="lsku">' + esc(c.loc) + '</div>' +
+      '<div class="lname">' + esc(cartonDoc(c)) + '</div><div class="lloc">' + c.pcs + ' pcs</div></div></div></div>';
+  }
   function binLabel(b) {
     if (b.empty) return emptyLabel(b);
     var p = P[b.rows[0].sku], m = MODELS[p.model], mixed = b.rows.length > 1;
@@ -5331,15 +5370,16 @@
       }
       return out + labelPages('BIN', bins.slice(bi));
     }
-    if (kind === 'BIN' || kind === 'PART') {
+    if (kind === 'BIN' || kind === 'PART' || kind === 'CARTON') {
       var lay = rollOnce ? 'roll' : $('labelLayout').value; rollOnce = false;   // the label printer button prints roll stickers whatever the dropdown says
       var L4 = LAYOUTS[lay], cols = L4[0], rows = L4[1], w = L4[2], h = L4[3], per = cols * rows;
-      if (lay === 'roll') return chosen.map(function (r) { return '<div class="page roll">' + (kind === 'PART' ? partLabel(r.part) : binLabel(r)) + '</div>'; }).join('');
+      var one = function (r) { return kind === 'PART' ? partLabel(r.part) : kind === 'CARTON' ? cartonLabel(r) : binLabel(r); };
+      if (lay === 'roll') return chosen.map(function (r) { return '<div class="page roll">' + one(r) + '</div>'; }).join('');
       var padT = Math.max(0, (297 - rows * h) / 2), padL = Math.max(0, (210 - cols * w) / 2);
       for (var i = 0; i < chosen.length; i += per) {
         html += '<div class="page" style="padding:' + padT + 'mm ' + padL + 'mm;grid-template-columns:repeat(' + cols + ',' + w + 'mm);grid-template-rows:repeat(' + rows + ',' + h + 'mm)">' +
           chosen.slice(i, i + per).map(function (r, k) {   // outer columns: stay clear of the paper edge the printer cannot reach
-            var h0 = kind === 'PART' ? partLabel(r.part) : binLabel(r), c = k % cols;
+            var h0 = one(r), c = k % cols;
             return c === 0 ? h0.replace('class="lab', 'class="lab edgeL') : c === cols - 1 ? h0.replace('class="lab', 'class="lab edgeR') : h0;
           }).join('') + gridCuts(padT, padL, cols, rows, w, h, 210, 297) + '</div>';
       }
@@ -5362,6 +5402,7 @@
   function selectedForPrint() {
     if (lbMode === 'RACK') { var out = []; RACKS.filter(function (r) { return lbSel[r.loc]; }).forEach(function (r) { for (var i = 0; i < rackCopies(r.loc); i++) out.push(r); }); return out; }
     if (lbMode === 'PART') return snap.parts.filter(function (p) { return lbSel[p.sku]; }).map(function (p) { return { loc: p.sku, part: p }; });
+    if (lbMode === 'CARTON') return labelPool().filter(function (c) { return lbSel[c.loc]; });
     if (lbMode === 'RKBOX') return Object.keys(lbSel).filter(function (k) { return lbSel[k] && BOXES[k]; }).map(function (k) { return labelBox(k); }).filter(Boolean);   // from every rack
     return labelPool().filter(function (b) { return lbSel[b.loc]; });
   }
@@ -5839,6 +5880,10 @@
     if (lbMode === 'PART') {   // part labels: just print (no "printed" tracking)
       $('printArea').innerHTML = labelPages('PART', chosen);
       setTimeout(function () { window.print(); }, 150);
+      return;
+    }
+    if (lbMode === 'CARTON') {   // carton labels: just print, no "printed" tracking
+      withQr().then(function () { $('printArea').innerHTML = labelPages('CARTON', chosen); setTimeout(function () { window.print(); }, 150); });
       return;
     }
     withQr().then(function () {
