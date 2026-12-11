@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.96 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.97 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -1631,7 +1631,7 @@
   function renderTake() {
     renderOrderBanner();
     renderLabelBanner();
-    var q = $('scanInput').value.trim(), onlyStock = $('inStockOnly').checked;
+    var q = $('scanInput').value.trim(), onlyStock = $('inStockOnly').checked, hidOut = 0;
     $('modelCards').innerHTML = MODEL_CARDS.map(function (m) {
       var parts = snap.parts.filter(function (p) { return p.model === m.k; });
       var inStock = parts.filter(function (p) { return stockOf(p.sku).total > 0; }).length;
@@ -1658,7 +1658,10 @@
         '<span class="pc-m"><i class="dot sw-' + esc(p.model) + '"></i>' + esc(MODEL_TAG[p.model] || p.model) + '</span>' +
         '<span class="pc-pw">' + [price(p) == null ? '' : '€ ' + price(p).toFixed(2), num(p.weight_g) > 0 ? esc(p.weight_g) + ' g' : ''].filter(Boolean).join(' · ') + '</span>' +
         '<span class="pc-s' + (st.total > 0 ? (st.low ? ' low' : ' ok') : '') + '">' + (st.total > 0 ? '<b>' + st.total + '</b> in ' + esc(st.locs.length === 1 ? st.locs[0].loc : st.locs.length + ' boxes') : 'Not in stock') + '</span></span></button>';
-    }).join('') : '<p class="hint">No parts found. Check the SKU, or try part of the name.</p>';
+    }).join('') : (onlyStock && (hidOut = matchParts(q).filter(function (p) { return !gridModel || fitsModel(p, gridModel); }).length) ?
+      '<p class="hint">' + hidOut + ' part' + (hidOut === 1 ? '' : 's') + ' match' + (hidOut === 1 ? 'es' : '') + ' but ' + (hidOut === 1 ? 'is' : 'are') + ' not in stock. <button type="button" class="pvbtn" id="showOut">Show ' + (hidOut === 1 ? 'it' : 'them') + '</button></p>' :
+      '<p class="hint">No parts found. Check the SKU, or try part of the name.</p>');
+    if ($('showOut')) $('showOut').onclick = function () { $('inStockOnly').checked = false; renderTake(); };
     $('gridMore').classList.toggle('hidden', list.length <= gridLimit);
     $('gridMore').textContent = 'Show more (' + (list.length - gridLimit) + ' more)';
     qsa('#partGrid .pc').forEach(function (b) { b.onclick = function () { openPart(b.dataset.sku); }; });
