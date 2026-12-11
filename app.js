@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.91 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.92 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -2838,7 +2838,7 @@
     var totB = 0, totP = 0, shown = 0;
     var boxRow = function (b) {
       return '<div class="rkrow"><button type="button" class="rkbox" data-rkw="' + esc(b.loc) + '"><span class="mono">' + (b.pl ? '<small style="color:#9aa1ab">' + b.pl.slot + '·</small> ' : '') + esc(b.loc) + '</span><span class="rkparts">' +
-        (b.rows.length ? b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') : '<div><i style="color:#9aa1ab">Empty box</i></div>') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button>' + (isSup() ? '<button type="button" class="rkmv rkdel" data-rkd="' + esc(b.loc) + '" title="Delete this box">🗑<small>Delete</small></button>' : '') + '</div>';
+        (b.rows.length ? b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:var(--mute)">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') : '<div><i style="color:#9aa1ab">Empty box</i></div>') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button>' + (isSup() ? '<button type="button" class="rkmv rkdel" data-rkd="' + esc(b.loc) + '" title="Delete this box">🗑<small>Delete</small></button>' : '') + '</div>';
     };
     var html = racks.map(function (r) {
       var boxes = (byRack[r.id] || []).sort(function (a, b) { return b.pl.shelf - a.pl.shelf || a.pl.slot - b.pl.slot; });
@@ -3120,7 +3120,7 @@
     }).sort(function (a, b) { return a.st.site.localeCompare(b.st.site) || (a.st.pallet || 0) - (b.st.pallet || 0) || a.loc.localeCompare(b.loc); });
     $('shCartons').innerHTML = list.length ? list.map(function (c) {
       return '<div class="ctcard' + (c.st.site === 'AUH' ? ' auh' : '') + '"><div class="cth"><b class="mono">' + esc(c.loc) + '</b><span class="ctsite">' + esc(siteText(c.st)) + '</span><span class="ctdoc">' + esc(/OPENING-/.test(c.doc) ? '📋 Old stock' : c.doc) + ' · ' + c.pcs + ' pcs</span></div>' +
-        '<div class="ctlines">' + c.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</div>' +
+        '<div class="ctlines">' + c.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:var(--mute)">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</div>' +
         '<div class="ctbtns"><button type="button" class="pvbtn" data-ctd="' + esc(c.loc) + '">⇄ Put into a box (restock)</button><button type="button" class="pvbtn" data-ctm="' + esc(c.loc) + '">🚚 Change where it is kept</button><button type="button" class="pvbtn" data-ctl="' + esc(c.loc) + '">🏷 Sticker</button></div></div>';
     }).join('') : '<p class="hint">' + (all.length ? 'No carton matches.' : 'No cartons yet. Tap <b>＋ Receive a shipment</b> when a delivery arrives.') + '</p>';
     qsa('#shCartons [data-ctd]').forEach(function (b) { b.onclick = function () { askMoveParts(b.dataset.ctd, renderShip); }; });
@@ -3187,7 +3187,7 @@
         return '<div class="auhpal"><h3>' + (Number(k) ? '🟫 Pallet ' + k : '🟫 No pallet number') + ' <small>' + Object.keys(cts).length + ' carton' + (Object.keys(cts).length === 1 ? '' : 's') + ' · ' + pcs.toLocaleString() + ' pcs · <b>' + money(pe) + '</b></small></h3>' +
           Object.keys(cts).sort().map(function (ck) { var x = cts[ck];
             return '<div class="ctcard auh"><div class="cth"><b class="mono">' + esc(ck) + '</b><span class="ctdoc">' + esc(/OPENING-/.test(x.c.doc) ? '📋 Old stock' : x.c.doc) + '</span><span class="ctval">' + money(sumEur(x.ls)) + '</span></div>' +
-              '<div class="ctlines">' + x.ls.map(function (l) { return '<div><i class="mdot m-' + esc(l.p.model) + '"></i>' + esc(l.p.name) + ' <small class="mono" style="color:#9aa1ab">' + esc(codeOf(l.p)) + '</small> · <b>' + l.qty + ' pcs</b> <small style="color:#5f6672">' + (l.noPrice ? 'no price' : money(l.eur)) + '</small></div>'; }).join('') + '</div>' +
+              '<div class="ctlines">' + x.ls.map(function (l) { return '<div><i class="mdot m-' + esc(l.p.model) + '"></i>' + esc(l.p.name) + ' <small class="mono" style="color:var(--mute)">' + esc(codeOf(l.p)) + '</small> · <b>' + l.qty + ' pcs</b> <small style="color:#5f6672">' + (l.noPrice ? 'no price' : money(l.eur)) + '</small></div>'; }).join('') + '</div>' +
               '<div class="ctbtns"><button type="button" class="pvbtn" data-auc="' + esc(ck) + '">⋯ Actions</button></div></div>';
           }).join('') + '</div>';
       }).join('');
