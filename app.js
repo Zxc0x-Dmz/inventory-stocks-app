@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.85 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.86 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -2892,6 +2892,9 @@
   function incList() {
     var row = (snap.settings || []).filter(function (r) { return r.key === 'incoming'; })[0], v = [];
     try { v = row ? JSON.parse(row.value) || [] : []; } catch (e) { v = []; }
+    // an invoice whose number was already received as a shipment counts as received (also the ones received before 3.86)
+    var got = {}; (snap.shipments || []).forEach(function (sh) { got[String(sh.doc_no || '').trim().toUpperCase()] = sh; });
+    v = v.map(function (x) { var sh = !x.got && x.ref && got[String(x.ref).trim().toUpperCase()]; return sh ? Object.assign({}, x, { got: String(sh.received_date || today()), got_by: sh.received_by || '' }) : x; });
     return v.sort(function (a, b) { return a.eta.localeCompare(b.eta); });
   }
   function incSave(list, msg) {   // shortcut: the whole list is saved at once, so two supervisors editing in the same second can overwrite each other; fine for one office
@@ -2920,7 +2923,7 @@
           '<div class="incwhen"><span class="incbadge">' + esc(w.t) + '</span> expected ' + esc(x.eta) + '</div>') +
           (x.note ? '<div class="incnote">' + esc(x.note) + '</div>' : '') + '<small>Added by ' + esc(x.by || '-') + ' · ' + esc(x.added || '') + '</small></div>' +
           ((x.pages || []).length ? '<div class="incpages">' + x.pages.map(function (ids, i) { return '<button type="button" class="incpg" data-inc="' + esc(x.id) + '" data-pgi="' + i + '" data-incpg="' + esc(ids) + '" data-photo="' + esc(ids.split(',')[0]) + '" data-pv="1" title="Invoice page ' + (i + 1) + '"></button>'; }).join('') + '</div>' : '') +
-          (x.got ? '' : '<div class="incbtns"><button type="button" class="pvbtn" data-incrcv="' + esc(x.id) + '">📦 It arrived: receive it</button>' + (isSup() ? '<button type="button" class="pvbtn" data-incdel="' + esc(x.id) + '">🗑 Remove</button>' : '') + '</div>') + '</div>';
+          (x.got ? '' : '<div class="incbtns"><button type="button" class="pvbtn" data-incrcv="' + esc(x.id) + '">📦 It arrived: receive it</button><button type="button" class="pvbtn" data-incgot="' + esc(x.id) + '">✅ Already received</button>' + (isSup() ? '<button type="button" class="pvbtn" data-incdel="' + esc(x.id) + '">🗑 Remove</button>' : '') + '</div>') + '</div>';
     };
     $('incBox').innerHTML = '<div class="inchead"><h3>🚚 Incoming soon' + (L.length ? ' <span class="inccount">' + L.length + '</span>' : '') + '</h3>' +
       (isSup() ? '<button type="button" class="pvbtn" id="incAdd">＋ Add an invoice</button>' : '') + '</div>' +
@@ -2938,6 +2941,10 @@
       var x = incList().filter(function (y) { return y.id === b.dataset.incrcv; })[0]; if (!x) return;
       // once saved, it has arrived: move it to Received invoices (history)
       openReceive({ doc_no: x.ref, supplier: x.supplier, notes: x.note }, function () { incSave(incList().map(function (y) { return y.id === x.id ? Object.assign({}, y, { got: today(), got_by: cfg.user }) : y; }), 'Moved to Received invoices').catch(function () { toast('Shipment saved, but the invoice is still in Incoming soon. Try again later.', 'bad'); }); });
+    }; });
+    qsa('#incBox [data-incgot]').forEach(function (b) { b.onclick = function () {   // received earlier without the button: just move it to history, stock does not change
+      var id = b.dataset.incgot;
+      incSave(incList().map(function (y) { return y.id === id ? Object.assign({}, y, { got: today(), got_by: cfg.user }) : y; }), 'Moved to Received invoices').catch(function (e) { toast(e.business ? e.message : 'Needs a connection. Try again.', 'bad'); });
     }; });
     qsa('#incBox [data-incdel]').forEach(function (b) { b.onclick = function () {
       var x = incList().filter(function (y) { return y.id === b.dataset.incdel; })[0]; if (!x) return;
