@@ -1,7 +1,7 @@
 :root {
   --bg: #f3f4f6; --card: #fff; --ink: #14181f; --mute: #5f6672; --line: #dde0e5;
   --top: #14181f; --accent: #0b63ce; --good: #17803d; --bad: #c62828; --warn: #b45309;
-  --ok4: #1565c0; --nb3: #f57c00; --nb2: #1f9d55; --uni: #ffffff;   /* OKAI 400C blue · C1 orange · A200 e-bike green */
+  --ok4: #1565c0; --nb3: #f57c00; --nb2: #1f9d55; --uni: #ffffff; --sn1: #7b3fe4;   /* OKAI 400C blue · C1 orange · A200 e-bike green */
   --brand: #f2c200;
   --r: var(--r-md);
 }
@@ -1657,3 +1657,19 @@ html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
   table.cardt td { white-space: normal; overflow-wrap: anywhere; }
   main .tablewrap { overflow-x: clip; }
 }
+
+/* 4.01 · Israel location: SN01 (Ninebot SN01-00/01) is purple, like the other model colours */
+.sisite { margin-bottom: 4px; }
+.m-SN1 .band, .band.m-SN1 { background: var(--sn1); color: #fff; }
+.sw-SN1 { background: var(--sn1); }
+.mcard.m-SN1 .mband { background: var(--sn1); }
+.racksign.rk-SN1 { background: #6a2bd9; border-color: #6a2bd9; color: #fff; }
+#labelList .item.rk-SN1 { border-left: 6px solid #7b3fe4; }
+.lab.c-SN1 { border-color: #6a2bd9; } .lab.c-SN1 .lh { background: #6a2bd9; color: #fff; }
+.boxcard.m-SN1 .bh { border-left-color: var(--sn1); }
+.lab.plab.c-SN1 { border-left-width: 2.5mm; }
+.lab.plab .pm-SN1 { background: #6a2bd9; border-color: #6a2bd9; color: #fff; }
+.regmodels .m-SN1, .regmodels button.on.m-SN1 { border-left-color: var(--sn1); }
+.m-SN1 .mdot, .mdot.m-SN1 { background: var(--sn1); }
+.auhpart.m-SN1 { border-left-color: var(--sn1); }
+html:not(.site-UAE) #tabs [data-tab="auh"] { display: none !important; }   /* tabAllowed() also keeps it out of More */

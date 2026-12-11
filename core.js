@@ -338,7 +338,7 @@ Core.prototype.setReorder = function (p) {
 };
 
 Core.prototype.savePart = function (p, who) {
-  if (!/^(OK4|NB3|NB2|UNI)-(ELC|WHL|BDY|DRV|FST)-[A-Z0-9]+$/.test(p.sku || '')) fail_('SKU must look like OK4-ELC-CTRL');
+  if (!/^(OK4|NB3|NB2|UNI|SN1)-(ELC|WHL|BDY|DRV|FST)-[A-Z0-9]+$/.test(p.sku || '')) fail_('SKU must look like OK4-ELC-CTRL');
   if (p.abc !== undefined && !/^[ABC]$/.test(p.abc)) fail_('ABC class must be A, B or C');
   if (p.part_category !== undefined && p.part_category !== '' && PART_CATS.indexOf(p.part_category) < 0) fail_('Unknown part category');
   if (p.ship_mode !== undefined && p.ship_mode !== '' && SHIP_MODES.indexOf(p.ship_mode) < 0) fail_('Unknown ship mode');
@@ -366,19 +366,19 @@ Core.prototype.savePart = function (p, who) {
   return { ok: true, version: this.s.version() };
 };
 
-var LOC_RE = /^(R\d+-S\d+-B\d+(-[A-Z])?|T-?\d+|(A200|C1|OK|UNI)-[BT]\d{3,}|CT-\d{4,})$/;
+var LOC_RE = /^(R\d+-S\d+-B\d+(-[A-Z])?|T-?\d+|(A200|C1|OK|UNI|SN1)-[BT]\d{3,}|CT-\d{4,})$/;
 /** Shipment cartons: CT-0001, CT-0002 ...  Kept aside in the workshop or at the Abu Dhabi warehouse until they are spread into boxes. */
 function isCarton_(id) { return /^CT-/.test(String(id || '').toUpperCase()); }
 /** Box codes made by the app say which vehicle the parts are for: C1-B014 = C1 blue bin 14, A200-T003 = A200 white box 3.
  *  Older codes R1-S3-B04 (blue bin) and T-0001 (white box) still work. */
-function isTote_(id) { return /^T|^(A200|C1|OK|UNI)-T/.test(String(id || '').toUpperCase()); }
+function isTote_(id) { return /^T|^(A200|C1|OK|UNI|SN1)-T/.test(String(id || '').toUpperCase()); }
 function pad2_(n) { n = String(Number(n)); return n.length < 2 ? '0' + n : n; }
 /** One spelling per box: R1-S2-B5 -> R01-S2-B05, t1 -> T-0001.  Racks are R01 ... R15. */
 function normLoc_(v) {
   var s = String(v || '').trim().toUpperCase().replace(/\s+/g, '');
   var m = /^R0*(\d+)-S0*(\d+)-B0*(\d+)(-[A-Z])?$/.exec(s);
   if (m) return 'R' + pad2_(m[1]) + '-S' + Number(m[2]) + '-B' + pad2_(m[3]) + (m[4] || '');
-  var mc = /^(A200|C1|OK|UNI)-?([BT])-?0*(\d+)$/.exec(s);
+  var mc = /^(A200|C1|OK|UNI|SN1)-?([BT])-?0*(\d+)$/.exec(s);
   if (mc) return mc[1] + '-' + mc[2] + ('00' + Number(mc[3])).slice(-Math.max(3, String(Number(mc[3])).length));
   var ct = /^CT-?0*(\d+)$/.exec(s);
   if (ct) return 'CT-' + ('000' + Number(ct[1])).slice(-Math.max(4, String(Number(ct[1])).length));

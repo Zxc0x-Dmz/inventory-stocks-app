@@ -10,11 +10,20 @@
     OK4: { name: 'OKAI 400C', kind: 'Scooter' },
     NB3: { name: 'Ninebot C1 A300', kind: 'Scooter' },
     NB2: { name: 'Ninebot A200', kind: 'E-bike' },
-    UNI: { name: 'Universal / shared', kind: 'All models' }
+    UNI: { name: 'Universal / shared', kind: 'All models' },
+    SN1: { name: 'Ninebot SN01-00/01', kind: 'Scooter' }
   };
+  /* Location chosen on the sign-in screen.  Each location has its own Google Sheet (own parts, stock, staff, prices);
+     this phone keeps each location's data under its own storage names, so the two never mix. */
+  var SITES = { UAE: { name: 'UAE', models: ['OK4', 'NB3', 'NB2', 'UNI'] }, IL: { name: 'Israel', models: ['SN1', 'UNI'] } };
+  var SITE = (function () { try { return SITES[localStorage.getItem('inv.site')] ? localStorage.getItem('inv.site') : 'UAE'; } catch (e) { return 'UAE'; } })();
+  var SITE_MODELS = SITES[SITE].models, TAGS = { OK4: '400C', NB3: 'C1', NB2: 'A200', UNI: 'Universal', SN1: 'SN01' };
+  function modelList(names) { return SITE_MODELS.map(function (k) { return [k, (names && names[k]) || TAGS[k]]; }); }
+  document.documentElement.classList.add('site-' + SITE);   // e.g. the Abu Dhabi store tab is UAE only
+  function sk(k) { return SITE === 'UAE' ? k : k.replace(/^inv\./, 'inv.' + SITE.toLowerCase() + '.'); }   // UAE keeps the old names
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '4.00 (2026-12-11)';   // shown on the sign-in and Setup screens
-  (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
+  var APP_VERSION = '4.01 (2026-12-11)';   // shown on the sign-in and Setup screens
+  (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0] + ' · ' + SITES[SITE].name; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
   function applyFx() {
@@ -51,10 +60,11 @@
   // device storage; if the browser blocks it (private mode, embedded pages) keep things in memory for this session
   var memStore = {};
   function load(k, d) {
+    k = sk(k);
     try { var v = JSON.parse(localStorage.getItem(k)); if (v != null) return v; } catch (e) {}
     return memStore[k] != null ? JSON.parse(memStore[k]) : d;
   }
-  function save(k, v) { var s = JSON.stringify(v); memStore[k] = s; try { localStorage.setItem(k, s); } catch (e) {} }
+  function save(k, v) { k = sk(k); var s = JSON.stringify(v); memStore[k] = s; try { localStorage.setItem(k, s); } catch (e) {} }
   function daysSince(d) { if (!d || !/^\d{4}-\d\d-\d\d/.test(d)) return 9999; return Math.floor((Date.now() - new Date(d.slice(0, 10)).getTime()) / 864e5); }
   function csvQ(v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }   // one CSV cell
   function loadScript(src) {
@@ -160,8 +170,12 @@
   function demoSig() { return (window.DEMO_PARTS || []).map(function (p) { return p.sku + ':' + (p.ns_sku || ''); }).join('|').length + '-' + (window.DEMO_PARTS || []).length + '-' + ((window.DEMO_PARTS || [])[0] || {}).ns_sku; }
   function demoData() {
     var t = { Parts: [], Locations: [], Movements: [], Counts: [], Staff: DEMO_STAFF.map(function (r) { return Object.assign({}, r); }) };
-    var rack = { OK4: 1, NB3: 2, NB2: 3, UNI: 4 }, perRack = {}, tote = 1, stamp = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
-    (window.DEMO_PARTS || []).forEach(function (p, i) {
+    var rack = { OK4: 1, NB3: 2, NB2: 3, UNI: 4, SN1: 1 }, perRack = {}, tote = 1, stamp = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
+    var parts = window.DEMO_PARTS || [], seen = {};
+    if (SITE !== 'UAE') parts = parts.map(function (p) {   // other locations: the sample parts become this location's model
+      return p.model === 'UNI' ? p : Object.assign({}, p, { sku: SITE_MODELS[0] + p.sku.slice(p.sku.indexOf('-')), model: SITE_MODELS[0], fits: SITE_MODELS[0] });
+    }).filter(function (p) { return !seen[p.sku] && (seen[p.sku] = 1); });
+    parts.forEach(function (p, i) {
       t.Parts.push({ sku: p.sku, name: p.name, model: p.model, system: p.system, abc: p.abc, ns_sku: p.ns_sku, tier_code: p.tier_code, fits: p.fits, unit: 'pcs', notes: p.notes || '',
         price_eur: p.price_eur == null ? '' : String(p.price_eur), weight_g: p.weight_g == null ? '' : String(p.weight_g), photo_id: p.photo_id || '', hs_code: p.hs_code || '' });
       var loc = 'R' + ('0' + (1 + Math.floor(i / 6) % 15)).slice(-2) + '-S' + (1 + (i % 6 < 3 ? 0 : 1)) + '-B' + ('0' + ((i % 3) + 1)).slice(-2);
@@ -509,7 +523,8 @@
   /* ---------------- tabs ---------------- */
   var current = 'take';
   /** Mechanics get Parts and Settings. */
-  function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'stock' || t === 'setup'; }
+  function tabAllowed(t) { if (t === 'auh' && SITE !== 'UAE') return false;   // the Abu Dhabi store is UAE only
+    return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'stock' || t === 'setup'; }
   var tabTrail = [];   // tabs visited before this one, for the phone's Back button
   function showTab(t, fromBack) {
     if (!tabAllowed(t)) t = 'take';
@@ -1037,16 +1052,16 @@
    * The part page has two big actions, TAKE OUT and ADD STOCK; Return, Damaged and Move are under More. */
   var MODEL_CARDS = [
     { k: 'OK4', t: 'ES400C', s: 'OKAI · Scooter' }, { k: 'NB3', t: 'C1', s: 'Ninebot · Scooter' },
-    { k: 'NB2', t: 'A200', s: 'Ninebot · Bike' }, { k: 'UNI', t: 'Universal', s: 'Fits several' }
-  ];
-  var MODEL_TAG = { OK4: 'ES400C', NB3: 'C1', NB2: 'A200', UNI: 'Universal' };
+    { k: 'NB2', t: 'A200', s: 'Ninebot · Bike' }, { k: 'SN1', t: 'SN01', s: 'Ninebot · Scooter' }, { k: 'UNI', t: 'Universal', s: 'Fits several' }
+  ].filter(function (c) { return SITE_MODELS.indexOf(c.k) >= 0; });
+  var MODEL_TAG = { OK4: 'ES400C', NB3: 'C1', NB2: 'A200', UNI: 'Universal', SN1: 'SN01' };
   var gridModel = '', gridLimit = 48, sel = null;   // sel = {sku, box, mode, kind}
   /** Two kinds of container: blue picking bins on the racks (R1-S1-B02) and white storage boxes (T-0001). */
-  var KIND = { BIN: { name: 'Blue bin', cls: 'kb', eg: 'C1-B001', re: /^((A200|C1|OK|UNI)-B\d{3,}|R\d+-S\d+-B\d+(-[A-Z])?)$/ },
-               TOTE: { name: 'White box', cls: 'kw', eg: 'C1-T001', re: /^((A200|C1|OK|UNI)-T\d{3,}|T-?\d+)$/ } };
+  var KIND = { BIN: { name: 'Blue bin', cls: 'kb', eg: 'C1-B001', re: /^((A200|C1|OK|UNI|SN1)-B\d{3,}|R\d+-S\d+-B\d+(-[A-Z])?)$/ },
+               TOTE: { name: 'White box', cls: 'kw', eg: 'C1-T001', re: /^((A200|C1|OK|UNI|SN1)-T\d{3,}|T-?\d+)$/ } };
   function kindOf(loc) { return isCarton_(loc) ? 'CARTON' : isTote_(loc) ? 'TOTE' : 'BIN'; }
   KIND.CARTON = { name: 'Carton', cls: 'kc', eg: 'CT-0001', re: /^CT-\d{4,}$/ };
-  var CODE_MODEL = { NB2: 'A200', NB3: 'C1', OK4: 'OK', UNI: 'UNI' };   // first part of a box code
+  var CODE_MODEL = { NB2: 'A200', NB3: 'C1', OK4: 'OK', UNI: 'UNI', SN1: 'SN1' };   // first part of a box code
   function kindTag(k) { return '<span class="ktag ' + KIND[k].cls + '"><i></i>' + KIND[k].name + '</span>'; }
 
   function lowOf(p, total, nLocs) {   // with consumption data: the forecast (net = shelf + in transit); otherwise the old order level
@@ -1075,7 +1090,7 @@
         String(p.fits || '').split(/[\s,]+/).map(function (f) { return MODEL_TAG[f] || f; }).join(' ') + ' ' +
         (BY[p.sku] || []).map(function (l) { return l.loc; }).join(' ')).toLowerCase();
       if (p.material) hay += ' ' + matName(p).toLowerCase() + (p.material === 'ALUMINUM' ? ' aluminium alu' : p.material === 'CABLE' ? ' wire wiring electric' : p.material === 'STICKER' ? ' label decal' : p.material === 'ELECTRONIC' ? ' electronic electric electrical' : '');
-      if (p.model === 'NB2') hay += ' ebike e-bike bike'; else if (p.model === 'OK4') hay += ' okai 400c'; else if (p.model === 'NB3') hay += ' ninebot scooter';
+      if (p.model === 'NB2') hay += ' ebike e-bike bike'; else if (p.model === 'OK4') hay += ' okai 400c'; else if (p.model === 'SN1') hay += ' sn01 ninebot scooter'; else if (p.model === 'NB3') hay += ' ninebot scooter';
       return words.every(function (w) { return (SEARCH_SAME[w] || [w]).some(function (x) { return hay.indexOf(x) >= 0; }); });
     });
   }
@@ -1131,7 +1146,7 @@
    * code (or pick a box already started), then type a part, tap it, enter how many, Add, and so on.  The label is
    * printed later from the Labels tab. */
   var pack = null;   // {kind, model, loc, added: [{sku, qty}]}
-  var PACK_MODELS = [['NB3', 'C1'], ['NB2', 'A200'], ['OK4', 'OKAI 400C'], ['UNI', 'Universal']];
+  var PACK_MODELS = modelList({ OK4: 'OKAI 400C' });
   function packStart() {
     pack = pack && pack.loc && !pack.done ? pack : { kind: 'TOTE', model: 'NB3', loc: '', added: [] };
     if (!pack.loc) packChoose(); else packFill();
@@ -1163,7 +1178,7 @@
       '<label class="lbl" for="packQ">Add a part: type its name or SKU</label><input id="packQ" type="search" autocomplete="off" placeholder="e.g. brake lever" value="' + esc(q || '') + '">' +
       '<div id="packHits" class="ordlist"></div>' +
       '<div class="btns"><button type="button" class="big" data-x="stay" id="packOther">Other box</button><button type="button" class="big ok" data-x="stay" id="packDone">Done</button></div>');
-    var model = (/^(A200|C1|OK|UNI)-/.exec(pack.loc) || [])[1], mkey = { A200: 'NB2', C1: 'NB3', OK: 'OK4', UNI: 'UNI' }[model];
+    var model = (/^(A200|C1|OK|UNI|SN1)-/.exec(pack.loc) || [])[1], mkey = { A200: 'NB2', C1: 'NB3', OK: 'OK4', UNI: 'UNI', SN1: 'SN1' }[model];
     var showHits = function () {
       var v = $('packQ').value.trim();
       if (!v) { $('packHits').innerHTML = ''; return; }
@@ -1320,7 +1335,7 @@
     qsa('#usPeriod [data-up]').forEach(function (b) { b.onclick = function () { us.period = b.dataset.up; if (us.period !== 'custom') usLoad(); else renderUsed(); }; });
     $('usDates').style.display = us.period === 'custom' ? '' : 'none';
     if (!$('usFrom').value) { var r0 = usRange('month'); $('usFrom').value = r0[0]; $('usTo').value = r0[1]; }
-    $('usModels').innerHTML = [['', 'All'], ['OK4', '400C'], ['NB3', 'C1'], ['NB2', 'A200'], ['UNI', 'Universal']].map(function (x) { return '<button class="chip' + (us.model === x[0] ? ' on' : '') + '" data-um="' + x[0] + '">' + (x[0] ? '<i class="sw-' + x[0] + '"></i>' : '') + x[1] + '</button>'; }).join('');
+    $('usModels').innerHTML = [['', 'All']].concat(modelList()).map(function (x) { return '<button class="chip' + (us.model === x[0] ? ' on' : '') + '" data-um="' + x[0] + '">' + (x[0] ? '<i class="sw-' + x[0] + '"></i>' : '') + x[1] + '</button>'; }).join('');
     qsa('#usModels [data-um]').forEach(function (b) { b.onclick = function () { us.model = b.dataset.um; renderUsed(); }; });
     qsa('#usView [data-uv]').forEach(function (b) { b.classList.toggle('on', b.dataset.uv === us.view); });
     if (us.loading) { $('usSummary').innerHTML = ''; $('usNote').textContent = 'Loading the take-outs ' + us.from + ' → ' + us.to + '…'; $('usTable').innerHTML = '<tbody><tr><td>' + skelRows(6) + '</td></tr></tbody>'; return; }
@@ -1392,7 +1407,7 @@
   function openPrices(noneOnly) { $('prNone').checked = !!noneOnly; $('prStock').checked = !!noneOnly; prLimit = 80; showTab('price'); }
   function renderPrices() {
     if (!$('prList')) return;
-    $('prModels').innerHTML = [['', 'All'], ['OK4', '400C'], ['NB3', 'C1'], ['NB2', 'A200'], ['UNI', 'Universal']].map(function (x) {
+    $('prModels').innerHTML = [['', 'All']].concat(modelList()).map(function (x) {
       return '<button class="chip' + (prModel === x[0] ? ' on' : '') + '" data-pm="' + x[0] + '">' + (x[0] ? '<i class="sw-' + x[0] + '"></i>' : '') + x[1] + '</button>'; }).join('');
     qsa('#prModels [data-pm]').forEach(function (c) { c.onclick = function () { prModel = c.dataset.pm; prLimit = 80; renderPrices(); }; });
     var w = $('prQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean), none = $('prNone').checked, inStock = $('prStock').checked;
@@ -1568,7 +1583,7 @@
   /* 🔎 Sticker check = a scan round.  Start it, walk the racks with the camera open and scan every box you see:
    * each scanned box counts as "has its sticker".  Boxes not scanned when you tap Finish get flagged NO STICKER
    * (they go into "Print them").  The round is kept on this device: inv.stkRound = {start: 'YYYY-MM-DD'}. */
-  function stkEnd() { try { delete memStore['inv.stkRound']; } catch (e) {} try { localStorage.removeItem('inv.stkRound'); } catch (e) {} }
+  function stkEnd() { try { delete memStore[sk('inv.stkRound')]; } catch (e) {} try { localStorage.removeItem(sk('inv.stkRound')); } catch (e) {} }
   function stkRound() { var r = load('inv.stkRound', null); return r && r.start ? r : null; }
   function stkScanned(loc) { var r = stkRound(), rows = BOXES[normLoc_(loc)] || []; return !!r && rows.length > 0 && rows.every(function (x) { return x.label_printed && String(x.label_printed) >= r.start; }); }
   function stkBoxes() { return Object.keys(BOXES).filter(function (k) { return !isCarton_(k) && (BOXES[k] || []).length; }); }
@@ -2155,7 +2170,7 @@
   function askChangeKind(loc) {
     loc = normLoc_(loc);
     var from = kindOf(loc), to = from === 'TOTE' ? 'BIN' : 'TOTE', rows = inBox(loc).filter(function (r) { return num(r.qty) > 0; });
-    var m0 = /^(A200|C1|OK|UNI)-[BT]\d+$/.exec(loc), pre = m0 ? m0[1] : ({ NB2: 'A200', NB3: 'C1', OK4: 'OK', UNI: 'UNI' }[(P[(rows[0] || {}).sku] || {}).model] || 'UNI');
+    var m0 = /^(A200|C1|OK|UNI|SN1)-[BT]\d+$/.exec(loc), pre = m0 ? m0[1] : ({ NB2: 'A200', NB3: 'C1', OK4: 'OK', UNI: 'UNI', SN1: 'SN1' }[(P[(rows[0] || {}).sku] || {}).model] || 'UNI');
     var letter = to === 'TOTE' ? 'T' : 'B', mx = 0;
     Object.keys(BOXES).forEach(function (k) { var mm = new RegExp('^' + pre + '-' + letter + '(\\d+)$').exec(k); if (mm) mx = Math.max(mx, Number(mm[1])); });
     var code = pre + '-' + letter + ('00' + (mx + 1)).slice(-3), pl = placeOf(loc), place = pl ? pl.rack + '/' + pl.shelf + '/' + pl.slot : '';
@@ -2795,7 +2810,7 @@
    * Tap a part to open it; tap the QR to see the box's sticker. */
   var boxKind = '', boxModel = '', boxLimit = 60, boxNoStk = false;
   function boxModelOf(k, rows) {
-    var m = /^(A200|C1|OK|UNI)-/.exec(k); if (m) return { A200: 'NB2', C1: 'NB3', OK: 'OK4', UNI: 'UNI' }[m[1]];
+    var m = /^(A200|C1|OK|UNI|SN1)-/.exec(k); if (m) return { A200: 'NB2', C1: 'NB3', OK: 'OK4', UNI: 'UNI', SN1: 'SN1' }[m[1]];
     var ms = {}; rows.forEach(function (l) { ms[P[l.sku].model] = 1; }); var keys = Object.keys(ms);
     return keys.length === 1 ? keys[0] : 'UNI';
   }
@@ -3289,7 +3304,7 @@
     $('auhSummary').innerHTML = '<div class="fact auhval"><small>Value in Abu Dhabi' + (Object.keys(np).length ? ' (' + Object.keys(np).length + ' parts have no price)' : '') + '</small><b>' + money(totEur) + '</b><small>' + money(totEur * AED_PER_EUR, 'AED') + ' · ' + money(totEur * USD_PER_EUR, '$') + '</small></div>' +
       '<div class="fact"><small>Pieces</small><b>' + tot.toLocaleString() + '</b></div><div class="fact"><small>Different parts</small><b>' + Object.keys(skus).length + '</b></div>' +
       '<div class="fact"><small>Cartons</small><b>' + cartons.length + '</b></div><div class="fact"><small>Pallets</small><b>' + Object.keys(pallets).filter(function (k) { return k !== '0'; }).length + '</b></div>';
-    $('auhModels').innerHTML = [['ALL', 'All models', tot, totEur]].concat([['OK4', '400C'], ['NB3', 'C1'], ['NB2', 'A200 e-bike'], ['UNI', 'Universal']].map(function (x) { return [x[0], x[1], byModel[x[0]] || 0, valModel[x[0]] || 0]; }))
+    $('auhModels').innerHTML = [['ALL', 'All models', tot, totEur]].concat(modelList({ NB2: 'A200 e-bike' }).map(function (x) { return [x[0], x[1], byModel[x[0]] || 0, valModel[x[0]] || 0]; }))
       .map(function (x) { return '<button type="button" class="chip mchip m-' + x[0] + (auhModel === x[0] ? ' on' : '') + '" data-am="' + x[0] + '">' + (x[0] !== 'ALL' ? '<i class="mdot"></i>' : '') + esc(x[1]) + ' <small>' + x[2].toLocaleString() + ' pcs · ' + money(x[3]) + '</small></button>'; }).join('');
     qsa('#auhModels [data-am]').forEach(function (b) { b.onclick = function () { auhModel = b.dataset.am; renderAuh(); }; });
     qsa('#auhView [data-av]').forEach(function (b) { b.classList.toggle('on', b.dataset.av === auhView); });
@@ -3583,8 +3598,8 @@
    * Every box has a place "R01/3/2" (rack, shelf from the bottom, box from the left).  Old codes R01-S3-B02 carry it.
    * "Where is ...?" finds the part's box, walks a stickman from the entrance to the rack, then shows the rack from
    * the front with the box lit up, and writes the directions. */
-  var MAP_COLORS = { NB3: '#f57c00', OK4: '#1565c0', NB2: '#1f9d55', UNI: '#8a929e', '': '#5f6672' };
-  var MAP_TAG = { NB3: 'C1', OK4: '400C', NB2: 'A200', UNI: 'Universal' };
+  var MAP_COLORS = { NB3: '#f57c00', OK4: '#1565c0', NB2: '#1f9d55', UNI: '#8a929e', SN1: '#7b3fe4', '': '#5f6672' };
+  var MAP_TAG = { NB3: 'C1', OK4: '400C', NB2: 'A200', UNI: 'Universal', SN1: 'SN01' };
   /** A rack can hold more than one model: its model is then "NB3+OK4" (C1 + 400C) and so on. */
   function mkParts(mk) { return String(mk || '').split('+').filter(function (x) { return MAP_TAG[x]; }); }
   function mkTag(mk) { return mkParts(mk).map(function (x) { return MAP_TAG[x]; }).join(' + '); }
@@ -3661,7 +3676,7 @@
   /** Colour strips for a rack on the map: one strip per shelf, side by side like the shelves.
    *  Inside a strip each model gets the share of that shelf's places its boxes fill; the rack's own model fills the rest. */
   function rackMapShelves(r) {
-    var own = mkParts(rackModelOf(r)), L = layersOf(r), cnt = L.map(function () { return {}; }), ORD = ['NB3', 'OK4', 'NB2', 'UNI'];
+    var own = mkParts(rackModelOf(r)), L = layersOf(r), cnt = L.map(function () { return {}; }), ORD = ['NB3', 'OK4', 'NB2', 'SN1', 'UNI'];
     if (r && r.id) Object.keys(BOXES).forEach(function (k) {
       var pl = placeOf(k); if (!pl || pl.rack !== r.id || !cnt[pl.shelf - 1]) return;
       var l = (BOXES[k] || []).filter(function (x) { return P[x.sku] && MAP_TAG[P[x.sku].model]; })[0];
@@ -4786,7 +4801,7 @@
    * Every part that has stock (all bins and boxes together, above 0), all models, whatever the filters on screen.
    * CSV for Excel, PDF through the print window ("Save as PDF"). */
   function reportRows() {
-    var order = { OK4: 0, NB3: 1, NB2: 2, UNI: 3 };
+    var order = { OK4: 0, NB3: 1, NB2: 2, SN1: 2.5, UNI: 3 };
     return partRows().filter(function (r) { return r.total > 0; }).map(function (r) {
       var qty = r.total, pr = price(r.p);
       var at = r.bins.concat(r.totes, r.cartons).filter(function (l) { return num(l.qty) > 0; }), isA = function (l) { return isCarton_(l.loc) && siteOf(l.loc).site === 'AUH'; };
@@ -4815,7 +4830,7 @@
     return { dxb: sm('dxb'), auh: sm('auh'), dxbEur: sm('dxbEur'), auhEur: sm('auhEur'), parts: rows.length, units: rows.reduce(function (a, r) { return a + r.qty; }, 0),
       eur: rows.reduce(function (a, r) { return a + (r.eur || 0); }, 0), noPrice: rows.filter(function (r) { return r.price == null; }).length };
   }
-  var REP_MODELS = [['OK4', '400C'], ['NB3', 'C1'], ['NB2', 'A200 e-bike'], ['UNI', 'Universal']];
+  var REP_MODELS = modelList({ NB2: 'A200 e-bike' });
   /** Totals at the end of the report: per model, and per model and part group. */
   function reportSummary(rows) {
     var add = function (o, r) { o.parts++; o.units += r.qty; o.auh += r.auh || 0; o.dxb += r.dxb || 0; o.eur += r.eur || 0; o.auhEur += r.auhEur || 0; o.dxbEur += r.dxbEur || 0; if (r.price == null) o.noPrice++; return o; };
@@ -5060,7 +5075,7 @@
   /* ---------------- COUNT (blind) ---------------- */
   var dayPicked = null;   // null = automatic: the planned count that is due, else today's daily group
   $('schedDay').onchange = function () { dayPicked = this.value; renderCount(); };
-  function shelfOf(loc) { var m = /^(A200|C1|OK|UNI)-([BT])(\d+)$/.exec(loc); return m ? m[1] + '-' + m[2] + Math.floor(Number(m[3]) / 10) + 'x' : loc.split('-').slice(0, 2).join('-'); }   // counted in groups of ten
+  function shelfOf(loc) { var m = /^(A200|C1|OK|UNI|SN1)-([BT])(\d+)$/.exec(loc); return m ? m[1] + '-' + m[2] + Math.floor(Number(m[3]) / 10) + 'x' : loc.split('-').slice(0, 2).join('-'); }   // counted in groups of ten
 
   /** Locations to count: 'cycle' / 'full' (the count plan), or a weekday '1' (Mon) … '5' (Fri); '0' = overdue. */
   function schedule(day) {
@@ -5072,6 +5087,10 @@
     day = num(day);
     var bins = snap.locations.filter(function (l) { return l.type === 'BIN' && P[l.sku]; });
     var withPart = function (fn) { return bins.filter(function (l) { return fn(P[l.sku]); }); };
+    if (SITE !== 'UAE' && day >= 1 && day <= 3) {   // other locations: one model per day, in the order of SITES[...].models
+      var dm = SITE_MODELS[day - 1];
+      return dm ? { title: TAGS[dm] + ' A-items', list: withPart(function (p) { return p.abc === 'A' && p.model === dm; }) } : { title: 'No model count today', list: [] };
+    }
     if (day === 1) return { title: 'OK4 (OKAI 400C) A-items', list: withPart(function (p) { return p.abc === 'A' && (p.model === 'OK4' || p.model === 'UNI'); }) };
     if (day === 2) return { title: 'NB3 (Ninebot C1 A300) A-items', list: withPart(function (p) { return p.abc === 'A' && p.model === 'NB3'; }) };
     if (day === 3) return { title: 'NB2 (Ninebot A200) A-items', list: withPart(function (p) { return p.abc === 'A' && p.model === 'NB2'; }) };
@@ -5234,7 +5253,7 @@
   /** One part label: name, "SKU 4000xxx", and the barcode of the SKU. */
   function partLabel(p) {
     var code = codeOf(p);
-    var tag = { OK4: '400C', NB3: 'C1', NB2: 'A200', UNI: 'Universal' }[p.model] || p.model;
+    var tag = TAGS[p.model] || p.model;
     return '<div class="lab plab c-' + p.model + '"><div class="pn">' + esc(p.name) + '</div><div class="ps">SKU ' + esc(code) + '<span class="pm pm-' + p.model + '">' + esc(tag) + '</span></div><div class="pb">' + code128Svg(code) + '</div></div>';
   }
   function previewRack(loc) {
@@ -5310,7 +5329,7 @@
       }).sort(function (a, b) { return a.loc.localeCompare(b.loc, undefined, { numeric: true }); });
     }
     if (lbMode === 'PART') {
-      var words = q ? q.split(/\s+/) : [], stockOnly = $('labelNew').checked, order = { OK4: 0, NB3: 1, NB2: 2, UNI: 3 };
+      var words = q ? q.split(/\s+/) : [], stockOnly = $('labelNew').checked, order = { OK4: 0, NB3: 1, NB2: 2, SN1: 2.5, UNI: 3 };
       return snap.parts.filter(function (p) {
         if (stockOnly && !(stockOf(p.sku).total > 0)) return false;
         if (!words.length) return true;
@@ -5468,11 +5487,11 @@
   /* Rack signs: 155 x 55 mm, 5 per A4 portrait.  Each rack can be given a model; the sign then has that model's
    * colour (C1 orange, 400C blue, A200 green, Universal grey).  The choice is saved on this device. */
   var rackModel = load('inv.rackModel', {});
-  var RACK_MODELS = [['', 'No model'], ['NB3', 'C1'], ['OK4', '400C'], ['NB2', 'A200'], ['UNI', 'Universal'], ['NB3+OK4', 'Mixed C1 + 400C'], ['NB3+NB2', 'Mixed C1 + A200'], ['OK4+NB2', 'Mixed 400C + A200'], ['NB3+OK4+NB2', 'Mixed C1 + 400C + A200']];
+  var RACK_MODELS = SITE !== 'UAE' ? [['', 'No model']].concat(modelList()) : [['', 'No model'], ['NB3', 'C1'], ['OK4', '400C'], ['NB2', 'A200'], ['UNI', 'Universal'], ['NB3+OK4', 'Mixed C1 + 400C'], ['NB3+NB2', 'Mixed C1 + A200'], ['OK4+NB2', 'Mixed 400C + A200'], ['NB3+OK4+NB2', 'Mixed C1 + 400C + A200']];
   function rackSign(r) {
-    var mr = typeof mapData === 'function' ? rackOn(mapData(), r.loc) : null, m = rackModel[r.loc] || (mr && mr.model) || '', a = mkParts(m), tag = { NB3: 'C1', OK4: '400C', NB2: 'A200', UNI: 'Universal' }[m] || '';
+    var mr = typeof mapData === 'function' ? rackOn(mapData(), r.loc) : null, m = rackModel[r.loc] || (mr && mr.model) || '', a = mkParts(m), tag = TAGS[m] || '';
     if (a.length > 1) {   // mixed rack: colour bands of each model, all models named
-      var PC = { NB3: '#ff5000', OK4: '#003cc8', NB2: '#008c32', UNI: '#8a929e' };   // strong print colours
+      var PC = { NB3: '#ff5000', OK4: '#003cc8', NB2: '#008c32', UNI: '#8a929e', SN1: '#6a2bd9' };   // strong print colours
       var bg = 'linear-gradient(90deg,' + a.map(function (x, i) { return PC[x] + ' ' + (i * 100 / a.length) + '% ' + ((i + 1) * 100 / a.length) + '%'; }).join(',') + ')';
       return '<div class="lab racksign rk-mix" style="background:' + bg + ';border-color:#14181f"><div class="rs-k">RACK</div><div class="rs-n">' + esc(rackNo(mr) || r.loc) + '</div>' +
         '<div class="rs-m"><b>MIXED</b><span>' + esc(a.map(function (x) { return MAP_TAG[x]; }).join(' + ')) + '</span></div></div>';
@@ -6247,7 +6266,8 @@
     var ok = reg.model && reg.sys && $('partName').value.trim();
     $('regCode').textContent = ok ? 'App code (made automatically): ' + regCodeFor(reg.model, reg.sys, $('partName').value) + (reg.photos.length ? ' · ' + reg.photos.length + ' photo' + (reg.photos.length > 1 ? 's' : '') : '') : (!reg.model ? 'Pick the model first.' : '');
   }
-  qsa('#regModel [data-rm]').forEach(function (b) { b.onclick = function () { reg.model = b.dataset.rm; regDraw(); }; });
+  qsa('#regModel [data-rm]').forEach(function (b) { b.hidden = SITE_MODELS.indexOf(b.dataset.rm) < 0; b.onclick = function () { reg.model = b.dataset.rm; regDraw(); }; });
+  if (SITE !== 'UAE') ['1', '2', '3'].forEach(function (d) { var o = document.querySelector('#schedDay option[value="' + d + '"]'), m = SITE_MODELS[d - 1]; if (o) o.textContent = o.textContent.split(' · ')[0] + ' · ' + (m ? TAGS[m] + ' A-items' : 'no model count'); });
   qsa('#regSys [data-rs]').forEach(function (b) { b.onclick = function () { reg.sys = b.dataset.rs; reg.sysSet = true; regDraw(); }; });
   $('partName').addEventListener('input', regDraw); $('partNs').addEventListener('input', regDraw);
   function regAddPhoto(dataUrl) {
@@ -6379,7 +6399,7 @@
       out.textContent = ids.length + ' photos found. Saving…'; next();
     }).catch(function (e) { out.textContent = e.message; $('photoGo').disabled = false; });
   };
-  $('demoReset').onclick = function () { delete memStore['inv.demo']; try { localStorage.removeItem('inv.demo'); } catch (e) {} demo = null; queue = []; saveQueue(); refresh(); toast('Demo data reset', 'good'); };
+  $('demoReset').onclick = function () { delete memStore[sk('inv.demo')]; try { localStorage.removeItem(sk('inv.demo')); } catch (e) {} demo = null; queue = []; saveQueue(); refresh(); toast('Demo data reset', 'good'); };
 
   /* ---------------- sign-in ---------------- */
   function showSignIn(msg) {
@@ -6394,9 +6414,17 @@
     $('siConnHint').textContent = m === 'DEMO' ? 'Not connected yet: this is demo mode with sample data (demo PINs: Mechanic A 1111, Mechanic B 2222, Supervisor 9999, Admin 1234). Type your workshop code to connect to your stock.' : 'Connected to your stock sheet.';
     if (m === 'DEMO') $('siConn').open = true;
     setStatus();
+    qsa('#siSite [data-site]').forEach(function (b) { b.classList.toggle('on', b.dataset.site === SITE); });
     var sel = $('siName');
     sel.innerHTML = '<option value="">Loading names…</option>';
+    siteBad = '';
     api('staffNames', {}, { user: '', pin: '' }).then(function (r) {
+      var rs = r.site || (m === 'DEMO' ? SITE : 'UAE');   // sheets from before 4.01 do not say: they are the UAE one
+      if (rs !== SITE && SITES[rs]) {
+        if (EMBED) { try { localStorage.setItem('inv.site', rs); } catch (e) {} location.reload(); return; }   // the link itself belongs to one location
+        siteBad = 'This phone is connected to the ' + SITES[rs].name + ' sheet. Tap ' + SITES[rs].name + ' above, or connect the ' + SITES[SITE].name + ' sheet below.';
+        $('siMsg').className = 'hint'; $('siMsg').textContent = siteBad; $('siConn').open = true;
+      }
       var names = (r.names || []).concat([ADMIN_NAME]);
       sel.innerHTML = '<option value="">Choose your name…</option>' + names.map(function (n) {
         return '<option value="' + esc(n) + '">' + esc(n === ADMIN_NAME ? 'Admin (first setup)' : n) + '</option>';
@@ -6408,8 +6436,17 @@
       $('siConn').open = true;
     });
   }
+  var siteBad = '';
+  qsa('#siSite [data-site]').forEach(function (b) {
+    b.onclick = function () {
+      if (b.dataset.site === SITE) return;
+      try { localStorage.setItem('inv.site', b.dataset.site); } catch (e) {}
+      location.reload();   // every screen, list and saved item is per location: start fresh
+    };
+  });
   function doSignIn() {
     var user = $('siName').value, pin = $('siPin').value.trim();
+    if (siteBad) return toast(siteBad, 'bad');
     if (!user) return toast('Choose your name', 'bad');
     if (!pin) return toast('Type your PIN', 'bad');
     $('siGo').disabled = true; $('siMsg').textContent = '';
@@ -6434,7 +6471,7 @@
     var norm = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (norm.length < 6) return Promise.reject(new Error('Type the full workshop code'));
     if (!(window.crypto && crypto.subtle)) return Promise.reject(new Error('This browser cannot unlock the code. Paste the link instead.'));
-    return fetch('connect.json', { cache: 'no-store' }).then(function (r) {
+    return fetch(SITE === 'UAE' ? 'connect.json' : 'connect-' + SITE.toLowerCase() + '.json', { cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('No workshop code is set up for this app. Paste the link instead.');
       return r.json();
     }).then(function (c) {
