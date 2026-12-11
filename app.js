@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.93 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.94 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -3168,7 +3168,7 @@
     qsa('#shCartons [data-ctm]').forEach(function (b) { b.onclick = function () { askCartonSite(b.dataset.ctm); }; });
     qsa('#shCartons [data-ctl]').forEach(function (b) { b.onclick = function () {   // straight to the Labels tab with this carton ticked
       var sg = document.querySelector('#labelSeg [data-lb=CARTON]'); showTab('labels'); if (sg) sg.click();
-      lbSel[b.dataset.ctl] = true; renderLabels(); toast('Carton ' + b.dataset.ctl + ' is ticked. Tap print.', 'good');
+      lbSel[b.dataset.ctl] = true; $('labelNew').checked = false; renderLabels(); toast('Carton ' + b.dataset.ctl + ' is ticked. Tap print.', 'good');
     }; });
     var sh = (snap.shipments || []).slice().reverse();
     $('shList').innerHTML = sh.length ? sh.slice(0, 60).map(function (r) {
@@ -5211,6 +5211,7 @@
       var cw = q ? q.split(/\s+/) : [];
       return cartonsNow().filter(function (c) {
         if (!(c.pcs > 0)) return false;
+        if ($('labelNew').checked && c.rows.every(function (r) { return !!r.label_printed; })) return false;
         var hay = (c.loc + ' ' + c.doc + ' ' + siteText(c.st) + ' ' + c.rows.map(function (r) { var p = P[r.sku]; return p.name + ' ' + codeOf(p); }).join(' ')).toLowerCase();
         return cw.every(function (w) { return hay.indexOf(w) >= 0; });
       }).sort(function (a, b) { return a.loc.localeCompare(b.loc, undefined, { numeric: true }); });
@@ -5249,7 +5250,7 @@
       if ($('lbClrAll')) $('lbClrAll').onclick = function () { lbSel = {}; renderLabels(); }; }
     $('labelNewTxt').textContent = lbMode === 'PART' ? 'Only parts in stock' : 'Only labels not printed yet';
     var ct = lbMode === 'CARTON';
-    $('labelNew').parentNode.style.display = lbMode === 'RACK' || rkb || ct ? 'none' : '';
+    $('labelNew').parentNode.style.display = lbMode === 'RACK' || rkb ? 'none' : '';
     $('labelLayout').style.display = lbMode === 'BIN' || lbMode === 'PART' || rkb || ct ? '' : 'none';
     $('labelEdge').style.display = $('labelLayout').style.display;
     $('lbSet').style.display = $('labelLayout').style.display === 'none' && !rkb ? 'none' : '';
@@ -5272,7 +5273,8 @@
     }
     if (ct) {
       $('labelList').innerHTML = pool.length ? pool.map(function (c) {
-        return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(c.loc) + '"' + (lbSel[c.loc] ? ' checked' : '') + '><span class="lqrp" data-qr="' + esc(c.loc) + '"></span><div class="grow"><div class="t1"><span class="mono">' + esc(c.loc) + '</span> · ' + esc(siteText(c.st)) + '</div><div class="t2">' + esc(cartonDoc(c)) + ' · ' + c.pcs + ' pcs · ' + esc(c.rows.map(function (r) { return P[r.sku].name + ' (' + num(r.qty) + ')'; }).join(', ')) + '</div><div class="t2" data-pkn="' + esc(c.loc) + '">' + packTxt(c) + '</div></div>' +
+        return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(c.loc) + '"' + (lbSel[c.loc] ? ' checked' : '') + '><span class="lqrp" data-qr="' + esc(c.loc) + '"></span><div class="grow"><div class="t1"><span class="mono">' + esc(c.loc) + '</span> · ' + esc(siteText(c.st)) + '</div><div class="t2">' + esc(cartonDoc(c)) + ' · ' + c.pcs + ' pcs · ' + esc(c.rows.map(function (r) { return P[r.sku].name + ' (' + num(r.qty) + ')'; }).join(', ')) + '</div><div class="t2" data-pkn="' + esc(c.loc) + '">' + packTxt(c) + '</div>' +
+          (c.rows.some(function (r) { return !r.label_printed; }) ? '<span class="pill err">Not printed yet</span>' : '<span class="pill done">Printed ' + esc(c.rows[0].label_printed) + ' · reprint any time</span>') + '</div>' +
           '<label class="rkcp" title="Packed in small boxes? Pieces in each box: one sticker per box">pcs per box <input type="number" min="1" inputmode="numeric" data-pk="' + esc(c.loc) + '" value="' + esc(packOf(c.loc) || '') + '" placeholder="-"></label></label>';
       }).join('') : '<p class="hint">No cartons with parts. They appear here after <b>＋ Receive a shipment</b> in the Shipments tab.</p>';
       qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected labels (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
@@ -5996,15 +5998,11 @@
       setTimeout(function () { window.print(); }, 150);
       return;
     }
-    if (lbMode === 'CARTON') {   // carton labels: just print, no "printed" tracking
-      withQr().then(function () { $('printArea').innerHTML = labelPages('CARTON', chosen); setTimeout(function () { window.print(); }, 150); });
-      return;
-    }
     withQr().then(function () {
       $('printArea').innerHTML = labelPages(lbMode, chosen);
       setTimeout(function () {
         window.print();
-        var locs = chosen.map(function (b) { return b.loc; });
+        var locs = chosen.map(function (b) { return b.loc; }).filter(function (k, i, a) { return a.indexOf(k) === i; });   // a carton in small boxes prints several stickers
         modal('<h3 class="formtitle">Did the labels print OK?</h3><p class="hint">' + locs.length + ' label' + (locs.length > 1 ? 's' : '') + ': ' + esc(locs.join(', ')) + '</p>' +
           '<div class="btns"><button type="button" class="big" data-x="no">No, keep them on the list</button><button type="button" class="big ok" data-x="yes">Yes, mark printed</button></div>', function (x) {
           if (x !== 'yes') return;
