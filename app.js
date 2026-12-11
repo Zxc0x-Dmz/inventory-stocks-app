@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.89 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.90 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -477,8 +477,11 @@
     if (m === 'DEMO') { txt = 'Demo · this device only'; cls = 'demo'; }
     else if (!online) { txt = 'Offline' + (w ? ' · ' + w + ' waiting' : ''); cls = 'off'; }
     else { txt = w ? 'Sending ' + w + '…' : 'Live · synced'; cls = 'live'; }
-    el.className = 'status ' + cls; $('statusText').textContent = txt;
-    $('meBtn').textContent = signedIn() ? '👤 ' + cfg.user + (isSup() ? ' ★' : '') : '👤 Sign in';
+    el.className = 'status ' + cls + (m === 'DEMO' || (online && !w) ? ' quiet' : ''); $('statusText').textContent = txt; el.title = txt;   // quiet: all fine, phones show only the dot
+    // phone shows initials only (CSS), the full name on wider screens
+    var ini = signedIn() ? String(cfg.user).split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase() : '';
+    $('meBtn').innerHTML = signedIn() ? '<span class="mefull">👤 ' + esc(cfg.user) + (isSup() ? ' ★' : '') + '</span><span class="meini">' + esc(ini) + (isSup() ? '★' : '') + '</span>' : '👤 Sign in';
+    $('meBtn').title = signedIn() ? cfg.user : 'Sign in';
     document.body.classList.toggle('sup', isSup());
     document.body.classList.toggle('countOn', countOpen());
     var tl = $('tabs').querySelector('[data-tab="take"] b'), sl = $('tabs').querySelector('[data-tab="setup"] b');

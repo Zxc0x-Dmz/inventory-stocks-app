@@ -1411,3 +1411,21 @@ html.dark .inccard.late .incbadge { background: #3a1616; }
 .rst.order { background: #fdecea; color: #b42318; } .rst.watch { background: #fff4e0; color: #b45309; }
 .rst.ok { background: #e7f6ec; color: #15803d; } .rst.donor { background: #eceff3; color: #4b5563; }
 html.dark .robox { background: transparent; border-color: #333a45; }
+
+/* ===== 3.90 phone polish: glove-size buttons, compact top bar, short no-photo cards (kept last so it wins) ===== */
+.me .meini { display: none; }
+@media (max-width: 600px) {
+  .pvbtn, .lbgroup .pvbtn, .auhbtns .pvbtn, .rkexp .pvbtn, .nplist .npin .pvbtn, .stkrow .pvbtn { min-height: 44px; }
+  .tog { min-height: 44px; }
+  .chip, .seg button, [data-count] { min-height: 44px; }
+  input[type=checkbox] { min-width: 22px; min-height: 22px; }
+  /* top bar: a coloured dot says the connection; words only when something is wrong */
+  .status.quiet #statusText { display: none; }
+  .status.quiet { padding: 10px; background: none; }
+  .status .dot { width: 12px; height: 12px; }
+  .me { min-width: 40px; min-height: 36px; padding: 6px 10px; }
+  .me .mefull { display: none; } .me .meini { display: inline; font-weight: 700; letter-spacing: .5px; }
+  .bell { min-height: 36px; }
+  /* parts without a photo: a short strip, not a big empty box */
+  .pgrid .pc-ph.none { aspect-ratio: auto; height: 34px; }
+}
