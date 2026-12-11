@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.95 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.96 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -949,7 +949,7 @@
       facts += '<div class="fact"><small>' + boxKindName(loc.loc) + '</small><b class="mono">' + esc(loc.loc) + '</b></div>';
       if (!opts.blind) facts += '<div class="fact' + (low ? ' low' : '') + '"><small>' + (loc.type === 'TOTE' ? 'In tote' : 'In bin') + '</small><b>' + num(loc.qty) + '</b></div>';
       if (!opts.blind && loc.type === 'BIN') facts += '<div class="fact"><small>Min</small><b>' + num(loc.min) + '</b></div>';
-      if (loc.type === 'TOTE' && loc.sealed_date) facts += '<div class="fact"><small>Sealed</small><b style="font-size:15px">' + esc(loc.sealed_date) + '</b></div>';
+      if (loc.type === 'TOTE' && loc.sealed_date) facts += '<div class="fact"><small>Sealed</small><b style="font-size:var(--fs-md)">' + esc(loc.sealed_date) + '</b></div>';
     }
     if (!opts.blind && loc && loc.type === 'BIN') facts += '<div class="fact"><small>In white boxes</small><b>' + toteQty + '</b></div>';
     return '<div class="card m-' + esc(part.model) + '"><div class="band"><span>' + esc(m.name) + '</span><span>' + esc(SYSTEMS[part.system] || part.system) + ' · ' + esc(part.abc) + '</span></div>' +
@@ -1254,7 +1254,7 @@
     var cw = $('usWho').value; $('usWho').innerHTML = '<option value="">Everyone</option>' + Object.keys(people).sort().map(function (n) { return '<option' + (n === cw ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
     var L = usLines(), tq = L.reduce(function (a, x) { return a + x.qty; }, 0), te = L.reduce(function (a, x) { return a + (x.eur || 0); }, 0), np = L.filter(function (x) { return x.eur == null; }).length;
     var wp = {}; L.forEach(function (x) { wp[x.who] = 1; });
-    $('usSummary').innerHTML = '<div class="fact"><small>Period</small><b style="font-size:15px">' + esc(us.from) + ' → ' + esc(us.to) + '</b></div><div class="fact"><small>Take-outs</small><b>' + L.length + '</b></div>' +
+    $('usSummary').innerHTML = '<div class="fact"><small>Period</small><b style="font-size:var(--fs-md)">' + esc(us.from) + ' → ' + esc(us.to) + '</b></div><div class="fact"><small>Take-outs</small><b>' + L.length + '</b></div>' +
       '<div class="fact"><small>Pieces used</small><b>' + tq.toLocaleString() + '</b></div><div class="fact"><small>Value' + (np ? ' (' + np + ' with no price)' : '') + '</small><b>' + money(te) + '</b><small>' + money(te * AED_PER_EUR, 'AED') + ' · ' + money(te * USD_PER_EUR, '$') + '</small></div>' +
       '<div class="fact"><small>People</small><b>' + Object.keys(wp).length + '</b></div>';
     $('usNote').textContent = us.note || (L.length ? '' : 'No take-outs in this period.');
@@ -1333,7 +1333,7 @@
     var noP = all.filter(function (r) { return price(r.p) == null; }), noPS = noP.filter(function (r) { return r.total > 0; }).length;
     $('prSummary').innerHTML = '<div class="fact"><small>Parts shown</small><b>' + rows.length + '</b></div><div class="fact"><small>With a price</small><b>' + (all.length - noP.length) + '</b></div>' +
       '<div class="fact' + (noPS ? ' low' : '') + '"><small>No price (in stock)</small><b>' + noP.length + ' <small>(' + noPS + ')</small></b></div>' +
-      '<div class="fact"><small>Rate</small><b style="font-size:15px">1 € = $ ' + USD_PER_EUR + '</b><small>= AED ' + AED_PER_EUR.toFixed(4) + '</small></div>';
+      '<div class="fact"><small>Rate</small><b style="font-size:var(--fs-md)">1 € = $ ' + USD_PER_EUR + '</b><small>= AED ' + AED_PER_EUR.toFixed(4) + '</small></div>';
     var show = rows.slice(0, prLimit);
     $('prCurBar').innerHTML = '<span>New prices in:</span>' + ['EUR', 'USD', 'AED'].map(function (c) { return '<button type="button" class="' + (prCur === c ? 'on' : '') + '" data-pcur="' + c + '">' + CUR[c].sign + ' ' + c + '</button>'; }).join('') +
       '<small>Each part keeps its own currency (tap its sign to change). Totals convert at 1 € = $ ' + USD_PER_EUR + ' = AED ' + AED_PER_EUR.toFixed(4) + '.</small>';
@@ -2850,8 +2850,8 @@
     var racks = m.racks.slice().sort(rackCmp);
     var totB = 0, totP = 0, shown = 0;
     var boxRow = function (b) {
-      return '<div class="rkrow"><button type="button" class="rkbox" data-rkw="' + esc(b.loc) + '"><span class="mono">' + (b.pl ? '<small style="color:#9aa1ab">' + b.pl.slot + '·</small> ' : '') + esc(b.loc) + '</span><span class="rkparts">' +
-        (b.rows.length ? b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:var(--mute)">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') : '<div><i style="color:#9aa1ab">Empty box</i></div>') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button>' + (isSup() ? '<button type="button" class="rkmv rkdel" data-rkd="' + esc(b.loc) + '" title="Delete this box">🗑<small>Delete</small></button>' : '') + '</div>';
+      return '<div class="rkrow"><button type="button" class="rkbox" data-rkw="' + esc(b.loc) + '"><span class="mono">' + (b.pl ? '<small style="color:var(--mute)">' + b.pl.slot + '·</small> ' : '') + esc(b.loc) + '</span><span class="rkparts">' +
+        (b.rows.length ? b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:var(--mute)">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') : '<div><i style="color:var(--mute)">Empty box</i></div>') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button>' + (isSup() ? '<button type="button" class="rkmv rkdel" data-rkd="' + esc(b.loc) + '" title="Delete this box">🗑<small>Delete</small></button>' : '') + '</div>';
     };
     var html = racks.map(function (r) {
       var boxes = (byRack[r.id] || []).sort(function (a, b) { return b.pl.shelf - a.pl.shelf || a.pl.slot - b.pl.slot; });
@@ -2872,7 +2872,7 @@
       var open = rkOpen[r.id] || (words.length > 0);
       return '<details class="rkcard" data-rk="' + esc(r.id) + '" style="border-left-color:' + mkCol(rackModelOf(r)) + '"' + (open ? ' open' : '') + '><summary><span class="rkn">' + esc(rackNo(r)) + '</span>' +
         '<span class="rkm"><b>' + esc(r.name || (MAP_TAG[rackModelOf(r)] || mkTag(rackModelOf(r)) || 'Rack')) + '</b><br>' + L.length + ' shelves · ' + Object.keys(parts).length + ' different parts</span>' +
-        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic' + (rkEdit[r.id] ? ' editing' : '') + '" data-rkp="' + esc(r.id) + '"><h4>' + '<button type="button" class="pvbtn rkedbtn' + (rkEdit[r.id] ? ' on' : '') + '" style="float:right;margin-right:6px" data-rked="' + esc(r.id) + '">' + (rkEdit[r.id] ? '✅ Done editing' : '✏ Edit boxes') + '</button>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button><button type="button" class="pvbtn" style="float:right;margin-right:6px" data-rksw="' + esc(r.id) + '">⇄ Swap all boxes with…</button>' + (boxes.length ? '<button type="button" class="pvbtn" style="float:right;margin-right:6px;color:#b42318" data-rkclr="' + esc(r.id) + '">🧹 Clear rack</button>' : '') : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div>' + (rkEdit[r.id] ? '<p class="rkedbar">✏ <b>Editing rack ' + esc(rackNo(r)) + '</b> · drag a box onto another spot to swap them · <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click a straight line · then <b>💾 Save</b>. Tap <b>✅ Done editing</b> when finished.</p>' : '<p class="hint"><b>Tap</b> a box to see what is in it. To move boxes, tap <b>✏ Edit boxes</b> first.</p>') + '</div>' : '') + shelves + '</details>';
+        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic' + (rkEdit[r.id] ? ' editing' : '') + '" data-rkp="' + esc(r.id) + '"><h4>' + '<button type="button" class="pvbtn rkedbtn' + (rkEdit[r.id] ? ' on' : '') + '" style="float:right;margin-right:6px" data-rked="' + esc(r.id) + '">' + (rkEdit[r.id] ? '✅ Done editing' : '✏ Edit boxes') + '</button>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button><button type="button" class="pvbtn" style="float:right;margin-right:6px" data-rksw="' + esc(r.id) + '">⇄ Swap all boxes with…</button>' + (boxes.length ? '<button type="button" class="pvbtn" style="float:right;margin-right:6px;color:var(--red-ink)" data-rkclr="' + esc(r.id) + '">🧹 Clear rack</button>' : '') : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div>' + (rkEdit[r.id] ? '<p class="rkedbar">✏ <b>Editing rack ' + esc(rackNo(r)) + '</b> · drag a box onto another spot to swap them · <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click a straight line · then <b>💾 Save</b>. Tap <b>✅ Done editing</b> when finished.</p>' : '<p class="hint"><b>Tap</b> a box to see what is in it. To move boxes, tap <b>✏ Edit boxes</b> first.</p>') + '</div>' : '') + shelves + '</details>';
     }).join('');
     var np = words.length ? noPlace.filter(match) : noPlace;
     if (np.length) html += '<details class="rkcard"' + (rkOpen.__none || words.length ? ' open' : '') + ' data-rk="__none"><summary><span class="rkn">?</span><span class="rkm"><b>Boxes with no place on a rack</b><br>Tap one to set its place</span><span class="rkst"><b>' + np.length + '</b>boxes</span></summary><div class="rkshelf">' + np.map(boxRow).join('') + '</div></details>';
@@ -3229,7 +3229,7 @@
         return '<div class="auhpal"><h3>' + (Number(k) ? '🟫 Pallet ' + k : '🟫 No pallet number') + ' <small>' + Object.keys(cts).length + ' carton' + (Object.keys(cts).length === 1 ? '' : 's') + ' · ' + pcs.toLocaleString() + ' pcs · <b>' + money(pe) + '</b></small></h3>' +
           Object.keys(cts).sort().map(function (ck) { var x = cts[ck];
             return '<div class="ctcard auh"><div class="cth"><b class="mono">' + esc(ck) + '</b><span class="ctdoc">' + esc(/OPENING-/.test(x.c.doc) ? '📋 Old stock' : x.c.doc) + '</span><span class="ctval">' + money(sumEur(x.ls)) + '</span></div>' +
-              '<div class="ctlines">' + x.ls.map(function (l) { return '<div><i class="mdot m-' + esc(l.p.model) + '"></i>' + esc(l.p.name) + ' <small class="mono" style="color:var(--mute)">' + esc(codeOf(l.p)) + '</small> · <b>' + l.qty + ' pcs</b> <small style="color:#5f6672">' + (l.noPrice ? 'no price' : money(l.eur)) + '</small></div>'; }).join('') + '</div>' +
+              '<div class="ctlines">' + x.ls.map(function (l) { return '<div><i class="mdot m-' + esc(l.p.model) + '"></i>' + esc(l.p.name) + ' <small class="mono" style="color:var(--mute)">' + esc(codeOf(l.p)) + '</small> · <b>' + l.qty + ' pcs</b> <small style="color:var(--mute)">' + (l.noPrice ? 'no price' : money(l.eur)) + '</small></div>'; }).join('') + '</div>' +
               '<div class="ctbtns"><button type="button" class="pvbtn" data-auc="' + esc(ck) + '">⋯ Actions</button></div></div>';
           }).join('') + '</div>';
       }).join('');
@@ -3379,7 +3379,7 @@
         '<div class="shelfed"><div class="shelfhead"><button type="button" data-re="add">+ Shelf on top</button><button type="button" data-re="small">+ Small bins on top (8 × 2 stacked)</button></div>' +
         L.map(function (x, i) { return { x: x, i: i }; }).reverse().map(function (o) {
           var top = isTopLayer(L, o.i), u = used(o.i + 1);
-          return '<div class="shelfrow"><span class="snum">Shelf ' + (o.i + 1) + (o.i === 0 ? ' (bottom)' : '') + (u ? '<br><small style="color:#9aa1ab">boxes up to ' + u + '</small>' : '') + '</span>' +
+          return '<div class="shelfrow"><span class="snum">Shelf ' + (o.i + 1) + (o.i === 0 ? ' (bottom)' : '') + (u ? '<br><small style="color:var(--mute)">boxes up to ' + u + '</small>' : '') + '</span>' +
             '<select data-re="t:' + o.i + '">' + shelfKindOptions(L, o.i) + '</select>' +
             '<span class="grp"><button type="button" data-re="n-:' + o.i + '">−</button><b>' + o.x.n + '</b><button type="button" data-re="n+:' + o.i + '">+</button></span>' +
             (L.length > 1 ? '<button type="button" data-re="del:' + o.i + '" title="Remove this shelf">✕</button>' : '') + '</div>';
@@ -4833,9 +4833,9 @@
     var locs = (BY[sku] || []);
     var units = locs.reduce(function (a, l) { return a + num(l.qty); }, 0), pr = price(p);
     var info = '<div class="facts">' +
-      '<div class="fact"><small>Unit price</small><b style="font-size:16px">' + money(pr) + '</b></div>' +
-      '<div class="fact"><small>Stock value</small><b style="font-size:16px">' + money(pr == null ? null : pr * units) + '</b></div>' +
-      (num(p.weight_g) > 0 ? '<div class="fact"><small>Weight / piece</small><b style="font-size:16px">' + esc(p.weight_g) + ' g</b></div>' : '') + '</div>' +
+      '<div class="fact"><small>Unit price</small><b style="font-size:var(--fs-md)">' + money(pr) + '</b></div>' +
+      '<div class="fact"><small>Stock value</small><b style="font-size:var(--fs-md)">' + money(pr == null ? null : pr * units) + '</b></div>' +
+      (num(p.weight_g) > 0 ? '<div class="fact"><small>Weight / piece</small><b style="font-size:var(--fs-md)">' + esc(p.weight_g) + ' g</b></div>' : '') + '</div>' +
       (p.notes ? '<p class="hint">' + esc(p.notes) + '</p>' : '');
     modal(partCard(p, null, { extra: info +
       '<h4 style="margin:14px 0 6px">Locations</h4>' + (locs.length ? locs.map(function (l) {
@@ -5858,7 +5858,7 @@
   }
   /** An empty place in a rack picture: say so, and let a supervisor remove that place from the shelf. */
   function emptySpotHtml(r, hit) {
-    return '<div class="bxinfo" style="border-color:#9aa1ab;background:#f6f7f9"><div class="bxh"><b>Empty place</b><span class="hint" style="margin:0">Rack ' + esc(rackNo(r)) + ' · shelf ' + hit.shelf + ' · place ' + hit.slot + '</span></div>' +
+    return '<div class="bxinfo" style="border-color:var(--line2);background:var(--soft)"><div class="bxh"><b>Empty place</b><span class="hint" style="margin:0">Rack ' + esc(rackNo(r)) + ' · shelf ' + hit.shelf + ' · place ' + hit.slot + '</span></div>' +
       '<p class="hint">No box here.</p>' + (isSup() ? '<div class="bxbtns"><button type="button" class="pvbtn" data-rms="' + esc(r.id) + '/' + hit.shelf + '/' + hit.slot + '">➖ Remove this empty place</button></div>' : '') + '</div>';
   }
   function showSpotInfo(el, r, hit, after) {
