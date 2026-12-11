@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.92 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.93 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -1639,6 +1639,7 @@
     }).join('');
     qsa('#modelCards [data-model]').forEach(function (b) { b.onclick = function () { gridModel = gridModel === b.dataset.model ? '' : b.dataset.model; gridLimit = 48; renderTake(); }; });
 
+    renderQuickPicks(q);
     var up = q.toUpperCase();
     var list = matchParts(q).filter(function (p) { return (!gridModel || fitsModel(p, gridModel)) && (!onlyStock || stockOf(p.sku).total > 0); });
     list.sort(function (a, b) {
@@ -1664,6 +1665,16 @@
     renderRecent();
   }
   $('scanInput').addEventListener('input', function () { gridLimit = 48; renderTake(); });
+  /** Under an empty search: the parts opened last on this device, and the parts used most (from the consumption import). */
+  function renderQuickPicks(q) {
+    var box = $('quickPicks'); if (q) { box.innerHTML = ''; return; }
+    var chip = function (p) { return '<button type="button" class="chip qp" data-qp="' + esc(p.sku) + '"><i class="dot sw-' + esc(p.model) + '"></i>' + esc(p.name.length > 28 ? p.name.slice(0, 27) + '…' : p.name) + '</button>'; };
+    var recent = load('inv.recentParts', []).map(function (k) { return P[k]; }).filter(Boolean).slice(0, 6);
+    var most = snap.parts.filter(function (p) { return num(p.ytd_consumed) > 0; }).sort(function (a, b) { return num(b.ytd_consumed) - num(a.ytd_consumed); }).slice(0, 6);
+    box.innerHTML = (recent.length ? '<div class="qprow"><span>🕘 Recent</span>' + recent.map(chip).join('') + '</div>' : '') +
+      (most.length ? '<div class="qprow"><span>🔥 Most used</span>' + most.map(chip).join('') + '</div>' : '');
+    qsa('#quickPicks [data-qp]').forEach(function (b) { b.onclick = function () { openPart(b.dataset.qp); }; });
+  }
 
   /* ---------------- Search by photo ----------------
    * Runs on this device: an image model (MobileNet) turns every part photo into a "fingerprint"; a new picture is compared
@@ -2130,6 +2141,7 @@
 
   /* --- part page --- */
   function openPart(sku, box) {
+    var rp = load('inv.recentParts', []).filter(function (k) { return k !== sku; }); rp.unshift(sku); save('inv.recentParts', rp.slice(0, 8));   // for the search's "Recent" row
     var st = stockOf(sku);
     sel = { sku: sku, box: box || (st.locs.filter(function (l) { return num(l.qty) > 0; })[0] || st.locs[0] || {}).loc || '', mode: null };
     renderPart();
@@ -2902,6 +2914,15 @@
   }
   /* ---------------- INCOMING: invoices expected soon (a reminder, no stock yet) ----------------
    * Shared setting 'incoming'.  Invoice pages are saved as photos (ids INC-…), so every phone can open them. */
+  /** What is still to come on an invoice: its lines minus what was received from it. */
+  function incLeft(x) { var rcv = x.rcv || {}; return (x.lines || []).map(function (l) { return { sku: l.sku, qty: l.qty - (rcv[l.sku] || 0) }; }).filter(function (l) { return l.qty > 0; }); }
+  function incLinesHtml(x) {
+    if (!(x.lines || []).length) return '';
+    var rcv = x.rcv || {}, tot = 0, got = 0;
+    var rows = x.lines.map(function (l) { var p = P[l.sku], g = Math.min(rcv[l.sku] || 0, l.qty), done = (rcv[l.sku] || 0) >= l.qty; tot += l.qty; got += g;
+      return '<div class="incln' + (done ? ' done' : '') + '"><span>' + (done ? '✅ ' : '') + esc(p ? p.name : l.sku) + '</span><b>' + (rcv[l.sku] || 0) + ' / ' + l.qty + '</b></div>'; }).join('');
+    return '<div class="inclines"><div class="incprog"><i style="width:' + Math.round(100 * got / Math.max(1, tot)) + '%"></i></div><small>' + got + ' of ' + tot + ' pcs received</small>' + rows + '</div>';
+  }
   function incList() {
     var row = (snap.settings || []).filter(function (r) { return r.key === 'incoming'; })[0], v = [];
     try { v = row ? JSON.parse(row.value) || [] : []; } catch (e) { v = []; }
@@ -2934,7 +2955,7 @@
         return '<div class="inccard ' + (x.got ? '' : w.c) + '"><div class="incmain"><b>' + esc(x.ref || 'Invoice') + '</b>' + (x.supplier ? ' · ' + esc(x.supplier) : '') +
           (x.got ? '<div class="incwhen"><span class="incbadge">✅ Received</span> ' + esc(x.got) + (x.got_by ? ' by ' + esc(x.got_by) : '') + ' · expected ' + esc(x.eta) + '</div>' :
           '<div class="incwhen"><span class="incbadge">' + esc(w.t) + '</span> expected ' + esc(x.eta) + '</div>' + (x.part ? '<div class="incwhen"><span class="incbadge">📦 Partly received</span> ' + x.part + ' time' + (x.part === 1 ? '' : 's') + ', last ' + esc(x.part_last || '') + '</div>' : '')) +
-          (x.note ? '<div class="incnote">' + esc(x.note) + '</div>' : '') + '<small>Added by ' + esc(x.by || '-') + ' · ' + esc(x.added || '') + '</small></div>' +
+          (x.note ? '<div class="incnote">' + esc(x.note) + '</div>' : '') + incLinesHtml(x) + '<small>Added by ' + esc(x.by || '-') + ' · ' + esc(x.added || '') + '</small></div>' +
           ((x.pages || []).length ? '<div class="incpages">' + x.pages.map(function (ids, i) { return '<button type="button" class="incpg" data-inc="' + esc(x.id) + '" data-pgi="' + i + '" data-incpg="' + esc(ids) + '" data-photo="' + esc(ids.split(',')[0]) + '" data-pv="1" title="Invoice page ' + (i + 1) + '"></button>'; }).join('') + '</div>' : '') +
           (x.got ? '' : '<div class="incbtns"><button type="button" class="pvbtn" data-incrcv="' + esc(x.id) + '">📦 It arrived: receive it</button><button type="button" class="pvbtn" data-incgot="' + esc(x.id) + '">✅ Already received</button>' + (isSup() ? '<button type="button" class="pvbtn" data-incdel="' + esc(x.id) + '">🗑 Remove</button>' : '') + '</div>') + '</div>';
     };
@@ -2953,7 +2974,10 @@
     qsa('#incBox [data-incrcv]').forEach(function (b) { b.onclick = function () {
       var x = incList().filter(function (y) { return y.id === b.dataset.incrcv; })[0]; if (!x) return;
       // once saved, it has arrived: move it to Received invoices (history)
-      openReceive({ doc_no: x.ref, supplier: x.supplier, notes: x.note }, function (all) { incSave(incList().map(function (y) { return y.id !== x.id ? y : all ? Object.assign({}, y, { got: today(), got_by: cfg.user }) : Object.assign({}, y, { part: (y.part || 0) + 1, part_last: today() }); }), all ? 'Moved to Received invoices' : 'Saved. The invoice stays in Incoming soon for the rest.').catch(function () { toast('Shipment saved, but the invoice is still in Incoming soon. Try again later.', 'bad'); }); });
+      openReceive({ doc_no: x.ref, supplier: x.supplier, notes: x.note, lines: incLeft(x) }, function (all, cts) { incSave(incList().map(function (y) {
+        if (y.id !== x.id) return y;
+        var rcv = Object.assign({}, y.rcv || {}); (cts || []).forEach(function (c) { (c.lines || []).forEach(function (l) { rcv[l.sku] = (rcv[l.sku] || 0) + l.qty; }); });
+        return all ? Object.assign({}, y, { rcv: rcv, got: today(), got_by: cfg.user }) : Object.assign({}, y, { rcv: rcv, part: (y.part || 0) + 1, part_last: today() }); }), all ? 'Moved to Received invoices' : 'Saved. The invoice stays in Incoming soon for the rest.').catch(function () { toast('Shipment saved, but the invoice is still in Incoming soon. Try again later.', 'bad'); }); });
     }; });
     qsa('#incBox [data-incgot]').forEach(function (b) { b.onclick = function () {   // received earlier without the button: just move it to history, stock does not change
       var id = b.dataset.incgot;
@@ -3044,9 +3068,12 @@
     });
   }
   function askIncoming() {
-    var f = { ref: '', supplier: '', days: 10, eta: '', note: '', pages: [], fileOf: [], files: [] }, busy = false;
+    var f = { ref: '', supplier: '', days: 10, eta: '', note: '', pages: [], fileOf: [], files: [], lines: [{ t: '', q: '' }] }, busy = false, redraw = false;
+    var opts = Object.keys(P).map(function (k) { var p = P[k]; return '<option value="' + esc(codeOf(p) + ' · ' + p.name + ' · ' + (MODEL_TAG[p.model] || p.model)) + '">'; }).join('');
     var etaOf = function () { if (f.eta) return f.eta; var d = new Date(); d.setDate(d.getDate() + f.days); return d.toISOString().slice(0, 10); };
-    var keep = function () { if (!$('incRef')) return; f.ref = $('incRef').value; f.supplier = $('incFrom').value; f.note = $('incNote').value; };
+    var keep = function () { if (!$('incRef')) return; f.ref = $('incRef').value; f.supplier = $('incFrom').value; f.note = $('incNote').value;
+      qsa('#modalBody [data-il]').forEach(function (inp) { f.lines[Number(inp.dataset.il)].t = inp.value; });
+      qsa('#modalBody [data-iq]').forEach(function (inp) { f.lines[Number(inp.dataset.iq)].q = inp.value; }); };
     var draw = function () {
       keep();
       modal('<h3 class="formtitle">🚚 Add an incoming invoice</h3><p class="hint" style="margin-top:-4px">A reminder of what is on the way. Stock only changes when you receive it.</p>' +
@@ -3058,11 +3085,19 @@
         '<input type="file" id="incCamPick" accept="image/*" capture="environment" hidden><input type="file" id="incPick" accept="image/*,application/pdf" multiple hidden>' +
         '<div class="incpages">' + f.pages.map(function (pg, i) { return '<span class="incpg" style="background-image:url(' + pg[0] + ')"><button type="button" data-incrm="' + i + '" title="Remove this page">✕</button></span>'; }).join('') + '</div>' +
         '<label class="lbl" for="incNote">Note (optional)</label><textarea id="incNote" rows="2" placeholder="e.g. 200 brake pads, 50 tyres">' + esc(f.note) + '</textarea>' +
-        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" id="incGo" data-x="stay">💾 Save</button></div>');
+        '<label class="lbl">What is on it (optional): the app then shows what has arrived and what is still to come</label><datalist id="incParts">' + opts + '</datalist>' +
+        f.lines.map(function (l, i) { var p = partFromText(l.t);
+          return '<div class="rcvln"><input data-il="' + i + '" list="incParts" placeholder="Part name or SKU" value="' + esc(l.t) + '"><input data-iq="' + i + '" type="number" inputmode="numeric" min="1" placeholder="Qty" value="' + esc(l.q) + '">' + (f.lines.length > 1 ? '<button type="button" class="pvbtn" data-ild="' + i + '">✕</button>' : '') + '</div>' +
+            (l.t && !p ? '<small style="color:var(--bad)">Pick the part from the list</small>' : ''); }).join('') +
+        '<button type="button" class="pvbtn" id="incAddLn">＋ Add a part</button>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" id="incGo" data-x="stay">💾 Save</button></div>', null, redraw); redraw = true;
       qsa('#modalBody [data-incd]').forEach(function (b) { b.onclick = function () { f.days = Number(b.dataset.incd); f.eta = ''; draw(); }; });
       $('incEta').onchange = function () { f.eta = isoDate(this.value); draw(); };
       $('incCam').onclick = function () { $('incCamPick').click(); };
       $('incGal').onclick = function () { $('incPick').click(); };
+      $('incAddLn').onclick = function () { keep(); f.lines.push({ t: '', q: '' }); draw(); };
+      qsa('#modalBody [data-ild]').forEach(function (b) { b.onclick = function () { keep(); f.lines.splice(Number(b.dataset.ild), 1); draw(); }; });
+      qsa('#modalBody [data-il]').forEach(function (inp) { inp.addEventListener('change', function () { setTimeout(function () { if (inp.isConnected) draw(); }, 0); }); });
       qsa('#modalBody [data-incrm]').forEach(function (b) { b.onclick = function () { f.pages.splice(Number(b.dataset.incrm), 1); f.fileOf.splice(Number(b.dataset.incrm), 1); draw(); }; });
       var add = function (files) {
         keep(); var btn = $('incGal'); btn.disabled = true; btn.textContent = 'Reading…';
@@ -3084,6 +3119,12 @@
       $('incGo').onclick = function () {
         keep(); if (busy) return;
         if (!f.ref.trim() && !f.pages.length) { $('incRef').focus(); return toast('Enter the invoice number or add the invoice', 'bad'); }
+        var lnBad = null, lines = f.lines.filter(function (l) { return String(l.t).trim() || String(l.q).trim(); }).map(function (l) {
+          var p = partFromText(l.t), q = Math.round(num(l.q));
+          if (!p) lnBad = lnBad || 'Pick "' + l.t + '" from the parts list'; else if (q < 1) lnBad = lnBad || 'Enter the quantity for ' + p.name;
+          return { sku: p ? p.sku : '', qty: q };
+        });
+        if (lnBad) return toast(lnBad, 'bad');
         busy = true; var go = $('incGo'); go.disabled = true; go.textContent = 'Saving…';
         var id = 'INC-' + Date.now().toString(36), items = [], pageIds = f.pages.map(function (pg, i) {
           return pg.map(function (d, j) { var pid = id + '-' + (i + 1) + '-' + (j + 1); items.push({ id: pid, data: d }); return pid; }).join(',');
@@ -3095,7 +3136,7 @@
         up.then(function () { return items.length ? api('savePhotos', { items: items }) : { saved: 0 }; }).then(function (r) {
           if (items.length && r.saved < items.length) throw Object.assign(new Error('Some invoice pages could not be saved. Try again.'), { business: true });
           items.forEach(function (it) { photoMem[it.id] = it.data; cachePut(it.id, it.data); });
-          var list = incList().concat([{ id: id, ref: f.ref.trim().slice(0, 80), supplier: f.supplier.trim().slice(0, 80), eta: etaOf(), note: f.note.trim().slice(0, 500), pages: pageIds, files: saved && saved.length ? saved : [], fileOf: saved && saved.length ? f.fileOf.map(function (v) { return v == null ? null : remap[v]; }) : [], by: cfg.user, added: today() }]);
+          var list = incList().concat([{ id: id, ref: f.ref.trim().slice(0, 80), supplier: f.supplier.trim().slice(0, 80), eta: etaOf(), note: f.note.trim().slice(0, 500), pages: pageIds, files: saved && saved.length ? saved : [], fileOf: saved && saved.length ? f.fileOf.map(function (v) { return v == null ? null : remap[v]; }) : [], by: cfg.user, added: today(), lines: lines }]);
           return incSave(list, 'Added to Incoming soon: expected ' + etaOf()).then(closeModal);
         }).catch(function (e) { busy = false; go.disabled = false; go.textContent = '💾 Save'; toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
       };
@@ -3253,7 +3294,8 @@
   function openReceive(preset, onSaved) {
     var f = { doc_type: 'PO', doc_no: '', doc_date: '', received_date: today(), supplier: '', site: 'WS', pallet: '', notes: '', cartons: [] };
     if (preset) { ['site', 'doc_type', 'doc_no', 'supplier', 'notes'].forEach(function (k) { if (preset[k]) f[k] = preset[k]; }); }
-    f.cartons.push({ loc: nextCarton(), lines: [{ t: '', q: '' }] });
+    var pre = (preset && preset.lines || []).filter(function (l) { return P[l.sku] && l.qty > 0; }).map(function (l) { var p = P[l.sku]; return { t: codeOf(p) + ' · ' + p.name + ' · ' + (MODEL_TAG[p.model] || p.model), q: String(l.qty) }; });
+    f.cartons.push({ loc: nextCarton(), lines: pre.length ? pre : [{ t: '', q: '' }] });
     var keep = function () {   // read the form back before redrawing
       if (!$('rcNo')) return;
       f.doc_no = $('rcNo').value; f.doc_date = $('rcDate').value; f.received_date = $('rcRecv').value; f.supplier = $('rcFrom').value; f.notes = $('rcNotes').value;
@@ -3316,7 +3358,7 @@
         if (bad) return toast(bad, 'bad');
         $('rcGo').disabled = true; if ($('rcPart')) $('rcPart').disabled = true;
         api('receiveShipment', { id: 'SH' + uid(), doc_type: opening ? 'OTHER' : f.doc_type, doc_no: f.doc_no.trim().toUpperCase(), doc_date: f.doc_date, received_date: f.received_date, supplier: f.supplier.trim(), site: f.site, pallet: f.pallet, notes: (opening ? 'Opening stock (already there, registered ' + today() + ')' + (f.notes.trim() ? ' · ' : '') : '') + f.notes.trim(), cartons: cartons, device: cfg.device })
-          .then(function (r) { closeModal(); if (onSaved) onSaved(all); return refresh().catch(function () {}).then(function () { receivedCard(r, opening ? 'Old stock registered' : 'Received ' + f.doc_no.trim().toUpperCase(), all === false); }); })
+          .then(function (r) { closeModal(); if (onSaved) onSaved(all, cartons); return refresh().catch(function () {}).then(function () { receivedCard(r, opening ? 'Old stock registered' : 'Received ' + f.doc_no.trim().toUpperCase(), all === false); }); })
           .catch(function (e) { $('rcGo').disabled = false; if ($('rcPart')) $('rcPart').disabled = false; toast(/Unknown request/.test(e.message || '') ? 'The server needs the new backend files first (paste and deploy).' : (e.business ? e.message : 'Saving needs a connection. Try again.'), 'bad'); });
       };
     };
@@ -5231,13 +5273,14 @@
     if (ct) {
       $('labelList').innerHTML = pool.length ? pool.map(function (c) {
         return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(c.loc) + '"' + (lbSel[c.loc] ? ' checked' : '') + '><span class="lqrp" data-qr="' + esc(c.loc) + '"></span><div class="grow"><div class="t1"><span class="mono">' + esc(c.loc) + '</span> · ' + esc(siteText(c.st)) + '</div><div class="t2">' + esc(cartonDoc(c)) + ' · ' + c.pcs + ' pcs · ' + esc(c.rows.map(function (r) { return P[r.sku].name + ' (' + num(r.qty) + ')'; }).join(', ')) + '</div><div class="t2" data-pkn="' + esc(c.loc) + '">' + packTxt(c) + '</div></div>' +
-          '<label class="rkcp" title="Packed in small boxes? Pieces in each box: one sticker per box">pcs per box <input type="number" min="1" inputmode="numeric" data-pk="' + esc(c.loc) + '" value="' + esc(ctPack[c.loc] || '') + '" placeholder="-"></label></label>';
+          '<label class="rkcp" title="Packed in small boxes? Pieces in each box: one sticker per box">pcs per box <input type="number" min="1" inputmode="numeric" data-pk="' + esc(c.loc) + '" value="' + esc(packOf(c.loc) || '') + '" placeholder="-"></label></label>';
       }).join('') : '<p class="hint">No cartons with parts. They appear here after <b>＋ Receive a shipment</b> in the Shipments tab.</p>';
       qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected labels (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
       $('labelPrint').textContent = 'Print selected labels (' + n + ')';
       qsa('#labelList [data-pk]').forEach(function (inp) {
         inp.onclick = function (e) { e.stopPropagation(); };
-        inp.oninput = function () { var v = Math.round(num(inp.value)); if (v > 0) ctPack[inp.dataset.pk] = v; else delete ctPack[inp.dataset.pk]; save('inv.ctPack', ctPack);
+        inp.onchange = function () { var v = Math.round(num(inp.value)); packSave(inp.dataset.pk, v); };   // shared with every device
+        inp.oninput = function () { var v = Math.round(num(inp.value)); ctPack[inp.dataset.pk] = v > 0 ? v : 0; save('inv.ctPack', ctPack);
           var c = pool.filter(function (x) { return x.loc === inp.dataset.pk; })[0], t = document.querySelector('#labelList [data-pkn="' + CSS.escape(inp.dataset.pk) + '"]'); if (c && t) t.textContent = packTxt(c); };
       });
       fillQrs();
@@ -5349,11 +5392,27 @@
     }
     return sh;
   }
-  // shortcut: pieces per small box are saved on this device only; move to a shared setting if two people print carton labels
+  // pieces per small box: shared setting 'ctPack' {CT-0001: 50}, so every device prints the same stickers; this device's own entries fill gaps until saved
   var ctPack = load('inv.ctPack', {});
+  function packAll() {
+    var row = (snap.settings || []).filter(function (r) { return r.key === 'ctPack'; })[0], v = {};
+    try { v = row ? JSON.parse(row.value) || {} : {}; } catch (e) { v = {}; }
+    return Object.assign({}, v, ctPack);   // this device's not-yet-saved edits win (0 = cleared)
+  }
+  function packOf(loc) { return packAll()[loc]; }
+  function packSave(loc, v) {
+    var all = packAll(); if (v > 0) all[loc] = v; else delete all[loc];
+    Object.keys(all).forEach(function (k) { if (!BOXES[k] || !(all[k] > 0)) delete all[k]; });   // only cartons that still exist
+    var json = JSON.stringify(all);
+    return api('saveSetting', { key: 'ctPack', value: json }).then(function () {
+      var row = (snap.settings = snap.settings || []).filter(function (x) { return x.key === 'ctPack'; })[0];
+      if (row) row.value = json; else snap.settings.push({ key: 'ctPack', value: json, by: cfg.user });
+      delete ctPack[loc]; save('inv.ctPack', ctPack);
+    }).catch(function (e) { toast(e.code === 'ROLE' ? 'Saved on this phone only: a supervisor can save it for everyone.' : /Unknown setting/.test(e.message || '') ? 'Saved on this device only: the server needs the new backend files.' : (e.business ? e.message : 'Saved on this device only (no connection).'), 'bad'); });
+  }
   /** A carton packed in small boxes of N: one sticker per box (the last box gets what is left). */
   function cartonBoxes(c) {
-    var pk = ctPack[c.loc]; if (!(pk > 0) || pk >= c.pcs) return [c];
+    var pk = packOf(c.loc); if (!(pk > 0) || pk >= c.pcs) return [c];
     var n = Math.ceil(c.pcs / pk), out = [];
     for (var i = 0; i < n; i++) out.push(Object.assign({}, c, { boxNo: i + 1, boxOf: n, boxPcs: i < n - 1 ? pk : c.pcs - pk * (n - 1) }));
     return out;

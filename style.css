@@ -1480,3 +1480,18 @@ html.dark .rkbox { border-color: var(--line); color: var(--ink); }
     background-color: #1c3350 !important; border-color: var(--accent); color: #cfe3ff !important; }
   html.dark .pc:hover, html.dark .brow:hover { box-shadow: 0 6px 18px rgba(0,0,0,.45), 0 0 0 2px var(--accent); }
 }
+
+/* 3.93 search quick picks */
+#quickPicks { margin: -4px 0 10px; }
+.qprow { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 4px; }
+.qprow::-webkit-scrollbar { display: none; }
+.qprow > span { flex: none; font-size: 12.5px; font-weight: 700; color: var(--mute); min-width: 86px; }
+.qprow .qp { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.qprow .qp .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+/* 3.93 invoice lines: what arrived, what is still to come */
+.inclines { margin: 8px 0; }
+.incprog { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 2px 0 4px; }
+.incprog i { display: block; height: 100%; background: var(--good, #1f9d55); }
+.incln { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+.incln.done { color: var(--mute); }

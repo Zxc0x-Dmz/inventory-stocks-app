@@ -439,8 +439,13 @@ var SETTING_CHECKS = {
     return Array.isArray(v) && v.length <= 200 && v.every(function (x) {
       return x && typeof x.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(x.eta || '') && Array.isArray(x.pages || []) && (x.pages || []).length <= 6 &&
         String(x.ref || '').length <= 80 && String(x.supplier || '').length <= 80 && String(x.note || '').length <= 500 &&
-        Array.isArray(x.files || []) && (x.files || []).length <= 10 && Array.isArray(x.fileOf || []);   // files = the original PDF / photos in Drive [{id, name, mime}]
+        Array.isArray(x.files || []) && (x.files || []).length <= 10 && Array.isArray(x.fileOf || []) &&
+        Array.isArray(x.lines || []) && (x.lines || []).length <= 200 && (x.lines || []).every(function (l) { return l && typeof l.sku === 'string' && l.qty >= 1 && l.qty <= 1e6; });   // lines = what is on it [{sku, qty}]   // files = the original PDF / photos in Drive [{id, name, mime}]
     });
+  },
+  ctPack: function (v) {   // pieces per small box for shipment cartons: {'CT-0001': 50}
+    return v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 3000 &&
+      Object.keys(v).every(function (k) { return /^CT-\d{4,}$/.test(k) && Math.round(v[k]) === v[k] && v[k] >= 1 && v[k] <= 100000; });
   },
   reorderCfg: function (v) { return v && typeof v === 'object' && Number(v.months) >= 1 && Number(v.months) <= 36 && Number(v.growth) >= -90 && Number(v.growth) <= 500; },   // analysis months, fleet growth %
   countPlan: function (v) {
@@ -487,7 +492,7 @@ Core.prototype.saveSetting = function (p) {
   var check = SETTING_CHECKS[String(p.key || '')], v = p.value;
   if (!check) fail_('Unknown setting ' + p.key);
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
-  if (!check(v)) fail_(p.key === 'usdPerEur' ? 'The rate must be a number like 1.12' : p.key === 'incoming' ? 'The incoming invoice needs a date (and at most 6 pages)' : p.key === 'reorderCfg' ? 'Months must be 1 to 36 and growth -90% to 500%' : 'This count plan is not complete');
+  if (!check(v)) fail_(p.key === 'usdPerEur' ? 'The rate must be a number like 1.12' : p.key === 'incoming' ? 'The incoming invoice needs a date (and at most 6 pages)' : p.key === 'ctPack' ? 'Pieces per box must be a whole number' : p.key === 'reorderCfg' ? 'Months must be 1 to 36 and growth -90% to 500%' : 'This count plan is not complete');
   return this.putSetting_(String(p.key), JSON.stringify(v), p.by);
 };
 
