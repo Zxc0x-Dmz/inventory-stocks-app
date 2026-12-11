@@ -1672,4 +1672,8 @@ html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
 .regmodels .m-SN1, .regmodels button.on.m-SN1 { border-left-color: var(--sn1); }
 .m-SN1 .mdot, .mdot.m-SN1 { background: var(--sn1); }
 .auhpart.m-SN1 { border-left-color: var(--sn1); }
-html:not(.site-UAE) #tabs [data-tab="auh"] { display: none !important; }   /* tabAllowed() also keeps it out of More */
+/* 4.02 · the Abu Dhabi warehouse is UAE only: every button, chip, total and column for it is hidden elsewhere */
+html:not(.site-UAE) #tabs [data-tab="auh"], html:not(.site-UAE) .uae-only, html:not(.site-UAE) .kauh, html:not(.site-UAE) .auhbtn,
+html:not(.site-UAE) .auhf, html:not(.site-UAE) .auhn, html:not(.site-UAE) [data-l="AUH"], html:not(.site-UAE) [data-shs="AUH"],
+html:not(.site-UAE) [data-cs="AUH"], html:not(.site-UAE) [data-rs2="AUH"] { display: none !important; }
+.repbar button span { color: inherit; font-size: inherit; }   /* .repbar span greys the description, not button text */
