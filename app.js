@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.87 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.88 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -5202,10 +5202,16 @@
     }
     if (ct) {
       $('labelList').innerHTML = pool.length ? pool.map(function (c) {
-        return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(c.loc) + '"' + (lbSel[c.loc] ? ' checked' : '') + '><span class="lqrp" data-qr="' + esc(c.loc) + '"></span><div class="grow"><div class="t1"><span class="mono">' + esc(c.loc) + '</span> · ' + esc(siteText(c.st)) + '</div><div class="t2">' + esc(cartonDoc(c)) + ' · ' + c.pcs + ' pcs · ' + esc(c.rows.map(function (r) { return P[r.sku].name + ' (' + num(r.qty) + ')'; }).join(', ')) + '</div></div></label>';
+        return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(c.loc) + '"' + (lbSel[c.loc] ? ' checked' : '') + '><span class="lqrp" data-qr="' + esc(c.loc) + '"></span><div class="grow"><div class="t1"><span class="mono">' + esc(c.loc) + '</span> · ' + esc(siteText(c.st)) + '</div><div class="t2">' + esc(cartonDoc(c)) + ' · ' + c.pcs + ' pcs · ' + esc(c.rows.map(function (r) { return P[r.sku].name + ' (' + num(r.qty) + ')'; }).join(', ')) + '</div><div class="t2" data-pkn="' + esc(c.loc) + '">' + packTxt(c) + '</div></div>' +
+          '<label class="rkcp" title="Packed in small boxes? Pieces in each box: one sticker per box">pcs per box <input type="number" min="1" inputmode="numeric" data-pk="' + esc(c.loc) + '" value="' + esc(ctPack[c.loc] || '') + '" placeholder="-"></label></label>';
       }).join('') : '<p class="hint">No cartons with parts. They appear here after <b>＋ Receive a shipment</b> in the Shipments tab.</p>';
       qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected labels (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
       $('labelPrint').textContent = 'Print selected labels (' + n + ')';
+      qsa('#labelList [data-pk]').forEach(function (inp) {
+        inp.onclick = function (e) { e.stopPropagation(); };
+        inp.oninput = function () { var v = Math.round(num(inp.value)); if (v > 0) ctPack[inp.dataset.pk] = v; else delete ctPack[inp.dataset.pk]; save('inv.ctPack', ctPack);
+          var c = pool.filter(function (x) { return x.loc === inp.dataset.pk; })[0], t = document.querySelector('#labelList [data-pkn="' + CSS.escape(inp.dataset.pk) + '"]'); if (c && t) t.textContent = packTxt(c); };
+      });
       fillQrs();
       qsa('#labelList [data-qr]').forEach(function (el) { el.onclick = null; });
       return;
@@ -5315,13 +5321,23 @@
     }
     return sh;
   }
+  // shortcut: pieces per small box are saved on this device only; move to a shared setting if two people print carton labels
+  var ctPack = load('inv.ctPack', {});
+  /** A carton packed in small boxes of N: one sticker per box (the last box gets what is left). */
+  function cartonBoxes(c) {
+    var pk = ctPack[c.loc]; if (!(pk > 0) || pk >= c.pcs) return [c];
+    var n = Math.ceil(c.pcs / pk), out = [];
+    for (var i = 0; i < n; i++) out.push(Object.assign({}, c, { boxNo: i + 1, boxOf: n, boxPcs: i < n - 1 ? pk : c.pcs - pk * (n - 1) }));
+    return out;
+  }
+  function packTxt(c) { var b = cartonBoxes(c); return b.length > 1 ? '→ ' + b.length + ' stickers, one per small box' : '→ 1 sticker'; }
   function cartonDoc(c) { return /OPENING-/.test(c.doc) ? 'Old stock' : c.doc; }
   /** Shipment carton sticker: QR + big CT code, where it is kept, the order it came on and how many pieces. */
   function cartonLabel(c) {
     var p = c.rows[0] && P[c.rows[0].sku], mdl = p ? p.model : 'UNI', models = {}; c.rows.forEach(function (r) { models[P[r.sku].model] = 1; });
-    return '<div class="lab c-' + (Object.keys(models).length > 1 ? 'UNI' : mdl) + '"><div class="lh"><span>CARTON</span><span>' + (c.st.site === 'AUH' ? 'ABU DHABI' + (c.st.pallet ? ' P' + esc(c.st.pallet) : '') : 'WORKSHOP') + '</span></div>' +
+    return '<div class="lab c-' + (Object.keys(models).length > 1 ? 'UNI' : mdl) + '"><div class="lh"><span>' + (c.boxOf ? 'BOX ' + c.boxNo + '/' + c.boxOf : 'CARTON') + '</span><span>' + (c.st.site === 'AUH' ? 'ABU DHABI' + (c.st.pallet ? ' P' + esc(c.st.pallet) : '') : 'WORKSHOP') + '</span></div>' +
       '<div class="lb"><div class="lq">' + qrSvg(c.loc) + '</div><div class="lt"><div class="lsku">' + esc(c.loc) + '</div>' +
-      '<div class="lname">' + esc(cartonDoc(c)) + '</div><div class="lloc">' + c.pcs + ' pcs</div></div></div></div>';
+      '<div class="lname">' + esc(cartonDoc(c)) + '</div><div class="lloc">' + (c.boxOf ? c.boxPcs : c.pcs) + ' pcs</div></div></div></div>';
   }
   function binLabel(b) {
     if (b.empty) return emptyLabel(b);
@@ -5412,7 +5428,7 @@
   function selectedForPrint() {
     if (lbMode === 'RACK') { var out = []; RACKS.filter(function (r) { return lbSel[r.loc]; }).forEach(function (r) { for (var i = 0; i < rackCopies(r.loc); i++) out.push(r); }); return out; }
     if (lbMode === 'PART') return snap.parts.filter(function (p) { return lbSel[p.sku]; }).map(function (p) { return { loc: p.sku, part: p }; });
-    if (lbMode === 'CARTON') return labelPool().filter(function (c) { return lbSel[c.loc]; });
+    if (lbMode === 'CARTON') { var cs = []; labelPool().filter(function (c) { return lbSel[c.loc]; }).forEach(function (c) { cartonBoxes(c).forEach(function (x) { cs.push(x); }); }); return cs; }
     if (lbMode === 'RKBOX') return Object.keys(lbSel).filter(function (k) { return lbSel[k] && BOXES[k]; }).map(function (k) { return labelBox(k); }).filter(Boolean);   // from every rack
     return labelPool().filter(function (b) { return lbSel[b.loc]; });
   }
