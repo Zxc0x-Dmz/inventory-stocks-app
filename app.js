@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.98 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '4.00 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -67,8 +67,23 @@
   var toastT;
   /** A line icon from the sprite in index.html (i-parts, i-bell …). */
   function ic(n) { return '<svg class="ic" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
+  var TICK = '<svg class="tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l7.5 7.5L38 19"/></svg>';
+  /** Waiting for the first data from the stock sheet (shimmer placeholders instead of "nothing found"). */
+  var bootFail = false;
+  function booting() { return snap.version < 0 && !bootFail && signedIn() && mode() !== 'DEMO'; }
+  function skelCards(n) { var o = ''; for (var i = 0; i < n; i++) o += '<div class="pc skc"><span class="skel skph"></span><span class="pc-b"><span class="skel skl"></span><span class="skel sks"></span><span class="skel skm"></span></span></div>'; return o; }
+  function skelRows(n) { var o = ''; for (var i = 0; i < n; i++) o += '<div class="skel skrow"></div>'; return o; }
+  /** A question in its own small window on top of everything (also over an open window).  cb runs on Yes. */
+  function ask(text, yes, cb, bad) {
+    var o = document.createElement('div'); o.id = 'askBox';
+    o.innerHTML = '<div class="askc" role="dialog" aria-modal="true"><p>' + esc(text) + '</p><div class="btns"><button type="button" class="big" data-a="no">Cancel</button><button type="button" class="big ' + (bad ? 'bad' : 'ok') + '" data-a="yes">' + esc(yes || 'Yes') + '</button></div></div>';
+    document.body.appendChild(o);
+    var done = function (y) { o.remove(); if (y) cb(); };
+    o.onclick = function (e) { var b = e.target.closest('[data-a]'); if (b) done(b.dataset.a === 'yes'); else if (e.target === o) done(false); };
+    o.querySelector('[data-a=yes]').focus();
+  }
   function toast(msg, kind) {
-    var t = $('toast'); t.textContent = msg; t.className = 'toast ' + (kind || '');
+    var t = $('toast'); t.innerHTML = (kind === 'good' ? '<svg class="tick sm" viewBox="0 0 52 52" aria-hidden="true"><path d="M14 27l8 8L39 18"/></svg>' : '') + esc(msg); t.className = 'toast ' + (kind || '');
     clearTimeout(toastT); toastT = setTimeout(function () { t.className = 'toast hidden'; }, kind === 'bad' ? 5000 : 2600);
   }
   /* per-device preferences: dark mode, scan beep */
@@ -358,7 +373,7 @@
     }).catch(function (e) {
       online = false; lastErr = (e && e.message) || String(e); lastErrAt = new Date(); setStatus();
       if (e.code === 'AUTH') authLost(e.message);
-      else if (snap.version < 0) toast('Cannot reach the stock sheet: ' + e.message, 'bad');
+      else if (snap.version < 0) { toast('Cannot reach the stock sheet: ' + e.message, 'bad'); if (!bootFail) { bootFail = true; renderAll(); } }
     });
   }
 
@@ -510,6 +525,64 @@
   }
   qsa('#tabs button').forEach(function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
   /* Phone, supervisor: 4 main tabs sit at the bottom (CSS), every other tab opens from ⋯ More */
+  /* ---- phone gestures: swipe a window down to close it, swipe left/right between the bottom-bar tabs, pull down to refresh ---- */
+  (function () {
+    var phone = function () { return window.innerWidth <= 700 && matchMedia('(pointer: coarse)').matches; };
+    var sx, sy, st0, kind = '', sheet = null, dy = 0, ptr = null;
+    var hscroll = function (el) { for (; el && el !== document.body; el = el.parentElement) { if (/^(INPUT|TEXTAREA|SELECT|svg|CANVAS)$/i.test(el.tagName)) return true; var o = getComputedStyle(el).overflowX; if ((o === 'auto' || o === 'scroll') && el.scrollWidth > el.clientWidth) return true; } return false; };
+    document.addEventListener('touchstart', function (e) {
+      if (!phone() || e.touches.length !== 1 || $('askBox')) { kind = ''; return; }
+      var t = e.touches[0]; sx = t.clientX; sy = t.clientY; dy = 0; kind = '';
+      sheet = !$('modal').classList.contains('hidden') ? e.target.closest('#modal .sheet') : null;
+      if (sheet) { if (sheet.scrollTop <= 0 && $('modal').querySelector('[data-x=close]')) kind = 'sheet'; return; }
+      if (!$('modal').classList.contains('hidden') || e.target.closest('.tabs, #walk3d, .w3d')) return;
+      kind = hscroll(e.target) ? (window.scrollY <= 0 ? 'ptr' : '') : 'both';
+      if (kind === 'both' && window.scrollY > 0) kind = 'tab';
+    }, { passive: true });
+    document.addEventListener('touchmove', function (e) {
+      if (!kind) return;
+      var t = e.touches[0], dx = t.clientX - sx; dy = t.clientY - sy;
+      if (kind === 'sheet') { if (dy > 0) { sheet.style.transition = 'none'; sheet.style.transform = 'translateY(' + dy + 'px)'; } return; }
+      if ((kind === 'both' || kind === 'ptr') && dy > 10 && Math.abs(dx) < dy && window.scrollY <= 0) {
+        kind = 'ptr';
+        if (!ptr) { ptr = document.createElement('div'); ptr.id = 'ptr'; ptr.innerHTML = ic('refresh'); document.body.appendChild(ptr); }
+        var p = Math.min(dy, 120); ptr.style.transform = 'translate(-50%,' + (p - 50) + 'px) rotate(' + p * 3 + 'deg)'; ptr.classList.toggle('go', dy > 80); return;
+      }
+      if (kind === 'both' && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) kind = 'tab';
+    }, { passive: true });
+    document.addEventListener('touchend', function (e) {
+      var k = kind; kind = '';
+      if (k === 'sheet') {
+        sheet.style.transition = ''; sheet.style.transform = '';
+        if (dy > 90) { var c = $('modal').querySelector('[data-x=close]'); if (c) c.click(); }
+        return;
+      }
+      if (k === 'ptr' && ptr) {
+        var go = ptr.classList.contains('go'), el = ptr; ptr = null;
+        if (!go) { el.remove(); return; }
+        el.classList.add('spin'); el.style.transform = '';
+        Promise.resolve(refresh()).then(function () { el.remove(); toast('Up to date', 'good'); }, function () { el.remove(); });
+        return;
+      }
+      if (k === 'tab' || k === 'both') {
+        var t = e.changedTouches[0], dx = t.clientX - sx, ddy = t.clientY - sy;
+        if (Math.abs(dx) < 80 || Math.abs(ddy) > 50) return;
+        var tabs = qsa('#tabs button[data-tab]').filter(function (b) { return getComputedStyle(b).display !== 'none' && tabAllowed(b.dataset.tab); }).map(function (b) { return b.dataset.tab; });
+        var i = tabs.indexOf(current); if (i < 0) return;
+        var n = tabs[i + (dx < 0 ? 1 : -1)]; if (n) { showTab(n); window.scrollTo(0, 0); }
+      }
+    }, { passive: true });
+  })();
+  /* ---- tables become cards on a phone: each cell gets its column name ---- */
+  function cardify() {
+    qsa('main .tablewrap table').forEach(function (tb) {
+      var hr = tb.tHead && tb.tHead.rows[0]; if (!hr) return;
+      var names = []; [].forEach.call(hr.cells, function (c) { for (var k = 0; k < (c.colSpan || 1); k++) names.push(c.textContent.trim()); });
+      tb.classList.add('cardt');
+      [].forEach.call(tb.querySelectorAll('tbody tr, tfoot tr'), function (r) { var col = 0; [].forEach.call(r.cells, function (c) { if (!c.hasAttribute('data-l')) c.setAttribute('data-l', names[col] || ''); col += c.colSpan || 1; }); });
+    });
+  }
+  var cardT = 0; new MutationObserver(function () { clearTimeout(cardT); cardT = setTimeout(cardify, 60); }).observe(document.querySelector('main'), { childList: true, subtree: true });
   function moreOn() { var b = document.querySelector('#tabs [data-tab="' + current + '"]'); $('tabMore').classList.toggle('on', !!b && getComputedStyle(b).display === 'none'); }
   window.addEventListener('resize', moreOn);
   $('tabMore').onclick = function () {
@@ -575,7 +648,7 @@
     h += '<div class="tablewrap"><table class="rotable"><thead><tr><th>Part</th><th>Cat.</th><th>Tier</th><th class="n">Burn /mo</th><th class="n">Used</th><th class="n">Shelf</th><th class="n">Transit</th><th class="n">Net</th><th class="n">Threshold</th><th class="n">Std qty</th><th>Status</th><th class="n">To order</th><th>Ship mode</th></tr></thead><tbody>' +
       rows.slice(0, 400).map(function (r) { var f = r.f, p = r.p;
         return '<tr data-roe="' + esc(p.sku) + '"><td><b>' + esc(p.name) + '</b><br><small class="mono">' + esc(p.ns_sku || p.sku) + '</small></td><td><small>' + esc(f.cat) + (p.part_category ? ' ✎' : '') + '</small></td><td>' + f.tier + '</td><td class="n">' + f.burn.toFixed(1) + '</td><td class="n">' + f.ytd + '</td><td class="n">' + (f.net - f.transit) + '</td><td class="n">' + (f.transit || '') + '</td><td class="n"><b>' + f.net + '</b></td><td class="n">' + f.threshold + (f.manual ? ' ✎' : '') + '</td><td class="n">' + f.orderQty + '</td><td><span class="rst ' + RO_BADGE[f.status] + '">' + f.status + '</span></td><td class="n"><b>' + (f.qty || '') + '</b></td><td><small>' + esc(f.mode) + (p.ship_mode ? ' ✎' : '') + '</small></td></tr>';
-      }).join('') + '</tbody></table></div>' + (rows.length ? '' : '<p class="hint">Nothing here.</p>') + '<p class="hint">Tap a row to change its category, ship mode, threshold or in-transit qty (✎ = set by hand).</p>';
+      }).join('') + '</tbody></table></div>' + (rows.length ? '' : '<p class="hint empty">Nothing here.</p>') + '<p class="hint">Tap a row to change its category, ship mode, threshold or in-transit qty (✎ = set by hand).</p>';
     $('roBody').innerHTML = h;
     $('roCfgSave').onclick = function () {
       var v = { months: Number($('roMonths').value), growth: Number($('roGrowth').value) || 0, imported: cfg.imported || '', since: cfg.since || '' };
@@ -917,7 +990,7 @@
       o.innerHTML = '<div class="pvtop"><b>' + esc(p.name) + '</b><span>Photo ' + (i + 1) + ' of ' + ids.length + (i === 0 ? ' · ⭐ main' : '') + '</span><button type="button" class="pvx" data-pv="close" title="Close">✕</button></div>' +
         '<div class="pvimg" data-photo="' + esc(cur) + '"></div>' +
         (ids.length > 1 ? '<button type="button" class="pvnav l" data-pv="prev">‹</button><button type="button" class="pvnav r" data-pv="next">›</button>' : '') +
-        '<div class="pvbar">' + (i > 0 ? '<button type="button" data-pv="main">⭐ Make main photo</button>' : '') + '<button type="button" class="del" data-pv="del">🗑 Delete photo</button></div>';
+        '<div class="pvbar">' + (i > 0 ? '<button type="button" data-pv="main">⭐ Make main photo</button>' : '') + '<button type="button" class="del" data-pv="del"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete photo</button></div>';
       getPhoto(cur).then(function (d) { var el = o.querySelector('.pvimg'); if (el && d) { el.style.backgroundImage = 'url("' + d + '")'; el.dataset.state = 'ok'; } });
     };
     o.onclick = function (e) {
@@ -1098,7 +1171,7 @@
       $('packHits').innerHTML = hits.length ? hits.map(function (pt) {
         return '<div class="packhit" data-sku="' + esc(pt.sku) + '"><button type="button" class="ordrow" data-pick="1"><span class="pc-ph' + (pt.photo_id ? '" data-photo="' + esc(pt.photo_id) + '"' : ' none"') + '></span>' +
           '<span class="ot"><b>' + esc(pt.name) + '</b><small class="mono">' + esc(codeOf(pt)) + ' · ' + esc(MODEL_TAG[pt.model] || pt.model) + '</small></span></button></div>';
-      }).join('') : '<p class="hint">No part found. Try another word.</p>';
+      }).join('') : '<p class="hint empty">No part found. Try another word.</p>';
       qsa('#packHits [data-pick]').forEach(function (b) {
         b.onclick = function () {
           var box = b.parentNode, sku = box.dataset.sku;
@@ -1250,7 +1323,7 @@
     $('usModels').innerHTML = [['', 'All'], ['OK4', '400C'], ['NB3', 'C1'], ['NB2', 'A200'], ['UNI', 'Universal']].map(function (x) { return '<button class="chip' + (us.model === x[0] ? ' on' : '') + '" data-um="' + x[0] + '">' + (x[0] ? '<i class="sw-' + x[0] + '"></i>' : '') + x[1] + '</button>'; }).join('');
     qsa('#usModels [data-um]').forEach(function (b) { b.onclick = function () { us.model = b.dataset.um; renderUsed(); }; });
     qsa('#usView [data-uv]').forEach(function (b) { b.classList.toggle('on', b.dataset.uv === us.view); });
-    if (us.loading) { $('usSummary').innerHTML = ''; $('usNote').textContent = 'Loading the take-outs ' + us.from + ' → ' + us.to + '…'; $('usTable').innerHTML = ''; return; }
+    if (us.loading) { $('usSummary').innerHTML = ''; $('usNote').textContent = 'Loading the take-outs ' + us.from + ' → ' + us.to + '…'; $('usTable').innerHTML = '<tbody><tr><td>' + skelRows(6) + '</td></tr></tbody>'; return; }
     if (!us.rows) { usLoad(); return; }
     var people = {}; (us.rows || []).forEach(function (m) { people[m.mechanic || '—'] = 1; });
     var cw = $('usWho').value; $('usWho').innerHTML = '<option value="">Everyone</option>' + Object.keys(people).sort().map(function (n) { return '<option' + (n === cw ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
@@ -1344,8 +1417,8 @@
       var pr = price(r.p);
       return '<div class="ordrow np' + (pr == null ? ' miss' : '') + '" data-sku="' + esc(r.p.sku) + '"><span class="pc-ph' + (r.p.photo_id ? '" data-photo="' + esc(r.p.photo_id) + '"' : ' none"') + '></span>' +
         '<span class="ot"><b>' + esc(r.p.name) + '</b><small class="mono">' + esc(codeOf(r.p)) + ' · ' + esc(MODEL_TAG[r.p.model] || r.p.model) + ' · ' + (r.total > 0 ? r.total + ' pcs' + (pr != null ? ' · value ' + money(pr * r.total) : '') : 'none in stock') + '</small></span>' +
-        '<span class="npin"><button type="button" class="curbtn" data-pcy="' + esc(r.p.sku) + '" title="Tap to switch € / $ / AED">' + CUR[rowCur(r.p)].sign + '</button><span class="prbox"><input type="number" inputmode="decimal" step="0.01" min="0" placeholder="no price" value="' + prShow(pr, rowCur(r.p)) + '" data-prp="' + esc(r.p.sku) + '"><small class="preur">' + (rowCur(r.p) !== 'EUR' && pr != null ? '= ' + money(pr) : '') + '</small></span><button type="button" class="pvbtn" data-prs="' + esc(r.p.sku) + '">💾</button></span></div>';
-    }).join('') : '<p class="hint">No part matches.</p>';
+        '<span class="npin"><button type="button" class="curbtn" data-pcy="' + esc(r.p.sku) + '" title="Tap to switch € / $ / AED">' + CUR[rowCur(r.p)].sign + '</button><span class="prbox"><input type="number" inputmode="decimal" step="0.01" min="0" placeholder="no price" value="' + prShow(pr, rowCur(r.p)) + '" data-prp="' + esc(r.p.sku) + '"><small class="preur">' + (rowCur(r.p) !== 'EUR' && pr != null ? '= ' + money(pr) : '') + '</small></span><button type="button" class="pvbtn" data-prs="' + esc(r.p.sku) + '"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg> </button></span></div>';
+    }).join('') : '<p class="hint empty">No part matches.</p>';
     $('prMore').style.display = rows.length > show.length ? '' : 'none'; $('prMore').textContent = 'Show more (' + (rows.length - show.length) + ' left)';
     var save = function (sku) {
       var inp = document.querySelector('#prList [data-prp="' + sku + '"]'), v = inp && inp.value.trim(), old = price(P[sku]);
@@ -1398,7 +1471,7 @@
       '<div class="ordlist nplist">' + list.map(function (r) {
         return '<div class="ordrow np" data-sku="' + esc(r.p.sku) + '"><span class="pc-ph' + (r.p.photo_id ? '" data-photo="' + esc(r.p.photo_id) + '"' : ' none"') + '></span>' +
           '<span class="ot"><b>' + esc(r.p.name) + '</b><small class="mono">' + esc(codeOf(r.p)) + ' · ' + esc(MODEL_TAG[r.p.model] || r.p.model) + ' · ' + (r.total > 0 ? r.total + ' pcs' : 'none in stock') + (r.auhQty ? ' (' + r.auhQty + ' in Abu Dhabi)' : '') + '</small></span>' +
-          (isSup() ? '<span class="npin">€ <input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" data-npp="' + esc(r.p.sku) + '"><button type="button" class="pvbtn" data-nps="' + esc(r.p.sku) + '">💾</button></span>' : '') + '</div>';
+          (isSup() ? '<span class="npin">€ <input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" data-npp="' + esc(r.p.sku) + '"><button type="button" class="pvbtn" data-nps="' + esc(r.p.sku) + '"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg> </button></span>' : '') + '</div>';
       }).join('') + '</div>' +
       (list.length ? '<button type="button" class="pvbtn" id="npCsv" style="margin-top:8px">⬇ Save this list (CSV)</button>' : '') +
       '<div class="btns"><button type="button" class="big" data-x="close">Close</button></div>');
@@ -1466,8 +1539,8 @@
     var list = emptyBoxes(), m0 = mapData();
     modal('<h3 class="formtitle">🗑 Empty boxes (' + list.length + ')</h3><p class="hint">Blue bins and white boxes with nothing inside. Delete the ones you don\'t use any more. Their codes are never given to a new box again.</p>' +
       '<div class="stklist">' + (list.length ? list.map(function (k) { var pl = placeOf(k), r = pl && rackOn(m0, pl.rack);
-        return '<div class="stkrow" data-erow="' + esc(k) + '"><b class="mono">' + esc(k) + '</b><small>' + esc(KIND[kindOf(k)].name) + ' · ' + (r ? 'Rack ' + esc(rackNo(r)) + ' · shelf ' + pl.shelf + ' · box ' + pl.slot : 'no rack') + '</small>' + (isSup() ? '<button type="button" class="pvbtn del" data-edel="' + esc(k) + '">🗑 Delete</button>' : '') + '</div>'; }).join('') : '<p class="hint">No empty boxes. 👍</p>') + '</div>' +
-      '<div class="btns"><button type="button" class="big" data-x="close">Close</button>' + (isSup() && list.length ? '<button type="button" class="big bad" data-x="stay" id="edelAll">🗑 Delete all ' + list.length + '</button>' : '') + '</div>');
+        return '<div class="stkrow" data-erow="' + esc(k) + '"><b class="mono">' + esc(k) + '</b><small>' + esc(KIND[kindOf(k)].name) + ' · ' + (r ? 'Rack ' + esc(rackNo(r)) + ' · shelf ' + pl.shelf + ' · box ' + pl.slot : 'no rack') + '</small>' + (isSup() ? '<button type="button" class="pvbtn del" data-edel="' + esc(k) + '"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete</button>' : '') + '</div>'; }).join('') : '<p class="hint empty">No empty boxes. 👍</p>') + '</div>' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Close</button>' + (isSup() && list.length ? '<button type="button" class="big bad" data-x="stay" id="edelAll"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete all ' + list.length + '</button>' : '') + '</div>');
     var del = function (codes, btn, done) {
       var i = 0, next = function () {
         if (i >= codes.length) { toast(codes.length + ' empty box' + (codes.length > 1 ? 'es' : '') + ' deleted', 'good'); return refresh().then(done); }
@@ -1477,8 +1550,8 @@
       next().catch(function (e) { if (btn) btn.disabled = false; toast(e.business ? e.message : 'Needs a connection. Try again.', 'bad'); });
     };
     qsa('#modalBody [data-edel]').forEach(function (b) { b.onclick = function () { b.disabled = true; del([b.dataset.edel], null, function () { renderEmptyBanner(); }); }; });
-    if ($('edelAll')) $('edelAll').onclick = function () {
-      if (!confirm('Delete all ' + list.length + ' empty boxes? Their codes will not be used again.')) return;
+    if ($('edelAll')) $('edelAll').onclick = function (ev, ok) {
+      if (!ok) return ask('Delete all ' + list.length + ' empty boxes? Their codes will not be used again.', 'Delete them', function () { $('edelAll').onclick(null, true); }, true);
       this.disabled = true; del(list, this, function () { closeModal(); renderEmptyBanner(); });
     };
   }
@@ -1486,8 +1559,8 @@
     renderPriceBanner(); renderPlaceBanner(); renderEmptyBanner();
     var n = isSup() ? needLabel().length : 0;
     var RD = stkRound(), nsc = RD ? stkNotScanned().length : 0;
-    $('labelBanner').innerHTML = RD ? '<div class="orderbar labelbar stkbar run"><b>🔎 Sticker check running</b><span>' + (stkBoxes().length - nsc) + ' of ' + stkBoxes().length + ' scanned · ' + nsc + ' not scanned yet</span><span class="stkbtns"><button type="button" class="pvbtn go" id="stkCheck">📷 Continue scanning</button></span></div>'
-      : n ? '<div class="orderbar labelbar stkbar"><b>🏷 ' + n + ' box' + (n > 1 ? 'es have' : ' has') + ' no sticker yet</b><span>print them together, or check the racks</span><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button><button type="button" class="pvbtn go" id="labelOpen">🖨 Print them ›</button></span></div>'
+    $('labelBanner').innerHTML = RD ? '<div class="orderbar labelbar stkbar run"><b>🔎 Sticker check running</b><span>' + (stkBoxes().length - nsc) + ' of ' + stkBoxes().length + ' scanned · ' + nsc + ' not scanned yet</span><span class="stkbtns"><button type="button" class="pvbtn go" id="stkCheck"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg> Continue scanning</button></span></div>'
+      : n ? '<div class="orderbar labelbar stkbar"><b>🏷 ' + n + ' box' + (n > 1 ? 'es have' : ' has') + ' no sticker yet</b><span>print them together, or check the racks</span><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button><button type="button" class="pvbtn go" id="labelOpen"><svg class="ic" aria-hidden="true"><use href="#i-labels"/></svg> Print them ›</button></span></div>'
       : '<div class="orderbar labelbar stkbar ok"><b>🏷 Every box has a sticker</b><span class="stkbtns"><button type="button" class="pvbtn" id="stkCheck">🔎 Sticker check</button></span></div>';
     if ($('stkCheck')) $('stkCheck').onclick = function () { stickerCheck(); };
     if ($('labelOpen')) $('labelOpen').onclick = function () { printBoxLabels(needLabel(), function () { renderLabelBanner(); }); };
@@ -1574,9 +1647,9 @@
       var miss = stkNotScanned(), tot = stkBoxes().length;
       $('stkCount').innerHTML = '<b>' + (tot - miss.length) + '</b> of ' + tot + ' scanned · <b class="bad">' + miss.length + '</b> not scanned yet';
       $('stkList').innerHTML = miss.length ? miss.slice(0, 250).map(function (k) { var pl = placeOf(k), r = pl && rackOn(mapData(), pl.rack), rows = inBox(k);
-        return '<div class="stkrow" data-row="' + esc(k) + '"><span class="nostk">NOT SCANNED</span><b class="mono">' + esc(k) + '</b><small>' + (r ? 'Rack ' + esc(rackNo(r)) + ' · shelf ' + pl.shelf + ' · box ' + pl.slot : 'no rack') + (rows[0] ? ' · ' + esc(P[rows[0].sku].name) : '') + '</small><button type="button" class="pvbtn" data-stky="' + esc(k) + '">✅ Has it</button></div>'; }).join('') : '<p class="hint">🎉 Every box is scanned.</p>';
+        return '<div class="stkrow" data-row="' + esc(k) + '"><span class="nostk">NOT SCANNED</span><b class="mono">' + esc(k) + '</b><small>' + (r ? 'Rack ' + esc(rackNo(r)) + ' · shelf ' + pl.shelf + ' · box ' + pl.slot : 'no rack') + (rows[0] ? ' · ' + esc(P[rows[0].sku].name) : '') + '</small><button type="button" class="pvbtn" data-stky="' + esc(k) + '"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> Has it</button></div>'; }).join('') : '<p class="hint">🎉 Every box is scanned.</p>';
       qsa('#stkList [data-stky]').forEach(function (b) { b.onclick = function () { mark(b.dataset.stky, 'tap'); }; });
-      if ($('stkPrintAll')) { $('stkPrintAll').textContent = '🖨 Print these ' + miss.length + ' labels'; $('stkPrintAll').style.display = miss.length ? '' : 'none'; }
+      if ($('stkPrintAll')) { $('stkPrintAll').innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-labels"/></svg> Print these ' + miss.length + ' labels'; $('stkPrintAll').style.display = miss.length ? '' : 'none'; }
     };
     var mark = function (code, how) {
       var loc = boxFromScan(code);
@@ -1593,28 +1666,28 @@
     modal('<h3 class="formtitle">🔎 Sticker check <small class="stkdate">started ' + esc(R.start) + '</small></h3>' +
       '<p class="hint" id="stkCount"></p>' +
       '<div class="stkcam" id="stkCam"></div>' +
-      '<div class="stkcambtns"><button type="button" class="big go" id="stkCamGo">📷 Open the scanner</button></div>' +
+      '<div class="stkcambtns"><button type="button" class="big go" id="stkCamGo"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg> Open the scanner</button></div>' +
       '<div class="scanrow"><input id="stkQ" class="scan" placeholder="Or type a box code, then Enter" autocomplete="off" autocapitalize="characters"></div>' +
       '<p class="hint" id="stkMsg">Scan the QR on each box. The camera stays open: just move to the next box.</p><div class="stklog" id="stkLog"></div>' +
-      '<div class="stkhead"><label class="lbl">Not scanned yet · rack by rack</label><button type="button" class="pvbtn go" id="stkPrintAll">🖨 Print these labels</button></div><div class="stklist" id="stkList"></div>' +
+      '<div class="stkhead"><label class="lbl">Not scanned yet · rack by rack</label><button type="button" class="pvbtn go" id="stkPrintAll"><svg class="ic" aria-hidden="true"><use href="#i-labels"/></svg> Print these labels</button></div><div class="stklist" id="stkList"></div>' +
       '<div class="btns three"><button type="button" class="big" data-x="close">Close (continue later)</button><button type="button" class="big bad" data-x="stay" id="stkFinish">🏁 Finish the check</button><button type="button" class="big" data-x="stay" id="stkCancel">✕ Cancel the check</button></div>');
     list();
     var camOn = function () {
       $('stkCamGo').textContent = '■ Stop the scanner'; $('stkCam').classList.add('on');
       stkStop = contScan($('stkCam'), function (t) { mark(t, 'scan'); }, function (msg) { $('stkMsg').innerHTML = '<span class="bad">' + esc(msg) + '</span>'; camOff(); });
     };
-    var camOff = function () { if (stkStop) { stkStop(); stkStop = null; } if ($('stkCamGo')) $('stkCamGo').textContent = '📷 Open the scanner'; if ($('stkCam')) $('stkCam').classList.remove('on'); };
+    var camOff = function () { if (stkStop) { stkStop(); stkStop = null; } if ($('stkCamGo')) $('stkCamGo').innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg> Open the scanner'; if ($('stkCam')) $('stkCam').classList.remove('on'); };
     $('stkCamGo').onclick = function () { if (stkStop) camOff(); else camOn(); };
     $('stkPrintAll').onclick = function () { camOff(); printBoxLabels(stkNotScanned(), function () { if (stkRound()) stickerCheck(); }); };
     $('stkQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); mark(this.value, 'type'); this.value = ''; } });
-    $('stkCancel').onclick = function () {
-      if (!confirm('Cancel this sticker check? Nothing gets flagged. Boxes you scanned stay marked as having a sticker.')) return;
+    $('stkCancel').onclick = function (ev, ok) {
+      if (!ok) return ask('Cancel this sticker check? Nothing gets flagged. Boxes you scanned stay marked as having a sticker.', 'Cancel the check', function () { $('stkCancel').onclick(null, true); });
       camOff(); stkEnd(); closeModal(); renderLabelBanner(); renderAll(); toast('Sticker check cancelled', 'good');
     };
-    $('stkFinish').onclick = function () {
+    $('stkFinish').onclick = function (ev, ok) {
       var miss = stkNotScanned();
       if (!miss.length) { camOff(); stkEnd(); closeModal(); renderLabelBanner(); renderAll(); return toast('🎉 Every box has its sticker. Check finished.', 'good'); }
-      if (!confirm(miss.length + ' boxes were not scanned. Flag them all as NO STICKER (to print their labels)?')) return;
+      if (!ok) return ask(miss.length + ' boxes were not scanned. Flag them all as NO STICKER (to print their labels)?', 'Flag them', function () { $('stkFinish').onclick(null, true); });
       camOff(); var btn = $('stkFinish'), i = 0, local = false; btn.disabled = true;
       var next = function () {
         if (i >= miss.length) {
@@ -1630,7 +1703,10 @@
       next();
     };
   }
+  var lastTot = {}, chgAt = {};   // stock shown last time on each part card: a changed number pulses for 2.5 s (still visible after its window closes)
+  function bumped(sku, v) { if (lastTot[sku] != null && lastTot[sku] !== v) chgAt[sku] = Date.now(); lastTot[sku] = v; return Date.now() - (chgAt[sku] || 0) < 2500; }
   function renderTake() {
+    renderSupSum();
     renderOrderBanner();
     renderLabelBanner();
     var q = $('scanInput').value.trim(), onlyStock = $('inStockOnly').checked, hidOut = 0;
@@ -1643,6 +1719,7 @@
     qsa('#modelCards [data-model]').forEach(function (b) { b.onclick = function () { gridModel = gridModel === b.dataset.model ? '' : b.dataset.model; gridLimit = 48; renderTake(); }; });
 
     renderQuickPicks(q);
+    if (booting()) { $('modelCards').innerHTML = '<div class="skel skmc"></div><div class="skel skmc"></div><div class="skel skmc"></div><div class="skel skmc"></div>'; $('partGrid').innerHTML = skelCards(8); $('gridCount').textContent = ''; $('gridMore').classList.add('hidden'); return; }
     var up = q.toUpperCase();
     var list = matchParts(q).filter(function (p) { return (!gridModel || fitsModel(p, gridModel)) && (!onlyStock || stockOf(p.sku).total > 0); });
     list.sort(function (a, b) {
@@ -1659,10 +1736,10 @@
         '<span class="pc-b"><span class="pc-code">' + esc(codeOf(p)) + '</span><span class="pc-n">' + esc(p.name) + '</span>' +
         '<span class="pc-m"><i class="dot sw-' + esc(p.model) + '"></i>' + esc(MODEL_TAG[p.model] || p.model) + '</span>' +
         '<span class="pc-pw">' + [price(p) == null ? '' : '€ ' + price(p).toFixed(2), num(p.weight_g) > 0 ? esc(p.weight_g) + ' g' : ''].filter(Boolean).join(' · ') + '</span>' +
-        '<span class="pc-s' + (st.total > 0 ? (st.low ? ' low' : ' ok') : '') + '">' + (st.total > 0 ? '<b>' + st.total + '</b> in ' + esc(st.locs.length === 1 ? st.locs[0].loc : st.locs.length + ' boxes') : 'Not in stock') + '</span></span></button>';
+        '<span class="pc-s' + (st.total > 0 ? (st.low ? ' low' : ' ok') : '') + '">' + (st.total > 0 ? '<b' + (bumped(p.sku, st.total) ? ' class="bump"' : '') + '>' + st.total + '</b> in ' + esc(st.locs.length === 1 ? st.locs[0].loc : st.locs.length + ' boxes') : 'Not in stock') + '</span></span></button>';
     }).join('') : (onlyStock && (hidOut = matchParts(q).filter(function (p) { return !gridModel || fitsModel(p, gridModel); }).length) ?
       '<p class="hint">' + hidOut + ' part' + (hidOut === 1 ? '' : 's') + ' match' + (hidOut === 1 ? 'es' : '') + ' but ' + (hidOut === 1 ? 'is' : 'are') + ' not in stock. <button type="button" class="pvbtn" id="showOut">Show ' + (hidOut === 1 ? 'it' : 'them') + '</button></p>' :
-      '<p class="hint">No parts found. Check the SKU, or try part of the name.</p>');
+      '<p class="hint empty">No parts found. Check the SKU, or try part of the name.</p>');
     if ($('showOut')) $('showOut').onclick = function () { $('inStockOnly').checked = false; renderTake(); };
     $('gridMore').classList.toggle('hidden', list.length <= gridLimit);
     $('gridMore').textContent = 'Show more (' + (list.length - gridLimit) + ' more)';
@@ -1671,6 +1748,14 @@
     renderRecent();
   }
   $('scanInput').addEventListener('input', function () { gridLimit = 48; renderTake(); });
+  /** Supervisor's 4 cards on top of Parts: what needs doing, each one opens its screen. */
+  function renderSupSum() {
+    var box = $('supSum'); if (!isSup() || booting() || !snap.parts.length) { box.innerHTML = ''; return; }
+    var c = [['alert', toOrder().length, 'to order', 'ord', toOrder().length ? 'bad' : ''], ['ship', incList().filter(function (x) { return !x.got; }).length, 'invoices coming', 'ship', ''],
+      ['tag', needLabel().length, 'need a sticker', 'labels', needLabel().length ? 'warn' : ''], ['count', dueRounds().length, 'counts due', 'count', dueRounds().length ? 'warn' : '']];
+    box.innerHTML = '<div class="supsum">' + c.map(function (x) { return '<button type="button" class="ss ' + x[4] + '" data-ss="' + x[3] + '">' + ic(x[0]) + '<b>' + x[1] + '</b><span>' + x[2] + '</span></button>'; }).join('') + '</div>';
+    qsa('#supSum [data-ss]').forEach(function (b) { b.onclick = function () { if (b.dataset.ss === 'ord') openOrderList(); else { showTab(b.dataset.ss); window.scrollTo(0, 0); } }; });
+  }
   /** Under an empty search: the parts opened last on this device, and the parts used most (from the consumption import). */
   function renderQuickPicks(q) {
     var box = $('quickPicks'); if (q) { box.innerHTML = ''; return; }
@@ -1805,7 +1890,7 @@
     var st = picState; if (!st) return;
     st.hidden = false; picPill();
     modal('<h3 class="formtitle">🖼 Search by photo</h3><div class="picq"><img id="picQ" alt=""><div><p class="hint" id="picMsg"></p><div class="picbar"><i id="picBar"></i></div></div></div><div id="picRes" class="ordlist"></div>' +
-      '<div class="btns three"><button type="button" class="big" id="picHide">⤵ Hide</button><button type="button" class="big" data-x="close" id="picClose">Close</button><button type="button" class="big ok" data-x="stay" id="picAgain">🖼 Another</button></div>');
+      '<div class="btns three"><button type="button" class="big" id="picHide">⤵ Hide</button><button type="button" class="big" data-x="close" id="picClose">Close</button><button type="button" class="big ok" data-x="stay" id="picAgain"><svg class="ic" aria-hidden="true"><use href="#i-photo"/></svg> Another</button></div>');
     $('picQ').src = st.src;
     $('picHide').onclick = function () { picHide(); };
     $('picClose').addEventListener('click', function () { if (picState === st) { picState = null; picPill(); } });
@@ -1882,7 +1967,7 @@
     if (!picShot) visWarm();   // get the matcher ready while aiming
     modal('<h3 class="formtitle">' + esc(title || '📸 Snap the part') + '</h3><div id="picCamBox"><video id="picVid" playsinline muted autoplay></video><div class="picaim"></div></div>' +
       '<p class="hint" id="picCamHint">Part in the middle, plain background, good light.</p>' +
-      '<div class="piccam"><button type="button" class="pvbtn" id="picGal">🖼 Gallery</button><button type="button" class="picsnap" id="picSnap" aria-label="Take the photo"></button><button type="button" class="pvbtn" data-x="close">✕ Close</button></div>');
+      '<div class="piccam"><button type="button" class="pvbtn" id="picGal"><svg class="ic" aria-hidden="true"><use href="#i-photo"/></svg> Gallery</button><button type="button" class="picsnap" id="picSnap" aria-label="Take the photo"></button><button type="button" class="pvbtn" data-x="close">✕ Close</button></div>');
     var closeIt = function () { picStop(); };
     $('modal').addEventListener('click', function h(e) { if (e.target.dataset && e.target.dataset.x === 'close') { closeIt(); $('modal').removeEventListener('click', h); } });
     $('picGal').onclick = function () { picStop(); if (picShot) { closeModal(); $('regFile').value = ''; return $('regFile').click(); } $('picFile').value = ''; $('picFile').click(); };
@@ -1940,7 +2025,7 @@
       return '<div class="item"><span class="swatch sw-' + esc((P[sku] || {}).model || 'UNI') + '"></span><div class="grow"><div class="t1">' + esc(q.label) + '</div>' +
         '<div class="t2">' + esc(q.ts.slice(11, 16)) + ' · ' + esc(q.p.loc || '') + (q.p.to_loc ? ' → ' + esc(q.p.to_loc) : '') + (q.p.vehicle ? ' · ' + esc(q.p.vehicle) : '') + (q.by ? ' · ' + esc(q.by) : '') + (q.err ? ' · ' + esc(q.err) : '') + '</div></div>' +
         '<span class="pill ' + st[0] + '">' + st[1] + '</span></div>';
-    }).join('') : '<p class="hint">Nothing yet today.</p>';
+    }).join('') : '<p class="hint empty">Nothing yet today.</p>';
   }
 
   /** A box with one part: go straight on.  A box with several parts: show what is inside and let the user tap one. */
@@ -1980,7 +2065,7 @@
     if (pcs !== 0) return modal('<h3 class="formtitle">🗑 Cannot delete yet</h3><p><b>' + esc(p.name) + '</b> still has <b>' + pcs + ' pcs</b> in stock (' + esc(locs.filter(function (l) { return num(l.qty); }).map(function (l) { return l.loc + ': ' + num(l.qty); }).join(', ')) + ').</p><p class="hint">Move the pieces to the right part or fix the quantity to 0 first. A part with stock is never deleted.</p><div class="btns"><button type="button" class="big" data-x="close">OK</button></div>');
     modal('<h3 class="formtitle">🗑 Delete part?</h3><p><b>' + esc(p.name) + '</b> · ' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + '</p>' +
       '<div class="warn">It is removed from the parts list. ' + (locs.length ? 'Its empty line' + (locs.length > 1 ? 's' : '') + ' in ' + esc(locs.map(function (l) { return l.loc; }).join(', ')) + ' go' + (locs.length > 1 ? '' : 'es') + ' too; the box' + (locs.length > 1 ? 'es stay' : ' stays') + ' with ' + (locs.length > 1 ? 'their' : 'its') + ' other parts. ' : '') + 'History keeps its old movements. This cannot be undone.</div>' +
-      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big bad" data-x="stay" id="dpGo">🗑 Delete part</button></div>');
+      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big bad" data-x="stay" id="dpGo"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete part</button></div>');
     var armed = false;
     $('dpGo').onclick = function () {
       if (!armed) { armed = true; this.textContent = 'Tap again to delete'; return; }
@@ -2015,7 +2100,7 @@
   function askMove(loc, after) {
     loc = normLoc_(loc);
     modal('<h3 class="formtitle">⇄ Move ' + esc(loc) + '</h3>' +
-      '<div class="btns" style="flex-direction:column"><button type="button" class="big ok" data-x="stay" id="mvWhole">📍 Move the whole box<br><small>to another rack, shelf or spot (a taken spot swaps the two boxes)</small></button>' +
+      '<div class="btns" style="flex-direction:column"><button type="button" class="big ok" data-x="stay" id="mvWhole"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg> Move the whole box<br><small>to another rack, shelf or spot (a taken spot swaps the two boxes)</small></button>' +
       '<button type="button" class="big" data-x="stay" id="mvSome">⇄ Move some parts to another box<br><small>for example take 5 pieces and put them in another box</small></button>' +
       '<button type="button" class="big" data-x="close">Cancel</button></div>');
     $('mvWhole').onclick = function () { askPlace(loc, after); };
@@ -2081,11 +2166,11 @@
       '<label class="lbl" for="ckCode">New ' + name[to] + ' code</label><input id="ckCode" class="mono" type="text" autocapitalize="characters" value="' + esc(code) + '">' +
       '<p class="hint">' + (isSup() ? 'The old ' + name[from] + ' ' + esc(loc) + ' is removed.' : 'The old ' + name[from] + ' stays empty (a supervisor can delete it).') + ' Print the new label in Labels.</p>' +
       '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="ckGo">⇄ Change it</button></div>');
-    $('ckGo').onclick = function () {
+    $('ckGo').onclick = function (ev, ok) {
       var nc = normLoc_($('ckCode').value);
       if (!KIND[to].re.test(nc)) return toast('A ' + name[to] + ' code looks like ' + KIND[to].eg, 'bad');
       if (nc === loc) return toast('Choose a different code', 'bad');
-      if (BOXES[nc] && inBox(nc).length && !confirm(nc + ' already has parts in it. Put these in too?')) return;
+      if (BOXES[nc] && inBox(nc).length && !ok) return ask(nc + ' already has parts in it. Put these in too?', 'Put them in', function () { $('ckGo').onclick(null, true); });
       rows.forEach(function (r) {
         enqueue('moveStock', { id: uid(), type: 'TRANSFER', sku: r.sku, from: loc, to: nc, loc: loc, to_loc: nc, qty: num(r.qty), device: cfg.device }, '⇄ ' + num(r.qty) + ' ' + P[r.sku].name + ' ' + loc + ' → ' + nc);
       });
@@ -2103,7 +2188,7 @@
     modal('<h3 class="formtitle">🗑 Delete box ' + esc(loc) + '?</h3>' +
       '<p class="hint">' + (rows.length ? rows.map(function (r) { return esc(P[r.sku].name) + ' <b>(' + num(r.qty) + ')</b>'; }).join(' · ') : '<i>empty</i>') + '</p>' +
       '<div class="warn">Only for a box made by mistake. The box, its place and its label are removed.' + (pcs ? ' The <b>' + pcs + ' pcs</b> in it are taken off the stock (History shows "Box deleted").' : '') + '<br>Wrong number only? Use <b>✏ Fix quantity</b> instead.</div>' +
-      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big bad" data-x="stay" id="delGo">🗑 Delete</button></div>');
+      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big bad" data-x="stay" id="delGo"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete</button></div>');
     var armed = false;
     $('delGo').onclick = function () {
       if (!armed) { armed = true; $('delGo').textContent = 'Tap again to delete ' + loc; return; }
@@ -2154,9 +2239,10 @@
   }
   function boxChips(st, pick) {
     var list = pick ? st.locs.filter(pick) : st.locs;
-    if (!list.length) return '<p class="hint">No box with this part yet.</p>';
+    if (!list.length) return '<p class="hint empty">No box with this part yet.</p>';
     return '<div class="boxes">' + list.map(function (l) {
-      return '<button type="button" class="boxchip' + (l.loc === sel.box ? ' on' : '') + '" data-box="' + esc(l.loc) + '">' + (isCarton_(l.loc) && siteOf(l.loc).site === 'AUH' ? '<span class="ktag kc"><i></i>🏭 Abu Dhabi</span>' : kindTag(kindOf(l.loc))) + '<b class="mono">' + esc(l.loc) + '</b><span>' + num(l.qty) + ' pcs</span></button>';
+      var mx = Math.max.apply(null, list.map(function (x) { return num(x.qty); }).concat([1]));
+      return '<button type="button" class="boxchip' + (l.loc === sel.box ? ' on' : '') + '" data-box="' + esc(l.loc) + '" style="--q:' + Math.round(100 * Math.max(0, num(l.qty)) / mx) + '%">' + (isCarton_(l.loc) && siteOf(l.loc).site === 'AUH' ? '<span class="ktag kc"><i></i>🏭 Abu Dhabi</span>' : kindTag(kindOf(l.loc))) + '<b class="mono">' + esc(l.loc) + '</b><span>' + num(l.qty) + ' pcs</span></button>';
     }).join('') + '</div>';
   }
   function qtyField(v) {
@@ -2209,7 +2295,7 @@
         return '<button type="button" class="kindbtn ' + KIND[x].cls + (x === k && !sp ? ' on' : '') + '" data-kind="' + x + '"><i></i>' + KIND[x].name + '</button>';
       }).join('') + Object.keys(SPOTS).map(function (x) {
         return '<button type="button" class="kindbtn kspot' + (x === sp ? ' on' : '') + '" data-kind="BIN" data-spot="' + x + '">' + SPOTS[x].icon + ' ' + SPOTS[x].name + '</button>';
-      }).join('') + (sel.mode === 'ADD' ? '<button type="button" class="kindbtn kauh" id="addAuh">🏭 Abu Dhabi</button>' : '') + '</div><div class="picks">';
+      }).join('') + (sel.mode === 'ADD' ? '<button type="button" class="kindbtn kauh" id="addAuh"><svg class="ic" aria-hidden="true"><use href="#i-auh"/></svg> Abu Dhabi</button>' : '') + '</div><div class="picks">';
     if (mine.every(function (l) { return l.loc !== auto; })) h += chip(auto, '＋ New ' + kn.toLowerCase(), sp ? 'next free number · then pick the ' + kn.toLowerCase() + ' spot' : 'next free number · label to print', ' new newbig');
     h += '</div>';
     var shared = sharedBoxes(k, (P[sel.sku] || {}).model, mine).filter(function (b) { return !sp || spotOf(b.loc) === sp; });
@@ -2217,11 +2303,11 @@
       mine.map(function (l) { return chip(l.loc, 'Already has it', num(l.qty) + ' pcs' + (inBox(l.loc).length > 1 ? ' · ' + inBox(l.loc).length + ' parts inside' : '')); }).join('') + '</div>';
     if (shared.length) h += '<label class="lbl picklbl">Or share a ' + kn.toLowerCase() + ' with other parts</label><div class="picks">' +
       shared.map(function (b) { return chip(b.loc, 'Shared', b.n + ' part' + (b.n > 1 ? 's' : '') + ' inside', ' shared'); }).join('') + '</div>';
-    h += '<details class="more typebox"><summary>Or scan / type a label</summary><div class="scanrow"><input id="boxInput" class="scan" placeholder="e.g. ' + KIND[k].eg + '" value="' + esc(sel.pick) + '" autocomplete="off" autocapitalize="characters"><button type="button" class="cam" data-cam="boxInput" title="Scan box label">📷</button></div></details>';
+    h += '<details class="more typebox"><summary>Or scan / type a label</summary><div class="scanrow"><input id="boxInput" class="scan" placeholder="e.g. ' + KIND[k].eg + '" value="' + esc(sel.pick) + '" autocomplete="off" autocapitalize="characters"><button type="button" class="cam" data-cam="boxInput" title="Scan box label"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg> </button></div></details>';
     return h;
   }
   function vehField(required) {
-    return '<label class="lbl" for="vehInput">Scooter / bike ID' + (required ? '' : ' (optional)') + '</label><div class="scanrow"><input id="vehInput" placeholder="Scan the vehicle QR or type it" autocomplete="off" autocapitalize="characters"><button type="button" class="cam" data-cam="vehInput" title="Scan vehicle QR">📷</button></div>';
+    return '<label class="lbl" for="vehInput">Scooter / bike ID' + (required ? '' : ' (optional)') + '</label><div class="scanrow"><input id="vehInput" placeholder="Scan the vehicle QR or type it" autocomplete="off" autocapitalize="characters"><button type="button" class="cam" data-cam="vehInput" title="Scan vehicle QR"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg> </button></div>';
   }
   function renderPart() {
     var p = P[sel.sku]; if (!p) return;
@@ -2230,7 +2316,7 @@
       '<div class="pd-left">' + (p.photo_id ? '<div class="pd-ph" data-photo="' + esc(p.photo_id) + '"><i>No photo yet</i></div>' : '<div class="pd-ph none"><i>No photo yet</i></div>') +
       (photosOf(p).length > 1 ? '<div class="phstrip">' + photosOf(p).map(function (id, i) { return '<button type="button" class="phth' + (i === 0 ? ' main' : '') + '" data-phid="' + esc(id) + '" data-photo="' + esc(id) + '" title="' + (i === 0 ? 'Main photo' : 'Photo ' + (i + 1)) + '"></button>'; }).join('') + '</div>' : '') +
       '<div class="phcount">' + photosOf(p).length + ' / ' + MAX_PHOTOS + ' photos' + (photosOf(p).length ? ' · tap a photo to see it big' : '') + '</div>' +
-      (photosOf(p).length < MAX_PHOTOS ? '<div class="photobtns"><button type="button" class="photobtn" id="photoCam">📷 ' + (p.photo_id ? 'Add photo' : 'Take photo') + '</button><button type="button" class="photobtn" id="photoGal">🖼 From gallery</button></div>' : '<div class="phcount">Full: delete a photo to add another.</div>') +
+      (photosOf(p).length < MAX_PHOTOS ? '<div class="photobtns"><button type="button" class="photobtn" id="photoCam"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg> ' + (p.photo_id ? 'Add photo' : 'Take photo') + '</button><button type="button" class="photobtn" id="photoGal"><svg class="ic" aria-hidden="true"><use href="#i-photo"/></svg> From gallery</button></div>' : '<div class="phcount">Full: delete a photo to add another.</div>') +
       '<input type="file" id="photoCamPick" accept="image/*" capture="environment" hidden><input type="file" id="photoPick" accept="image/*" multiple hidden></div>' +
       '<div class="pd-info"><span class="mtag m-' + esc(p.model) + '"><i class="dot sw-' + esc(p.model) + '"></i>' + esc(MODEL_TAG[p.model] || p.model) + ' · ' + esc((MODELS[p.model] || {}).name || '') + '</span>' +
       '<h3>' + esc(p.name) + '</h3><div class="pd-sku">SKU <b class="mono">' + esc(codeOf(p)) + '</b></div>' +
@@ -2245,10 +2331,10 @@
       (p.notes && !/^Catalogue code /.test(p.notes) ? '<p class="hint">' + esc(p.notes.replace(/ · Catalogue code \S+$/, '')) + '</p>' : '');
     if (!mode) {
       h += (st.locs.length ? '<label class="lbl">Where it is</label>' + boxChips(st) : '') +
-        (st.locs.length ? '<div class="wayrow"><button type="button" class="photobtn wayBtn" id="doWay">🧭 Show me the way</button><button type="button" class="photobtn" id="doPlace">📍 Box place</button>' + (sel.box && !isCarton_(sel.box) ? '<button type="button" class="photobtn" id="doKind">⇄ ' + (kindOf(sel.box) === 'TOTE' ? 'Make it a blue bin' : 'Make it a white box') + '</button>' : '') + '</div>' : '') +
+        (st.locs.length ? '<div class="wayrow"><button type="button" class="photobtn wayBtn" id="doWay"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg> Show me the way</button><button type="button" class="photobtn" id="doPlace"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg> Box place</button>' + (sel.box && !isCarton_(sel.box) ? '<button type="button" class="photobtn" id="doKind">⇄ ' + (kindOf(sel.box) === 'TOTE' ? 'Make it a blue bin' : 'Make it a white box') + '</button>' : '') + '</div>' : '') +
         '<div class="bigacts"><button type="button" class="big go" id="doOut">− Take out</button><button type="button" class="big ok" id="doAdd">+ Add stock</button></div>' +
-        '<button type="button" class="big auhbtn" id="doAuh">🏭 Add to Abu Dhabi warehouse' + (function () { var a = (BY[p.sku] || []).filter(function (l) { return isCarton_(l.loc) && siteOf(l.loc).site === 'AUH'; }).reduce(function (x, l) { return x + num(l.qty); }, 0); return a ? ' <small>(' + a + ' there now)</small>' : ''; })() + '</button>' +
-        '<details class="more"><summary>More</summary><div class="moreacts"><button type="button" data-mode="RETURN">↩ Return</button><button type="button" data-mode="SCRAP">✕ Damaged</button><button type="button" data-mode="MOVE">⇄ Move to another box</button>' + (isSup() ? '<button type="button" id="doRemove" class="rmv">✏ Fix quantity (mistake)</button><button type="button" id="doDelBox" class="rmv">🗑 Delete this box</button><button type="button" id="doEditPart">✏ Edit name / SKU</button><button type="button" id="doDelPart" class="rmv">🗑 Delete part</button>' : '') + '</div></details>';
+        '<button type="button" class="big auhbtn" id="doAuh"><svg class="ic" aria-hidden="true"><use href="#i-auh"/></svg> Add to Abu Dhabi warehouse' + (function () { var a = (BY[p.sku] || []).filter(function (l) { return isCarton_(l.loc) && siteOf(l.loc).site === 'AUH'; }).reduce(function (x, l) { return x + num(l.qty); }, 0); return a ? ' <small>(' + a + ' there now)</small>' : ''; })() + '</button>' +
+        '<details class="more"><summary>More</summary><div class="moreacts"><button type="button" data-mode="RETURN">↩ Return</button><button type="button" data-mode="SCRAP">✕ Damaged</button><button type="button" data-mode="MOVE">⇄ Move to another box</button>' + (isSup() ? '<button type="button" id="doRemove" class="rmv"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg> Fix quantity (mistake)</button><button type="button" id="doDelBox" class="rmv"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete this box</button><button type="button" id="doEditPart"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg> Edit name / SKU</button><button type="button" id="doDelPart" class="rmv"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete part</button>' : '') + '</div></details>';
     } else {
       var title = { OUT: 'Take out', ADD: 'Add stock', RETURN: 'Return unused parts', SCRAP: 'Write off damaged parts', MOVE: 'Move to another box' }[mode];
       h += '<h4 class="formtitle">' + title + '</h4>';
@@ -2373,14 +2459,14 @@
       var newCode = nextCarton(), sel2 = f.carton === 'NEW' ? null : auh.filter(function (c) { return c.loc === f.carton; })[0];
       modal('<h3 class="formtitle">🏭 Add to Abu Dhabi warehouse</h3><p class="hint"><b>' + esc(p.name) + '</b> · ' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + '<br>Goes on the Abu Dhabi list in a carton, not in a bin. It counts in Stock.</p>' +
         '<label class="lbl" for="auQty">How many pieces</label><div class="stepper"><button type="button" data-step="-1">−</button><input id="auQty" type="number" inputmode="numeric" min="1" value="' + esc(f.qty) + '" placeholder="0"><button type="button" data-step="1">+</button></div>' +
-        '<label class="lbl">Carton</label><div class="chips" id="auCts"><button type="button" class="chip' + (f.carton === 'NEW' ? ' on' : '') + '" data-auct="NEW">＋ New carton ' + esc(newCode) + '</button>' +
+        '<label class="lbl">Carton</label><div class="chips" id="auCts"><button type="button" class="chip' + (f.carton === 'NEW' ? ' on' : '') + '" data-auct="NEW"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> New carton ' + esc(newCode) + '</button>' +
           auh.map(function (c) { var has = c.rows.filter(function (r) { return r.sku === sku; })[0];
             return '<button type="button" class="chip' + (f.carton === c.loc ? ' on' : '') + '" data-auct="' + esc(c.loc) + '">' + esc(c.loc) + ' · ' + (c.st.pallet ? 'P' + c.st.pallet : 'no pallet') + (has ? ' · has ' + num(has.qty) : '') + '</button>'; }).join('') + '</div>' +
         (sel2 ? '<p class="hint">' + esc(sel2.loc) + ' is on ' + (sel2.st.pallet ? 'pallet ' + sel2.st.pallet : 'no pallet') + ' · holds ' + sel2.rows.map(function (r) { return esc(P[r.sku].name) + ' ' + num(r.qty); }).join(', ') + '</p>'
           : '<label class="lbl" for="auPal">Pallet number</label><input id="auPal" type="number" inputmode="numeric" min="1" value="' + esc(f.pallet) + '" placeholder="e.g. 3">') +
         '<div class="two"><div><label class="lbl" for="auDoc">TO / PO number (optional)</label><input id="auDoc" class="mono" type="text" autocapitalize="characters" value="' + esc(f.doc) + '" placeholder="empty = old stock"></div>' +
         '<div><label class="lbl" for="auDate">Date</label><input id="auDate" type="date" value="' + esc(f.date) + '"></div></div>' +
-        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="auGo">🏭 Save to Abu Dhabi</button></div>');
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="auGo"><svg class="ic" aria-hidden="true"><use href="#i-auh"/></svg> Save to Abu Dhabi</button></div>');
       var keep = function () { f.qty = $('auQty').value; if ($('auPal')) f.pallet = $('auPal').value; f.doc = $('auDoc').value; f.date = $('auDate').value; };
       qsa('#auCts [data-auct]').forEach(function (b) { b.onclick = function () { keep(); f.carton = b.dataset.auct; draw(); }; });
       $('auGo').onclick = function () {
@@ -2421,7 +2507,7 @@
       }).catch(function (e) {
         if (!e.business && window.console) console.warn('photo upload', e);
         toast(e.business ? e.message : 'Saving a photo needs a connection. Try again.', 'bad');
-        btns.forEach(function (b) { b.disabled = false; }); if (btns[0]) btns[0].textContent = '📷 Take photo';
+        btns.forEach(function (b) { b.disabled = false; }); if (btns[0]) btns[0].innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg> Take photo';
       });
     };
     reader.readAsDataURL(file);
@@ -2681,6 +2767,7 @@
     var show = rows;   // all of them: nothing hidden
     var placesOf = function (r) { return r.bins.concat(r.totes, r.cartons).filter(function (l) { return num(l.qty) > 0; }); };
     var totPlaces = rows.reduce(function (a, r) { return a + placesOf(r).length; }, 0);
+    if (booting()) { $('stockTable').innerHTML = '<tbody><tr><td>' + skelRows(8) + '</td></tr></tbody>'; return; }
     $('stockTable').innerHTML = '<thead><tr><th></th><th>SKU</th><th>Part</th><th>Kept in</th>' +
       '<th class="n" title="How many blue bins, white boxes and cartons hold this part">Bins / boxes</th>' +
       '<th class="n" title="Pieces in the blue picking bins (Dubai)">Pcs in bins</th>' +
@@ -2856,7 +2943,7 @@
     var totB = 0, totP = 0, shown = 0;
     var boxRow = function (b) {
       return '<div class="rkrow"><button type="button" class="rkbox" data-rkw="' + esc(b.loc) + '"><span class="mono">' + (b.pl ? '<small style="color:var(--mute)">' + b.pl.slot + '·</small> ' : '') + esc(b.loc) + '</span><span class="rkparts">' +
-        (b.rows.length ? b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:var(--mute)">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') : '<div><i style="color:var(--mute)">Empty box</i></div>') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button>' + (isSup() ? '<button type="button" class="rkmv rkdel" data-rkd="' + esc(b.loc) + '" title="Delete this box">🗑<small>Delete</small></button>' : '') + '</div>';
+        (b.rows.length ? b.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:var(--mute)">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') : '<div><i style="color:var(--mute)">Empty box</i></div>') + '</span></button><button type="button" class="rkmv" data-rkm="' + esc(b.loc) + '" title="Move or swap this box">⇄<small>Move</small></button>' + (isSup() ? '<button type="button" class="rkmv rkdel" data-rkd="' + esc(b.loc) + '" title="Delete this box"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> <small>Delete</small></button>' : '') + '</div>';
     };
     var html = racks.map(function (r) {
       var boxes = (byRack[r.id] || []).sort(function (a, b) { return b.pl.shelf - a.pl.shelf || a.pl.slot - b.pl.slot; });
@@ -2877,12 +2964,12 @@
       var open = rkOpen[r.id] || (words.length > 0);
       return '<details class="rkcard" data-rk="' + esc(r.id) + '" style="border-left-color:' + mkCol(rackModelOf(r)) + '"' + (open ? ' open' : '') + '><summary><span class="rkn">' + esc(rackNo(r)) + '</span>' +
         '<span class="rkm"><b>' + esc(r.name || (MAP_TAG[rackModelOf(r)] || mkTag(rackModelOf(r)) || 'Rack')) + '</b><br>' + L.length + ' shelves · ' + Object.keys(parts).length + ' different parts</span>' +
-        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic' + (rkEdit[r.id] ? ' editing' : '') + '" data-rkp="' + esc(r.id) + '"><h4>' + '<button type="button" class="pvbtn rkedbtn' + (rkEdit[r.id] ? ' on' : '') + '" style="float:right;margin-right:6px" data-rked="' + esc(r.id) + '">' + (rkEdit[r.id] ? '✅ Done editing' : '✏ Edit boxes') + '</button>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '">✏ Edit shelves</button><button type="button" class="pvbtn" style="float:right;margin-right:6px" data-rksw="' + esc(r.id) + '">⇄ Swap all boxes with…</button>' + (boxes.length ? '<button type="button" class="pvbtn" style="float:right;margin-right:6px;color:var(--red-ink)" data-rkclr="' + esc(r.id) + '">🧹 Clear rack</button>' : '') : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div>' + (rkEdit[r.id] ? '<p class="rkedbar">✏ <b>Editing rack ' + esc(rackNo(r)) + '</b> · drag a box onto another spot to swap them · <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click a straight line · then <b>💾 Save</b>. Tap <b>✅ Done editing</b> when finished.</p>' : '<p class="hint"><b>Tap</b> a box to see what is in it. To move boxes, tap <b>✏ Edit boxes</b> first.</p>') + '</div>' : '') + shelves + '</details>';
+        '<span class="rkst"><b>' + boxes.length + '</b>box' + (boxes.length === 1 ? '' : 'es') + ' of ' + cap + '<br>' + pcs + ' pcs</span></summary>' + (open ? '<div class="rkpic' + (rkEdit[r.id] ? ' editing' : '') + '" data-rkp="' + esc(r.id) + '"><h4>' + '<button type="button" class="pvbtn rkedbtn' + (rkEdit[r.id] ? ' on' : '') + '" style="float:right;margin-right:6px" data-rked="' + esc(r.id) + '">' + (rkEdit[r.id] ? '✅ Done editing' : '✏ Edit boxes') + '</button>' + (isSup() ? '<button type="button" class="pvbtn" style="float:right" data-rke="' + esc(r.id) + '"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg> Edit shelves</button><button type="button" class="pvbtn" style="float:right;margin-right:6px" data-rksw="' + esc(r.id) + '">⇄ Swap all boxes with…</button>' + (boxes.length ? '<button type="button" class="pvbtn" style="float:right;margin-right:6px;color:var(--red-ink)" data-rkclr="' + esc(r.id) + '">🧹 Clear rack</button>' : '') : '') + 'Rack ' + esc(rackNo(r)) + ' from the front' + (MAP_TAG[rackModelOf(r)] ? ' · ' + esc(MAP_TAG[rackModelOf(r)]) : '') + '</h4>' + rackSvg(r, null, '', rackOcc(r.id)) + '<div class="rkinfo"></div>' + (rkEdit[r.id] ? '<p class="rkedbar">✏ <b>Editing rack ' + esc(rackNo(r)) + '</b> · drag a box onto another spot to swap them · <b>Ctrl</b> + click picks boxes one by one, <b>Shift</b> + click a straight line · then <b>💾 Save</b>. Tap <b>✅ Done editing</b> when finished.</p>' : '<p class="hint"><b>Tap</b> a box to see what is in it. To move boxes, tap <b>✏ Edit boxes</b> first.</p>') + '</div>' : '') + shelves + '</details>';
     }).join('');
     var np = words.length ? noPlace.filter(match) : noPlace;
     if (np.length) html += '<details class="rkcard"' + (rkOpen.__none || words.length ? ' open' : '') + ' data-rk="__none"><summary><span class="rkn">?</span><span class="rkm"><b>Boxes with no place on a rack</b><br>Tap one to set its place</span><span class="rkst"><b>' + np.length + '</b>boxes</span></summary><div class="rkshelf">' + np.map(boxRow).join('') + '</div></details>';
     $('rkSummary').innerHTML = '<b>' + m.racks.length + '</b> racks · <b>' + totB + '</b> boxes on racks · <b>' + totP + '</b> pcs' + (noPlace.length ? ' · ' + noPlace.length + ' boxes with no place' : '');
-    $('rkList').innerHTML = html || '<p class="hint">Nothing matches. Try a rack number, box code or part name.</p>';
+    $('rkList').innerHTML = html || '<p class="hint empty">Nothing matches. Try a rack number, box code or part name.</p>';
     qsa('#rkList details[data-rk]').forEach(function (d) { d.addEventListener('toggle', function () { var was = !!rkOpen[d.dataset.rk]; rkOpen[d.dataset.rk] = d.open; if (d.open && !was && !d.querySelector('.rkpic') && d.dataset.rk !== '__none') renderRacks(); }); });
     qsa('#rkList [data-rksw]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); askSwapRacks(b.dataset.rksw); }; });
     qsa('#rkList [data-rkclr]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); askClearRack(b.dataset.rkclr); }; });
@@ -2963,11 +3050,11 @@
           '<div class="incwhen"><span class="incbadge">' + esc(w.t) + '</span> expected ' + esc(x.eta) + '</div>' + (x.part ? '<div class="incwhen"><span class="incbadge">📦 Partly received</span> ' + x.part + ' time' + (x.part === 1 ? '' : 's') + ', last ' + esc(x.part_last || '') + '</div>' : '')) +
           (x.note ? '<div class="incnote">' + esc(x.note) + '</div>' : '') + incLinesHtml(x) + '<small>Added by ' + esc(x.by || '-') + ' · ' + esc(x.added || '') + '</small></div>' +
           ((x.pages || []).length ? '<div class="incpages">' + x.pages.map(function (ids, i) { return '<button type="button" class="incpg" data-inc="' + esc(x.id) + '" data-pgi="' + i + '" data-incpg="' + esc(ids) + '" data-photo="' + esc(ids.split(',')[0]) + '" data-pv="1" title="Invoice page ' + (i + 1) + '"></button>'; }).join('') + '</div>' : '') +
-          (x.got ? '' : '<div class="incbtns"><button type="button" class="pvbtn" data-incrcv="' + esc(x.id) + '">📦 It arrived: receive it</button><button type="button" class="pvbtn" data-incgot="' + esc(x.id) + '">✅ Already received</button>' + (isSup() ? '<button type="button" class="pvbtn" data-incdel="' + esc(x.id) + '">🗑 Remove</button>' : '') + '</div>') + '</div>';
+          (x.got ? '' : '<div class="incbtns"><button type="button" class="pvbtn" data-incrcv="' + esc(x.id) + '"><svg class="ic" aria-hidden="true"><use href="#i-boxes"/></svg> It arrived: receive it</button><button type="button" class="pvbtn" data-incgot="' + esc(x.id) + '"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> Already received</button>' + (isSup() ? '<button type="button" class="pvbtn" data-incdel="' + esc(x.id) + '"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Remove</button>' : '') + '</div>') + '</div>';
     };
     $('incBox').innerHTML = '<div class="inchead"><h3>🚚 Incoming soon' + (L.length ? ' <span class="inccount">' + L.length + '</span>' : '') + '</h3>' +
-      (isSup() ? '<button type="button" class="pvbtn" id="incAdd">＋ Add an invoice</button>' : '') + '</div>' +
-      (L.length ? L.map(card).join('') : '<p class="hint">Nothing expected. ' + (isSup() ? 'Tap <b>＋ Add an invoice</b> when an order is on the way, as a reminder.' : '') + '</p>') +
+      (isSup() ? '<button type="button" class="pvbtn" id="incAdd"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add an invoice</button>' : '') + '</div>' +
+      (L.length ? L.map(card).join('') : '<p class="hint empty">Nothing expected. ' + (isSup() ? 'Tap <b>＋ Add an invoice</b> when an order is on the way, as a reminder.' : '') + '</p>') +
       (H.length ? '<details class="inchist"><summary>✅ Received invoices (' + H.length + ')</summary>' + H.slice(0, 60).map(card).join('') + '</details>' : '');
     if ($('incAdd')) $('incAdd').onclick = askIncoming;
     qsa('#incBox [data-incpg]').forEach(function (b) { b.onclick = function () {
@@ -2991,7 +3078,7 @@
     }; });
     qsa('#incBox [data-incdel]').forEach(function (b) { b.onclick = function () {
       var x = incList().filter(function (y) { return y.id === b.dataset.incdel; })[0]; if (!x) return;
-      modal('<h3>Remove ' + esc(x.ref || 'this invoice') + ' from Incoming soon?</h3><p class="hint">Do this when it has arrived (or was cancelled). Stock does not change.</p><div class="btns"><button class="big" data-x="no">Cancel</button><button class="big bad" data-x="yes">🗑 Remove</button></div>',
+      modal('<h3>Remove ' + esc(x.ref || 'this invoice') + ' from Incoming soon?</h3><p class="hint">Do this when it has arrived (or was cancelled). Stock does not change.</p><div class="btns"><button class="big" data-x="no">Cancel</button><button class="big bad" data-x="yes"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Remove</button></div>',
         function (k) { if (k === 'yes') incSave(incList().filter(function (y) { return y.id !== x.id; }), 'Removed from Incoming soon').catch(function (e) { toast(e.business ? e.message : 'Needs a connection. Try again.', 'bad'); }); });
     }; });
     fillPhotos();
@@ -3087,7 +3174,7 @@
         '<label class="lbl" for="incFrom">From (optional)</label><input id="incFrom" value="' + esc(f.supplier) + '" placeholder="Supplier" autocomplete="off">' +
         '<label class="lbl">Expected in</label><div class="chips">' + [7, 10, 14, 20, 30].map(function (d) { return '<button type="button" class="chip' + (!f.eta && f.days === d ? ' on' : '') + '" data-incd="' + d + '">' + d + ' days</button>'; }).join('') +
         '<input type="date" id="incEta" value="' + esc(f.eta) + '" title="Or pick the date"></div><p class="hint">Arrives about <b>' + esc(etaOf()) + '</b></p>' +
-        '<label class="lbl">Invoice (photo, screenshot or PDF, up to 6 pages)</label><div class="photobtns"><button type="button" class="photobtn" id="incCam">📷 Take photo</button><button type="button" class="photobtn" id="incGal">🖼 Photo / PDF file</button></div>' +
+        '<label class="lbl">Invoice (photo, screenshot or PDF, up to 6 pages)</label><div class="photobtns"><button type="button" class="photobtn" id="incCam"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg> Take photo</button><button type="button" class="photobtn" id="incGal"><svg class="ic" aria-hidden="true"><use href="#i-photo"/></svg> Photo / PDF file</button></div>' +
         '<input type="file" id="incCamPick" accept="image/*" capture="environment" hidden><input type="file" id="incPick" accept="image/*,application/pdf" multiple hidden>' +
         '<div class="incpages">' + f.pages.map(function (pg, i) { return '<span class="incpg" style="background-image:url(' + pg[0] + ')"><button type="button" data-incrm="' + i + '" title="Remove this page">✕</button></span>'; }).join('') + '</div>' +
         '<label class="lbl" for="incNote">Note (optional)</label><textarea id="incNote" rows="2" placeholder="e.g. 200 brake pads, 50 tyres">' + esc(f.note) + '</textarea>' +
@@ -3095,8 +3182,8 @@
         f.lines.map(function (l, i) { var p = partFromText(l.t);
           return '<div class="rcvln"><input data-il="' + i + '" list="incParts" placeholder="Part name or SKU" value="' + esc(l.t) + '"><input data-iq="' + i + '" type="number" inputmode="numeric" min="1" placeholder="Qty" value="' + esc(l.q) + '">' + (f.lines.length > 1 ? '<button type="button" class="pvbtn" data-ild="' + i + '">✕</button>' : '') + '</div>' +
             (l.t && !p ? '<small style="color:var(--bad)">Pick the part from the list</small>' : ''); }).join('') +
-        '<button type="button" class="pvbtn" id="incAddLn">＋ Add a part</button>' +
-        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" id="incGo" data-x="stay">💾 Save</button></div>', null, redraw); redraw = true;
+        '<button type="button" class="pvbtn" id="incAddLn"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add a part</button>' +
+        '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" id="incGo" data-x="stay"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg> Save</button></div>', null, redraw); redraw = true;
       qsa('#modalBody [data-incd]').forEach(function (b) { b.onclick = function () { f.days = Number(b.dataset.incd); f.eta = ''; draw(); }; });
       $('incEta').onchange = function () { f.eta = isoDate(this.value); draw(); };
       $('incCam').onclick = function () { $('incCamPick').click(); };
@@ -3144,7 +3231,7 @@
           items.forEach(function (it) { photoMem[it.id] = it.data; cachePut(it.id, it.data); });
           var list = incList().concat([{ id: id, ref: f.ref.trim().slice(0, 80), supplier: f.supplier.trim().slice(0, 80), eta: etaOf(), note: f.note.trim().slice(0, 500), pages: pageIds, files: saved && saved.length ? saved : [], fileOf: saved && saved.length ? f.fileOf.map(function (v) { return v == null ? null : remap[v]; }) : [], by: cfg.user, added: today(), lines: lines }]);
           return incSave(list, 'Added to Incoming soon: expected ' + etaOf()).then(closeModal);
-        }).catch(function (e) { busy = false; go.disabled = false; go.textContent = '💾 Save'; toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
+        }).catch(function (e) { busy = false; go.disabled = false; go.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-save"/></svg> Save'; toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); });
       };
     };
     draw();
@@ -3168,7 +3255,7 @@
     $('shCartons').innerHTML = list.length ? list.map(function (c) {
       return '<div class="ctcard' + (c.st.site === 'AUH' ? ' auh' : '') + '"><div class="cth"><b class="mono">' + esc(c.loc) + '</b><span class="ctsite">' + esc(siteText(c.st)) + '</span><span class="ctdoc">' + esc(/OPENING-/.test(c.doc) ? '📋 Old stock' : c.doc) + ' · ' + c.pcs + ' pcs</span></div>' +
         '<div class="ctlines">' + c.rows.map(function (r) { var p = P[r.sku]; return '<div>' + esc(p.name) + ' <small class="mono" style="color:var(--mute)">' + esc(codeOf(p)) + '</small> · <b>' + num(r.qty) + ' pcs</b></div>'; }).join('') + '</div>' +
-        '<div class="ctbtns"><button type="button" class="pvbtn" data-ctd="' + esc(c.loc) + '">⇄ Put into a box (restock)</button><button type="button" class="pvbtn" data-ctm="' + esc(c.loc) + '">🚚 Change where it is kept</button><button type="button" class="pvbtn" data-ctl="' + esc(c.loc) + '">🏷 Sticker</button></div></div>';
+        '<div class="ctbtns"><button type="button" class="pvbtn" data-ctd="' + esc(c.loc) + '">⇄ Put into a box (restock)</button><button type="button" class="pvbtn" data-ctm="' + esc(c.loc) + '"><svg class="ic" aria-hidden="true"><use href="#i-ship"/></svg> Change where it is kept</button><button type="button" class="pvbtn" data-ctl="' + esc(c.loc) + '"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg> Sticker</button></div></div>';
     }).join('') : '<p class="hint">' + (all.length ? 'No carton matches.' : 'No cartons yet. Tap <b>＋ Receive a shipment</b> when a delivery arrives.') + '</p>';
     qsa('#shCartons [data-ctd]').forEach(function (b) { b.onclick = function () { askMoveParts(b.dataset.ctd, renderShip); }; });
     qsa('#shCartons [data-ctm]').forEach(function (b) { b.onclick = function () { askCartonSite(b.dataset.ctm); }; });
@@ -3181,7 +3268,7 @@
       return '<div class="shrow"><b>' + (/^OPENING-/.test(r.doc_no) ? '📋 Old stock registered' : esc({ PO: 'Purchase order', TO: 'Transfer order', OTHER: 'Document' }[r.doc_type] || r.doc_type) + ' ' + esc(r.doc_no)) + '</b>' + (r.supplier ? ' · from ' + esc(r.supplier) : '') +
         '<br><small>Received ' + esc(r.received_date) + (r.doc_date ? ' · order date ' + esc(r.doc_date) : '') + ' · ' + esc(r.site === 'AUH' ? 'Abu Dhabi WH' + (r.pallet ? ' pallet ' + r.pallet : '') : 'Workshop') + ' · by ' + esc(r.received_by) + '</small>' +
         '<br><small class="mono">' + esc(r.cartons) + '</small> <small>· ' + esc(r.lines) + ' lines · ' + esc(r.pcs) + ' pcs</small>' + (r.notes ? '<br><small>' + esc(r.notes) + '</small>' : '') + '</div>';
-    }).join('') : '<p class="hint">No shipments received yet.</p>';
+    }).join('') : '<p class="hint empty">No shipments received yet.</p>';
   }
   $('shSearch').addEventListener('input', renderShip);
 
@@ -3214,8 +3301,8 @@
     });
     var palTxt = function (c) { return c.st.pallet ? 'P' + c.st.pallet : 'no pallet'; };
     var html = '';
-    if (!cartons.length) html = '<p class="hint">Nothing registered in Abu Dhabi yet. Tap <b>📋 Register old stock</b> for cartons that are already there, or <b>＋ Receive into Abu Dhabi</b> for a new delivery.</p>';
-    else if (!show.length) html = '<p class="hint">Nothing matches.</p>';
+    if (!cartons.length) html = '<p class="hint empty">Nothing registered in Abu Dhabi yet. Tap <b>📋 Register old stock</b> for cartons that are already there, or <b>＋ Receive into Abu Dhabi</b> for a new delivery.</p>';
+    else if (!show.length) html = '<p class="hint empty">Nothing matches.</p>';
     else if (auhView === 'part') {
       var g = {};
       show.forEach(function (l) { (g[l.sku] = g[l.sku] || { p: l.p, qty: 0, eur: 0, pr: l.pr, at: [] }); g[l.sku].qty += l.qty; g[l.sku].eur += l.eur; g[l.sku].at.push(l); });
@@ -3249,7 +3336,7 @@
     modal('<h3 class="formtitle">📦 ' + esc(loc) + ' · ' + esc(siteText(c.st)) + '</h3><p class="hint">' + esc(/OPENING-/.test(c.doc) ? '📋 Old stock (registered)' : c.doc) + '</p>' +
       '<div class="ordlist">' + c.rows.filter(function (r) { return num(r.qty) > 0; }).map(function (r) { var p = P[r.sku];
         var pr = price(p); return '<div class="ordrow"><span class="pc-ph' + (p.photo_id ? '" data-photo="' + esc(p.photo_id) + '"' : ' none"') + '></span><span class="ot"><b>' + esc(p.name) + '</b><small class="mono">' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + ' · ' + (pr == null ? 'no price' : money(pr * num(r.qty))) + '</small></span><span class="oq">' + num(r.qty) + '<small>pcs</small></span></div>'; }).join('') + '</div>' +
-      '<div class="btns three"><button type="button" class="big" id="aucMove">⇄ Take parts out</button><button type="button" class="big" id="aucSite">🚚 Pallet / place</button><button type="button" class="big" data-x="close">Close</button></div>');
+      '<div class="btns three"><button type="button" class="big" id="aucMove">⇄ Take parts out</button><button type="button" class="big" id="aucSite"><svg class="ic" aria-hidden="true"><use href="#i-ship"/></svg> Pallet / place</button><button type="button" class="big" data-x="close">Close</button></div>');
     $('aucMove').onclick = function () { closeModal(); askMoveParts(loc, renderAuh); };
     $('aucSite').onclick = function () { closeModal(); askCartonSite(loc); };
     setTimeout(fillPhotos, 0);
@@ -3262,7 +3349,7 @@
   function askCartonSite(loc) {
     var st = siteOf(loc), site = st.site;
     var draw = function () {
-      modal('<h3 class="formtitle">🚚 Where is ' + esc(loc) + ' kept?</h3><div class="rcv"><div class="seg2"><button type="button" data-cs="WS" class="' + (site === 'WS' ? 'on' : '') + '">🔧 Workshop (set aside)</button><button type="button" data-cs="AUH" class="' + (site === 'AUH' ? 'on' : '') + '">🏭 Abu Dhabi WH</button></div>' +
+      modal('<h3 class="formtitle">🚚 Where is ' + esc(loc) + ' kept?</h3><div class="rcv"><div class="seg2"><button type="button" data-cs="WS" class="' + (site === 'WS' ? 'on' : '') + '">🔧 Workshop (set aside)</button><button type="button" data-cs="AUH" class="' + (site === 'AUH' ? 'on' : '') + '"><svg class="ic" aria-hidden="true"><use href="#i-auh"/></svg> Abu Dhabi WH</button></div>' +
         (site === 'AUH' ? '<label class="lbl" for="csPal">Pallet number</label><input id="csPal" type="number" inputmode="numeric" min="1" value="' + esc(st.pallet || '') + '">' : '') + '</div>' +
         '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="csGo">Save</button></div>');
       qsa('#modalBody [data-cs]').forEach(function (b) { b.onclick = function () { site = b.dataset.cs; draw(); }; });
@@ -3287,11 +3374,11 @@
   /** After saving a shipment: what came in, and the next step (stickers for the new cartons). */
   function receivedCard(r, title, more) {
     var codes = r.cartons || [];
-    modal('<div class="rcdone"><div class="big1">✅</div><h3 class="formtitle">' + esc(title) + '</h3><p class="rcsum"><b>' + codes.length + '</b> carton' + (codes.length === 1 ? '' : 's') + ' · <b>' + (r.pcs || 0) + '</b> pcs · counted in stock' + (more ? '<br><small>The invoice stays in Incoming soon for the rest.</small>' : '') + '</p>' +
+    modal('<div class="rcdone"><div class="big1">' + TICK + '</div><h3 class="formtitle">' + esc(title) + '</h3><p class="rcsum"><b>' + codes.length + '</b> carton' + (codes.length === 1 ? '' : 's') + ' · <b>' + (r.pcs || 0) + '</b> pcs · counted in stock' + (more ? '<br><small>The invoice stays in Incoming soon for the rest.</small>' : '') + '</p>' +
       '<div class="ordlist">' + codes.map(function (k) { var c = cartonsNow().filter(function (x) { return x.loc === k; })[0];
         return '<div class="ordrow"><span class="ot"><b class="mono">' + esc(k) + '</b><small>' + (c ? esc(c.rows.map(function (x) { return P[x.sku].name + ' (' + num(x.qty) + ')'; }).join(', ')) : '') + '</small></span></div>'; }).join('') + '</div>' +
       '<p class="hint">Next: put a sticker on each carton.</p></div>' +
-      '<div class="btns"><button type="button" class="big" data-x="close">Done</button><button type="button" class="big go" data-x="stay" id="rcStk">🏷 Print stickers</button></div>');
+      '<div class="btns"><button type="button" class="big" data-x="close">Done</button><button type="button" class="big go" data-x="stay" id="rcStk"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg> Print stickers</button></div>');
     $('rcStk').onclick = function () {
       closeModal(); showTab('labels'); var sg = document.querySelector('#labelSeg [data-lb=CARTON]'); if (sg) sg.click();
       codes.forEach(function (k) { lbSel[k] = true; }); renderLabels(); window.scrollTo(0, 0);
@@ -3320,7 +3407,7 @@
         '<label class="lbl" for="rcNo">' + (f.doc_type === 'TO' ? 'Transfer order #' : f.doc_type === 'PO' ? 'Purchase order #' : 'Document #') + '</label><input id="rcNo" type="text" class="mono" autocapitalize="characters" value="' + esc(f.doc_no) + '" placeholder="e.g. ' + (f.doc_type === 'TO' ? 'TO-12345' : 'PO-12345') + '">' +
         '<div class="two"><div><label class="lbl" for="rcDate">Order date</label><input id="rcDate" type="date" value="' + esc(f.doc_date) + '"></div><div><label class="lbl" for="rcRecv">Date received</label><input id="rcRecv" type="date" value="' + esc(f.received_date) + '"></div></div>' +
         '<label class="lbl" for="rcFrom">From (supplier or warehouse)</label><input id="rcFrom" type="text" value="' + esc(f.supplier) + '" placeholder="e.g. Ninebot, Dubai WH">') +
-        '<label class="lbl">Kept where?</label><div class="seg2"><button type="button" data-rs2="WS" class="' + (f.site === 'WS' ? 'on' : '') + '">🔧 Workshop (set aside)</button><button type="button" data-rs2="AUH" class="' + (f.site === 'AUH' ? 'on' : '') + '">🏭 Abu Dhabi WH</button></div>' +
+        '<label class="lbl">Kept where?</label><div class="seg2"><button type="button" data-rs2="WS" class="' + (f.site === 'WS' ? 'on' : '') + '">🔧 Workshop (set aside)</button><button type="button" data-rs2="AUH" class="' + (f.site === 'AUH' ? 'on' : '') + '"><svg class="ic" aria-hidden="true"><use href="#i-auh"/></svg> Abu Dhabi WH</button></div>' +
         (f.site === 'AUH' ? '<label class="lbl" for="rcPal">Pallet number</label><input id="rcPal" type="number" inputmode="numeric" min="1" value="' + esc(f.pallet) + '">' : '') +
         '<datalist id="rcParts">' + opts + '</datalist>' +
         f.cartons.map(function (c, ci) {
@@ -3328,12 +3415,12 @@
             c.lines.map(function (l, li) { var p = partFromText(l.t);
               return '<div class="rcvln"><input data-lp="' + ci + ':' + li + '" list="rcParts" placeholder="Part name or SKU" value="' + esc(l.t) + '"><input data-lq="' + ci + ':' + li + '" type="number" inputmode="numeric" min="1" placeholder="Qty" value="' + esc(l.q) + '">' + (c.lines.length > 1 ? '<button type="button" class="pvbtn" data-rdl="' + ci + ':' + li + '">✕</button>' : '') + '</div>' +
                 (l.t && !p ? '<small style="color:var(--bad)">Pick the part from the list</small>' : ''); }).join('') +
-            '<button type="button" class="pvbtn" data-ral="' + ci + '">＋ Add a part to this carton</button></div>';
+            '<button type="button" class="pvbtn" data-ral="' + ci + '"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add a part to this carton</button></div>';
         }).join('') +
-        '<button type="button" class="pvbtn" id="rcAddCt">＋ Add another carton</button>' +
+        '<button type="button" class="pvbtn" id="rcAddCt"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add another carton</button>' +
         '<label class="lbl" for="rcNotes">Notes</label><input id="rcNotes" type="text" value="' + esc(f.notes) + '" placeholder="e.g. 2 cartons damaged">' +
         '<p class="hint">Write each carton code (CT-…) on its carton with a marker. Later, use <b>⇄ Put into a box</b> to restock from it.</p></div>' +
-        (onSaved ? '<div class="btns three"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big" data-x="stay" id="rcPart">💾 Save, more coming</button><button type="button" class="big ok" data-x="stay" id="rcGo">✅ Save, all received</button></div>' :
+        (onSaved ? '<div class="btns three"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big" data-x="stay" id="rcPart"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg> Save, more coming</button><button type="button" class="big ok" data-x="stay" id="rcGo"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> Save, all received</button></div>' :
         '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="rcGo">Save shipment</button></div>'), null, redraw); redraw = true;
       qsa('#modalBody [data-rt]').forEach(function (b) { b.onclick = function () { keep(); f.doc_type = b.dataset.rt; draw(); }; });
       qsa('#modalBody [data-rs2]').forEach(function (b) { b.onclick = function () { keep(); f.site = b.dataset.rs2; draw(); }; });
@@ -3469,13 +3556,13 @@
         '<div><div class="code">' + esc(b.loc) + (stkRound() && !stkScanned(b.loc) ? ' <span class="nostk" title="Not scanned in the sticker check yet">NOT SCANNED</span>' : hasSticker(b.loc) ? '' : ' <span class="nostk" title="This box has no sticker: print its label">NO STICKER</span>') + (function () { var pl = placeOf(b.loc), r = pl && rackOn(bm, pl.rack); return r ? ' <span class="rkbadge" title="Rack ' + esc(rackNo(r)) + ', shelf ' + pl.shelf + ', box ' + pl.slot + '">' + esc(rackNo(r)) + '</span>' : ' <span class="rkbadge none">no rack</span>'; })() + '</div><div class="meta">' + (b.type === 'TOTE' ? KIND.TOTE.name : boxKindName(b.loc)) + ' · ' + esc(MODEL_TAG[b.model] || b.model) + (b.rows.length > 1 ? ' · mixed, ' + b.rows.length + ' parts' : '') + '</div></div>' +
         '<div class="tot">' + b.total + '<small>pieces</small></div></div>' +
         '<div class="bplace"><span>📍 ' + (placeOf(b.loc) ? esc(placeText(placeOf(b.loc))) : '<i>Place on the map not set</i>') + '</span><button type="button" class="pvbtn" data-place="' + esc(b.loc) + '">' + (placeOf(b.loc) ? 'Change' : 'Set place') + '</button>' +
-        (placeOf(b.loc) ? '<button type="button" class="pvbtn" data-way="' + esc(b.loc) + '">🧭 Way</button>' : '') + '</div>' + miniRack(b.loc) + '<div class="rows">' +
+        (placeOf(b.loc) ? '<button type="button" class="pvbtn" data-way="' + esc(b.loc) + '"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg> Way</button>' : '') + '</div>' + miniRack(b.loc) + '<div class="rows">' +
         b.rows.map(function (l) {
           var p = P[l.sku], n = num(l.qty);
           return '<button type="button" class="brow" data-sku="' + esc(l.sku) + '" data-loc="' + esc(b.loc) + '"><span class="nm"><b>' + esc(p.name) + '</b><small>' + esc(codeOf(p)) + '</small></span>' +
             '<span class="q' + (n <= 0 ? ' zero' : '') + '">' + n + '<small>pcs</small></span></button>';
         }).join('') + '</div></div>';
-    }).join('') : '<p class="hint">No boxes match.' + (empties ? '' : ' Empty boxes are hidden; tick "Show empty boxes" to see them.') + '</p>';
+    }).join('') : '<p class="hint empty">No boxes match.' + (empties ? '' : ' Empty boxes are hidden; tick "Show empty boxes" to see them.') + '</p>';
     $('boxMore').style.display = boxes.length > show.length ? '' : 'none';
     $('boxMore').textContent = 'Show more boxes (' + (boxes.length - show.length) + ' more)';
     qsa('#boxList .brow').forEach(function (b) { b.onclick = function () { openPart(b.dataset.sku, b.dataset.loc); }; });
@@ -3974,7 +4061,7 @@
     $('mapEditBtns').style.display = isSup() && !mapEd ? '' : 'none';
     if (mapEd) { $('mapDraftNote').innerHTML = ''; $('mapFind').style.display = 'none'; $('mapSteps').innerHTML = ''; $('rackCard').style.display = 'none'; $('mapCap').textContent = 'Workshop (top view) · editing'; return drawEditor(); }
     var dft = isSup() && mapDraft();
-    $('mapDraftNote').innerHTML = dft ? '<div class="draftnote">📝 You have a <b>draft</b> of the map that is not live yet (saved ' + esc(dft.at) + (dft.by ? ' by ' + esc(dft.by) : '') + '). <button type="button" class="pvbtn" id="draftOpen">✏ Continue editing</button></div>' : '';
+    $('mapDraftNote').innerHTML = dft ? '<div class="draftnote">📝 You have a <b>draft</b> of the map that is not live yet (saved ' + esc(dft.at) + (dft.by ? ' by ' + esc(dft.by) : '') + '). <button type="button" class="pvbtn" id="draftOpen"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg> Continue editing</button></div>' : '';
     if ($('draftOpen')) $('draftOpen').onclick = function () { $('mapEditOpen').onclick(); };
     $('mapFind').style.display = ''; $('mapEdit').style.display = 'none'; $('mapCap').textContent = 'Workshop (top view)'; $('tab-map').classList.remove('editing'); $('layersCard').style.display = 'none';
     if (!m.racks.length) {
@@ -4008,13 +4095,13 @@
     if (chosen && !placed(chosen)) {   // the chosen box has no place yet
       $('mapTop').innerHTML = topSvg(m); $('rackCard').style.display = 'none';
       $('mapSteps').innerHTML = '<div class="steps"><b>' + esc(p.name) + '</b> <span class="mono">' + esc(codeOf(p)) + '</span>' + picker +
-        '<div class="warn">Box <b class="mono">' + esc(chosen.loc) + '</b> (' + num(chosen.qty) + ' pcs) has no place on the map yet. ' + (isSup() ? '<button type="button" class="pvbtn" id="wayPlace">📍 Set place of ' + esc(chosen.loc) + '</button>' : 'Ask a supervisor to set it (Boxes → Set place).') + '</div></div>';
+        '<div class="warn">Box <b class="mono">' + esc(chosen.loc) + '</b> (' + num(chosen.qty) + ' pcs) has no place on the map yet. ' + (isSup() ? '<button type="button" class="pvbtn" id="wayPlace"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg> Set place of ' + esc(chosen.loc) + '</button>' : 'Ask a supervisor to set it (Boxes → Set place).') + '</div></div>';
       if ($('wayPlace')) $('wayPlace').onclick = function () { askPlace(chosen.loc, renderMap); };
       bindPicker(); return;
     }
     if (!l) {
       $('mapTop').innerHTML = topSvg(m); $('rackCard').style.display = 'none';
-      $('mapSteps').innerHTML = '<div class="warn"><b>' + esc(p.name) + '</b>: ' + (boxes.length ? 'it is in ' + esc(boxes.map(function (x) { return x.loc + ' (' + num(x.qty) + ')'; }).join(', ')) + ', but the place of ' + (boxes.length > 1 ? 'these boxes' : 'that box') + ' on the map is not set yet. ' + (isSup() ? '<button type="button" class="pvbtn" id="wayPlace">📍 Set place of ' + esc(boxes[0].loc) + '</button>' : 'Ask a supervisor to set it (Boxes → Set place).') : 'none in stock right now.') + '</div>';
+      $('mapSteps').innerHTML = '<div class="warn"><b>' + esc(p.name) + '</b>: ' + (boxes.length ? 'it is in ' + esc(boxes.map(function (x) { return x.loc + ' (' + num(x.qty) + ')'; }).join(', ')) + ', but the place of ' + (boxes.length > 1 ? 'these boxes' : 'that box') + ' on the map is not set yet. ' + (isSup() ? '<button type="button" class="pvbtn" id="wayPlace"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg> Set place of ' + esc(boxes[0].loc) + '</button>' : 'Ask a supervisor to set it (Boxes → Set place).') : 'none in stock right now.') + '</div>';
       if ($('wayPlace')) $('wayPlace').onclick = function () { askPlace(boxes[0].loc, renderMap); };
       return;
     }
@@ -4031,7 +4118,7 @@
       '<li>Take <b>' + esc(p.name) + '</b> (' + num(l.qty) + ' in that box). Then use <b>− Take out</b> in the app.</li></ol>' +
       '<div class="btns"><button type="button" class="big" id="wayAgain">▶ Walk again</button><button type="button" class="big go" id="wayOpen">Open the part</button></div>' +
       '<button type="button" class="big walk3d" id="way3d">🎥 Walk there in 3D</button>' +
-      '<p class="hint" style="text-align:center">Box moved? <button type="button" class="pvbtn" id="wayMove">📍 Change place of ' + esc(l.loc) + '</button></p></div>';
+      '<p class="hint" style="text-align:center">Box moved? <button type="button" class="pvbtn" id="wayMove"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg> Change place of ' + esc(l.loc) + '</button></p></div>';
     bindPicker();
     $('wayAgain').onclick = function () { animateWalk(path); };
     $('wayOpen').onclick = function () { openPart(p.sku, l.loc); };
@@ -4057,7 +4144,7 @@
     var hits = matchParts(v).filter(function (p) { return stockOf(p.sku).total > 0; }).slice(0, 8);
     $('mapHits').innerHTML = hits.length ? hits.map(function (p) {
       return '<button type="button" class="ordrow" data-way="' + esc(p.sku) + '"><span class="pc-ph' + (p.photo_id ? '" data-photo="' + esc(p.photo_id) + '"' : ' none"') + '></span><span class="ot"><b>' + esc(p.name) + '</b><small class="mono">' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + ' · ' + stockOf(p.sku).total + ' in stock' + (function (n) { return n > 1 ? ' · in ' + n + ' boxes' : ''; })((BY[p.sku] || []).filter(function (l) { return num(l.qty) > 0; }).length) + '</small></span><span class="oq">🧭</span></button>';
-    }).join('') : '<p class="hint">No part in stock matches. Try another word.</p>';
+    }).join('') : '<p class="hint empty">No part in stock matches. Try another word.</p>';
     qsa('#mapHits [data-way]').forEach(function (b) { b.onclick = function () { showWay(b.dataset.way); renderMap(); }; });
     setTimeout(fillPhotos, 0);
   });
@@ -4181,7 +4268,7 @@
     var e = mapEd;
     if (e.multi && e.multi.length > 1) {
       return '<div class="mapfloat">' + '<button type="button" data-fu="-1" title="Undo (Ctrl+Z)"' + (mapEd.hi > 0 ? '' : ' disabled') + '>↶</button><button type="button" data-fu="1" title="Redo (Ctrl+Y)"' + (mapEd.hist && mapEd.hi < mapEd.hist.length - 1 ? '' : ' disabled') + '>↷</button>' + '<b>' + e.multi.length + ' selected</b>' +
-        '<button type="button" data-fm="copy" title="Copy them all (Ctrl+C, Ctrl+V)">⧉ Copy</button><button type="button" data-fm="del" title="Remove them all (Delete)">🗑</button>' +
+        '<button type="button" data-fm="copy" title="Copy them all (Ctrl+C, Ctrl+V)">⧉ Copy</button><button type="button" data-fm="del" title="Remove them all (Delete)"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> </button>' +
         '<span class="fsep">Line up</span><button type="button" data-fm="left" title="Line up left edges">⇤</button><button type="button" data-fm="centre" title="Line up centres (across)">↔</button><button type="button" data-fm="right" title="Line up right edges">⇥</button>' +
         '<button type="button" data-fm="top" title="Line up top edges">⤒</button><button type="button" data-fm="middle" title="Line up middles (up and down)">↕</button><button type="button" data-fm="bottom" title="Line up bottom edges">⤓</button>' +
         '<span class="fsep">Even gaps</span><button type="button" data-fm="evenx" title="Same gap between them, left to right">⟷</button><button type="button" data-fm="eveny" title="Same gap between them, top to bottom">⇅</button>' +
@@ -4194,7 +4281,7 @@
       '<button type="button" data-fl="rot-15" title="Turn left 15°">↺ 15°</button><button type="button" data-fl="rot15" title="Turn right 15°">↻ 15°</button>' +
       '<button type="button" data-fl="rot-90" title="Turn left 90°">↺ 90°</button><button type="button" data-fl="rot90" title="Turn right 90°">↻ 90°</button>' +
       (kind !== 'door' ? '<button type="button" data-fl="shorter" title="Shorter">− len</button><button type="button" data-fl="longer" title="Longer">+ len</button>' +
-        '<button type="button" data-fl="copy" title="Copy (Ctrl+C, Ctrl+V)">⧉ Copy</button><button type="button" data-fl="del" title="Remove (Delete)">🗑</button>' : '') +
+        '<button type="button" data-fl="copy" title="Copy (Ctrl+C, Ctrl+V)">⧉ Copy</button><button type="button" data-fl="del" title="Remove (Delete)"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> </button>' : '') +
       '<button type="button" data-fl="snap" class="' + (e.snap !== false ? 'on' : '') + '" title="Snap to the floor squares">🧲 Snap ' + (e.snap !== false ? 'on' : 'off') + '</button>' +
       '<button type="button" data-fl="done" title="Done (Esc)">✓</button></div>';
   }
@@ -4462,11 +4549,11 @@
         (kind !== 'door' ? num2('Length', it.w, .05, 'm') + num2('Depth ', it.d, .05, 'm') : num2('Length', it.w, .05, 'm')) +
         num2('Angle', it.a || 0, 5, '°') + '<button type="button" data-rot="-90">↺ 90°</button><button type="button" data-rot="90">↻ 90°</button>' +
         (kind === 'rack' ? shelvesEditor(it) : '') +
-        (kind !== 'door' ? '<button type="button" data-act="dup">⧉ Copy</button><button type="button" data-act="del">🗑 Remove</button>' : '') +
+        (kind !== 'door' ? '<button type="button" data-act="dup">⧉ Copy</button><button type="button" data-act="del"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Remove</button>' : '') +
         '<button type="button" data-act="done">✓ Done</button></div>' : '<p class="hint">' + (many ? e.multi.length + ' objects selected. Use the bar on the map to copy, remove, line up or space them evenly; drag one to move them all.' : 'Tap something on the map to change it. Shift+click or drag a box on the floor to select several; Ctrl+A selects everything.') + '</p>') +
       '<div class="draftbar">' + (mapDraft() ? '📝 <b>Draft</b> saved ' + esc(mapDraft().at) + (mapDraft().by ? ' by ' + esc(mapDraft().by) : '') + '. Mechanics still see the live map.' : '📝 Not saved yet. <b>Save draft</b> keeps your work without changing what mechanics see.') + '</div>' +
-      '<div class="btns three"><button type="button" class="big" id="mapEdCancel">Close</button><button type="button" class="big ok" id="mapEdSave">💾 Save draft</button><button type="button" class="big go" id="mapEdDeploy">🚀 Deploy to live</button></div>' +
-      (mapDraft() ? '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="mapEdDiscard">🗑 Discard the draft (go back to the live map)</button></p>' : '');
+      '<div class="btns three"><button type="button" class="big" id="mapEdCancel">Close</button><button type="button" class="big ok" id="mapEdSave"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg> Save draft</button><button type="button" class="big go" id="mapEdDeploy">🚀 Deploy to live</button></div>' +
+      (mapDraft() ? '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="mapEdDiscard"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Discard the draft (go back to the live map)</button></p>' : '');
 
     var pt = function (ev) { var q = svg.createSVGPoint(); q.x = ev.clientX; q.y = ev.clientY; var r = q.matrixTransform(svg.getScreenCTM().inverse()); return [r.x / MS, r.y / MS]; };
     var keepIn = function (o) { o.x = Math.max(0, Math.min(m.W, o.x)); o.y = Math.max(0, Math.min(m.H, o.y)); };
@@ -4845,8 +4932,8 @@
     modal(partCard(p, null, { extra: info +
       '<h4 style="margin:14px 0 6px">Locations</h4>' + (locs.length ? locs.map(function (l) {
         return '<div class="item" style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid #eee"><b class="mono" style="flex:1">' + esc(l.loc) + '</b><span>' + (l.type === 'TOTE' ? 'Tote' : 'Bin') + '</span><b>' + num(l.qty) + '</b><span class="hint">' + (l.type === 'BIN' ? 'min ' + num(l.min) : esc(l.sealed_date)) + ' · counted ' + esc(l.last_count || 'never') + '</span></div>';
-      }).join('') : '<p class="hint">No bin yet. Add one in Setup.</p>') +
-      '<h4 style="margin:14px 0 6px">Recent movements</h4><div id="histBox" class="hint">Loading…</div>' }) +
+      }).join('') : '<p class="hint empty">No bin yet. Add one in Setup.</p>') +
+      '<h4 style="margin:14px 0 6px">Recent movements</h4><div id="histBox">' + skelRows(4) + '</div>' }) +
       '<div class="btns"><button class="big" data-x="close">Close</button></div>');
     api('history', { sku: sku, limit: 30 }).then(function (r) {
       var box = $('histBox'); if (!box) return;
@@ -5041,7 +5128,7 @@
       return '<div class="item"><span class="swatch sw-' + esc(p.model) + '"></span><div class="grow"><div class="t1"><span class="mono">' + esc(c.loc) + '</span> · ' + esc(p.name) + '</div>' +
         '<div class="t2">' + (flag ? esc(c.counter) + '. Count the bin and enter the real number.' : 'System ' + esc(c.expected) + ' · counted ' + esc(c.counted) + ' · difference <b>' + (num(c.variance) > 0 ? '+' : '') + esc(c.variance) + '</b> · by ' + esc(c.counter) + ' · ' + esc(String(c.ts).slice(0, 10))) + '</div></div>' +
         (isSup() ? '<button class="ok" data-acc="' + esc(c.id) + '">' + (flag ? 'Enter count' : 'Accept') + '</button><button class="no" data-rej="' + esc(c.id) + '">Recount</button>' : '<span class="pill wait">Supervisor</span>') + '</div>';
-    }).join('') + (isSup() ? '' : '<p class="hint">A supervisor accepts or rejects these.</p>') : '<p class="hint">No differences waiting.</p>';
+    }).join('') + (isSup() ? '' : '<p class="hint">A supervisor accepts or rejects these.</p>') : '<p class="hint empty">No differences waiting.</p>';
     qsa('[data-acc]').forEach(function (b) { b.onclick = function () { resolveCount(b.dataset.acc, true); }; });
     qsa('[data-rej]').forEach(function (b) { b.onclick = function () { resolveCount(b.dataset.rej, false); }; });
   }
@@ -5155,9 +5242,9 @@
     modal('<h3 class="formtitle">Rack sign ' + esc(rackNoOf(loc)) + '</h3><div class="pvwrap one"><div class="pvone" style="width:155mm;height:51mm">' + rackSign(r) + '</div></div>' +
       '<p class="hint">155 × 51 mm, 5 per A4 sheet with 5 mm cutting space, shown bigger. Change the model (colour) in the list.</p>' +
       '<label class="lbl">How many stickers of ' + esc(rackNoOf(loc)) + '?</label><div class="stepper"><button type="button" data-step="-1">−</button><input id="prCopies" type="number" inputmode="numeric" min="1" max="50" value="' + rackCopies(loc) + '"><button type="button" data-step="1">+</button></div>' +
-      '<div class="btns"><button type="button" class="big" data-x="close">Close</button><button type="button" class="big go" data-x="stay" id="prPrint">🖨 Print</button></div>');
+      '<div class="btns"><button type="button" class="big" data-x="close">Close</button><button type="button" class="big go" data-x="stay" id="prPrint"><svg class="ic" aria-hidden="true"><use href="#i-labels"/></svg> Print</button></div>');
     var prN = function () { return Math.max(1, Math.min(50, Math.round(num($('prCopies').value)) || 1)); };
-    var prUpd = function () { $('prPrint').textContent = '🖨 Print ' + prN() + ' sticker' + (prN() > 1 ? 's' : ''); };
+    var prUpd = function () { $('prPrint').innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-labels"/></svg> Print ' + prN() + ' sticker' + (prN() > 1 ? 's' : ''); };
     $('prCopies').addEventListener('input', prUpd); qsa('#modalBody .stepper button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(prUpd, 0); }); }); prUpd();
     $('prPrint').onclick = function () { lbCopies[loc] = prN(); save('inv.rackCopies', lbCopies); closeModal(); lbSel = {}; lbSel[loc] = true; $('labelPrint').onclick(); };
     var wrap = document.querySelector('#modalBody .pvwrap'), box = document.querySelector('#modalBody .pvone');
@@ -5270,8 +5357,8 @@
         var p = r.part;
         return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(p.sku) + '"' + (lbSel[p.sku] ? ' checked' : '') + '><span class="pbarp">' + code128Svg(codeOf(p)) + '</span>' +
           '<span class="swatch sw-' + esc(p.model) + '" style="height:22px"></span><div class="grow"><div class="t1">' + esc(p.name) + '</div><div class="t2">SKU ' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + ' · ' + stockOf(p.sku).total + ' in stock</div></div>' +
-          '<button type="button" class="pvbtn" data-pp="' + esc(p.sku) + '">👁 Preview</button></label>';
-      }).join('') : '<p class="hint">No parts match.</p>') + (pool.length > show.length ? '<p class="hint">Showing 300 of ' + pool.length + '. Search to narrow down, or "Select all shown" and print in batches.</p>' : '');
+          '<button type="button" class="pvbtn" data-pp="' + esc(p.sku) + '"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg> Preview</button></label>';
+      }).join('') : '<p class="hint empty">No parts match.</p>') + (pool.length > show.length ? '<p class="hint">Showing 300 of ' + pool.length + '. Search to narrow down, or "Select all shown" and print in batches.</p>' : '');
       qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected labels (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
       qsa('#labelList [data-pp]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); previewPart(b.dataset.pp); }; });
       $('labelPrint').textContent = 'Print selected labels (' + n + ')';
@@ -5282,7 +5369,7 @@
         return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(c.loc) + '"' + (lbSel[c.loc] ? ' checked' : '') + '><span class="lqrp" data-qr="' + esc(c.loc) + '"></span><div class="grow"><div class="t1"><span class="mono">' + esc(c.loc) + '</span> · ' + esc(siteText(c.st)) + '</div><div class="t2">' + esc(cartonDoc(c)) + ' · ' + c.pcs + ' pcs · ' + esc(c.rows.map(function (r) { return P[r.sku].name + ' (' + num(r.qty) + ')'; }).join(', ')) + '</div><div class="t2" data-pkn="' + esc(c.loc) + '">' + packTxt(c) + '</div>' +
           (c.rows.some(function (r) { return !r.label_printed; }) ? '<span class="pill err">Not printed yet</span>' : '<span class="pill done">Printed ' + esc(c.rows[0].label_printed) + ' · reprint any time</span>') + '</div>' +
           '<label class="rkcp" title="Packed in small boxes? Pieces in each box: one sticker per box">pcs per box <input type="number" min="1" inputmode="numeric" data-pk="' + esc(c.loc) + '" value="' + esc(packOf(c.loc) || '') + '" placeholder="-"></label></label>';
-      }).join('') : '<p class="hint">No cartons with parts. They appear here after <b>＋ Receive a shipment</b> in the Shipments tab.</p>';
+      }).join('') : '<p class="hint empty">No cartons with parts. They appear here after <b>＋ Receive a shipment</b> in the Shipments tab.</p>';
       qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected labels (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
       $('labelPrint').textContent = 'Print selected labels (' + n + ')';
       qsa('#labelList [data-pk]').forEach(function (inp) {
@@ -5298,7 +5385,7 @@
     if (lbMode === 'RACK') {
       $('labelList').innerHTML = pool.map(function (r) {
         var n = snap.locations.filter(function (l) { return normLoc_(l.loc).indexOf(r.loc + '-') === 0; }).length;
-        return '<label class="item rk-' + (mkParts(rackModel[r.loc])[0] || 'none') + '"><input type="checkbox" style="width:auto" data-lb="' + r.loc + '"' + (lbSel[r.loc] ? ' checked' : '') + '><div class="grow"><div class="t1"><span class="rsno">Rack ' + esc(r.no || rackNoOf(r.loc)) + '</span></div><div class="t2">' + (function () { var bx = Object.keys(rackOcc(r.loc)).length; return bx + ' box' + (bx === 1 ? '' : 'es') + ' on this rack'; })() + '</div></div><label class="rkcp" title="How many stickers of this rack">× <input type="number" min="1" max="50" inputmode="numeric" data-cp="' + r.loc + '" value="' + rackCopies(r.loc) + '"></label><select class="rksel" data-rm="' + r.loc + '">' + RACK_MODELS.map(function (x) { return '<option value="' + x[0] + '"' + ((rackModel[r.loc] || '') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select><button type="button" class="pvbtn" data-pr="' + r.loc + '">👁 Preview</button></label>';
+        return '<label class="item rk-' + (mkParts(rackModel[r.loc])[0] || 'none') + '"><input type="checkbox" style="width:auto" data-lb="' + r.loc + '"' + (lbSel[r.loc] ? ' checked' : '') + '><div class="grow"><div class="t1"><span class="rsno">Rack ' + esc(r.no || rackNoOf(r.loc)) + '</span></div><div class="t2">' + (function () { var bx = Object.keys(rackOcc(r.loc)).length; return bx + ' box' + (bx === 1 ? '' : 'es') + ' on this rack'; })() + '</div></div><label class="rkcp" title="How many stickers of this rack">× <input type="number" min="1" max="50" inputmode="numeric" data-cp="' + r.loc + '" value="' + rackCopies(r.loc) + '"></label><select class="rksel" data-rm="' + r.loc + '">' + RACK_MODELS.map(function (x) { return '<option value="' + x[0] + '"' + ((rackModel[r.loc] || '') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select><button type="button" class="pvbtn" data-pr="' + r.loc + '"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg> Preview</button></label>';
       }).join('');
       qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected signs (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
       qsa('#labelList [data-pr]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); previewRack(b.dataset.pr); }; });
@@ -5328,15 +5415,15 @@
     $('labelList').innerHTML = pool.length ? pool.map(function (b, i) {
       return grpHead(b, i) + (function () {
       if (b.empty) return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(b.loc) + '"' + (lbSel[b.loc] ? ' checked' : '') + '><span class="lqrp" data-qr="' + esc(b.loc) + '"></span><span class="swatch sw-' + esc(b.model) + '" style="height:22px"></span><div class="grow"><div class="t1"><span class="mono">' + esc(b.loc) + '</span> · <i>empty now</i></div><div class="t2">Label kept, reprint any time · qty 0</div></div>' +
-        '<button type="button" class="pvbtn" data-pv="' + esc(b.loc) + '">👁 Preview</button><button type="button" class="pvbtn" data-wh="' + esc(b.loc) + '">📍 Where</button>' + (b.printed ? '<span class="pill done">Printed ' + esc(b.printed) + '</span>' : '<span class="pill err">Not printed yet</span>') + '</label>';
+        '<button type="button" class="pvbtn" data-pv="' + esc(b.loc) + '"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg> Preview</button><button type="button" class="pvbtn" data-wh="' + esc(b.loc) + '"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg> Where</button>' + (b.printed ? '<span class="pill done">Printed ' + esc(b.printed) + '</span>' : '<span class="pill err">Not printed yet</span>') + '</label>';
       var p = P[b.rows[0].sku], mixed = b.rows.length > 1;
       return '<label class="item"><input type="checkbox" style="width:auto" data-lb="' + esc(b.loc) + '"' + (lbSel[b.loc] ? ' checked' : '') + '><span class="lqrp" data-qr="' + esc(b.loc) + '" title="Tap to see the QR code big"></span><span class="swatch sw-' + esc(p.model) + '" style="height:22px"></span><div class="grow"><div class="t1"><span class="mono">' + esc(b.loc) + '</span> · ' +
         (mixed ? 'Mixed box · ' + b.rows.length + ' parts' : esc(p.name)) + '</div><div class="t2">' +
         (mixed ? esc(b.rows.map(function (l) { return P[l.sku].name + ' (' + num(l.qty) + ')'; }).join(', ')) : 'SKU ' + esc(codeOf(p)) + (b.type === 'TOTE' ? ' · qty ' + num(b.rows[0].qty) : '')) + '</div></div>' +
-        '<button type="button" class="pvbtn" data-pv="' + esc(b.loc) + '">👁 Preview</button><button type="button" class="pvbtn" data-wh="' + esc(b.loc) + '">📍 Where</button>' +
+        '<button type="button" class="pvbtn" data-pv="' + esc(b.loc) + '"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg> Preview</button><button type="button" class="pvbtn" data-wh="' + esc(b.loc) + '"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg> Where</button>' +
         (b.rows.some(function (r) { return !r.label_printed; }) ? '<span class="pill err">Not printed yet</span>' : '<span class="pill done">Printed ' + esc(b.rows[0].label_printed) + ' · reprint</span>') + '</label>';
       })();
-    }).join('') : lbMode === 'RKBOX' ? '<p class="hint">No boxes on this rack yet.</p>' : '<p class="hint">' + ($('labelNew').checked ? 'All ' + (lbMode === 'BIN' ? 'blue bin' : 'white box') + ' labels are printed. Untick "Only labels not printed yet" to print one again.' : 'No ' + (lbMode === 'BIN' ? 'blue bins' : 'white boxes') + ' set up yet. They appear here after Add stock.') + '</p>';
+    }).join('') : lbMode === 'RKBOX' ? '<p class="hint empty">No boxes on this rack yet.</p>' : '<p class="hint">' + ($('labelNew').checked ? 'All ' + (lbMode === 'BIN' ? 'blue bin' : 'white box') + ' labels are printed. Untick "Only labels not printed yet" to print one again.' : 'No ' + (lbMode === 'BIN' ? 'blue bins' : 'white boxes') + ' set up yet. They appear here after Add stock.') + '</p>';
     qsa('[data-lb]', $('labelList')).forEach(function (c) { c.onchange = function () { lbSel[c.dataset.lb] = c.checked; $('labelPrint').textContent = 'Print selected labels (' + Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length + ')'; }; });
     $('labelPrint').textContent = 'Print selected labels (' + n + ')';
     qsa('#labelList [data-lbg], #labelList [data-lbg0]').forEach(function (bt) { bt.onclick = function (e) {
@@ -5557,7 +5644,7 @@
     var n = Object.keys(dragDraft).length, bar = $('dragBar');
     if (!n) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement('div'); bar.id = 'dragBar'; document.body.appendChild(bar); }
-    bar.innerHTML = '<span>✋ <b>' + n + '</b> box' + (n === 1 ? '' : 'es') + ' moved · <b>not saved yet</b></span><button type="button" id="dgUndo">↶ Undo</button><button type="button" id="dgSave">💾 Save</button>';
+    bar.innerHTML = '<span>✋ <b>' + n + '</b> box' + (n === 1 ? '' : 'es') + ' moved · <b>not saved yet</b></span><button type="button" id="dgUndo">↶ Undo</button><button type="button" id="dgSave"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg> Save</button>';
     $('dgUndo').onclick = function () { dragDraft = {}; dragBar(); toast('Moves undone. Nothing was saved.', 'good'); renderAll(); if (dragRedraw && !$('modal').classList.contains('hidden')) dragRedraw(); };
     $('dgSave').onclick = function () {
       Object.keys(dragDraft).forEach(function (box) {
@@ -5573,7 +5660,8 @@
   var dragRedraw = null;
   function doneBanner(title, sub) {   // a big message in the middle of the screen, gone after 3.5 s or a tap
     var b = $('doneBanner'); if (b) b.remove();
-    b = document.createElement('div'); b.id = 'doneBanner'; b.innerHTML = '<b>' + esc(title) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '');
+    b = document.createElement('div'); b.id = 'doneBanner'; var ok = /^✅\s*/.test(title);
+    b.innerHTML = (ok ? TICK : '') + '<b>' + esc(title.replace(/^✅\s*/, '')) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '');
     document.body.appendChild(b); b.onclick = function () { b.remove(); };
     setTimeout(function () { if (b.parentNode) b.remove(); }, 3500);
   }   // redraws the open window after Undo / Save
@@ -5645,7 +5733,7 @@
     var n = rkPick.spots.length, nb = n ? pickedBoxes().length : 0, bar = $('selBar');
     if (!n) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement('div'); bar.id = 'selBar'; document.body.appendChild(bar); }
-    bar.innerHTML = '<span>☑ <b>' + n + '</b> place' + (n === 1 ? '' : 's') + ' picked on rack ' + esc(rackNoOf(rkPick.rack)) + (nb !== n ? ' (' + nb + ' with a box)' : '') + '</span><button type="button" id="spMove">⇄ Move / exchange</button>' + (isSup() && nb ? '<button type="button" id="spDel">🗑 Delete ' + nb + '</button>' : '') + '<button type="button" id="spClr">✕</button>';
+    bar.innerHTML = '<span>☑ <b>' + n + '</b> place' + (n === 1 ? '' : 's') + ' picked on rack ' + esc(rackNoOf(rkPick.rack)) + (nb !== n ? ' (' + nb + ' with a box)' : '') + '</span><button type="button" id="spMove">⇄ Move / exchange</button>' + (isSup() && nb ? '<button type="button" id="spDel"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete ' + nb + '</button>' : '') + '<button type="button" id="spClr">✕</button>';
     $('spClr').onclick = resetPick;
     $('spMove').onclick = function () { askMovePicked(); };
     if ($('spDel')) $('spDel').onclick = function () { askDeletePicked(); };
@@ -5687,7 +5775,7 @@
     list.forEach(function (b) { inBox(b).forEach(function (r) { pcs += num(r.qty); }); });
     modal('<h3 class="formtitle">🗑 Delete ' + list.length + ' box' + (list.length === 1 ? '' : 'es') + '?</h3><p class="hint mono">' + list.map(esc).join(' · ') + '</p>' +
       '<div class="warn">The boxes, their places and labels are removed.' + (pcs ? ' The <b>' + pcs + ' pcs</b> in them are taken off the stock (History shows "Box deleted").' : '') + '</div>' +
-      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big bad" data-x="stay" id="spDelGo">🗑 Delete ' + list.length + '</button></div>');
+      '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big bad" data-x="stay" id="spDelGo"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete ' + list.length + '</button></div>');
     var armed = false;
     $('spDelGo').onclick = function () {
       if (!armed) { armed = true; $('spDelGo').textContent = 'Tap again to delete ' + list.length; return; }
@@ -5731,7 +5819,7 @@
             var LA = layersOf(A), txt = Object.keys(need).map(function (k) { return 'shelf ' + k + ': ' + L[k - 1].n + ' → ' + need[k] + ' places'; }).join(', ');
             modal('<h3 class="formtitle">Rack ' + esc(rackNo(r)) + ' has fewer places</h3><p class="hint">Rack ' + esc(rackNo(A)) + ' has more places on this shelf than rack ' + esc(rackNo(r)) + ' (' + esc(txt) + ').</p>' +
               '<p class="hint">Give rack ' + esc(rackNo(r)) + ' the same number of places (like rack ' + esc(rackNo(A)) + '), then exchange?</p>' +
-              '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="grGo">➕ Add the places and exchange</button></div>');
+              '<div class="btns"><button type="button" class="big" data-x="close">Cancel</button><button type="button" class="big ok" data-x="stay" id="grGo"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Add the places and exchange</button></div>');
             $('grGo').onclick = function () {
               var grow = function (mm) { var rr = mm && rackOn(mm, rk); if (!rr) return mm; var L2 = JSON.parse(JSON.stringify(layersOf(rr))); Object.keys(need).forEach(function (k) { var x = L2[k - 1], src = LA[k - 1]; x.n = need[k]; if (src && isTopLayer(LA, k - 1)) x.top = true; }); setLayers(rr, L2); return mm; };
               var live = grow(mapData()), dr = mapDraft();
@@ -5852,7 +5940,7 @@
       (rows.length ? rows.map(function (r) { var p = P[r.sku];
         return '<div class="bxrow"><span class="pc-ph' + (p.photo_id ? '" data-photo="' + esc(p.photo_id) + '"' : ' none"') + '></span><span class="bxn"><b>' + esc(p.name) + '</b><small class="mono">' + esc(codeOf(p)) + ' · ' + esc(MODEL_TAG[p.model] || p.model) + '</small></span><span class="bxq">' + num(r.qty) + '<small>pcs</small></span></div>'; }).join('')
         : '<p class="hint">Empty box</p>') +
-      '<div class="bxbtns">' + (open ? '<button type="button" class="pvbtn" data-bxo="' + esc(loc) + '">📍 Open</button>' : '') + '<button type="button" class="pvbtn" data-bxm="' + esc(loc) + '">⇄ Move some parts</button>' + (isSup() ? '<button type="button" class="pvbtn" data-bxd="' + esc(loc) + '">🗑 Delete box</button>' : '') + '</div></div>';
+      '<div class="bxbtns">' + (open ? '<button type="button" class="pvbtn" data-bxo="' + esc(loc) + '"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg> Open</button>' : '') + '<button type="button" class="pvbtn" data-bxm="' + esc(loc) + '">⇄ Move some parts</button>' + (isSup() ? '<button type="button" class="pvbtn" data-bxd="' + esc(loc) + '"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete box</button>' : '') + '</div></div>';
   }
   function bindBoxInfo(el, after) {
     if (!el) return;
@@ -5864,7 +5952,7 @@
   /** An empty place in a rack picture: say so, and let a supervisor remove that place from the shelf. */
   function emptySpotHtml(r, hit) {
     return '<div class="bxinfo" style="border-color:var(--line2);background:var(--soft)"><div class="bxh"><b>Empty place</b><span class="hint" style="margin:0">Rack ' + esc(rackNo(r)) + ' · shelf ' + hit.shelf + ' · place ' + hit.slot + '</span></div>' +
-      '<p class="hint">No box here.</p>' + (isSup() ? '<div class="bxbtns"><button type="button" class="pvbtn" data-rms="' + esc(r.id) + '/' + hit.shelf + '/' + hit.slot + '">➖ Remove this empty place</button></div>' : '') + '</div>';
+      '<p class="hint empty">No box here.</p>' + (isSup() ? '<div class="bxbtns"><button type="button" class="pvbtn" data-rms="' + esc(r.id) + '/' + hit.shelf + '/' + hit.slot + '">➖ Remove this empty place</button></div>' : '') + '</div>';
   }
   function showSpotInfo(el, r, hit, after) {
     if (!el) return; el.innerHTML = emptySpotHtml(r, hit);
@@ -5942,8 +6030,8 @@
     var what = rows.map(function (x) { return esc(P[x.sku].name) + ' <b>(' + num(x.qty) + ')</b>'; }).join(' · ') || '<i>empty now</i>';
     if (!pl || !r) {
       modal('<h3 class="formtitle">📍 Where is ' + esc(loc) + '?</h3><p class="hint">' + what + '</p><div class="warn">This box has no place on a rack yet.</div>' +
-        '<div class="btns"><button type="button" class="big" data-x="close">Close</button><button type="button" class="big ok" data-x="stay" id="whSet">📍 Set its place</button></div>' +
-        (isSup() ? '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="whDel">🗑 Delete box</button></p>' : ''));
+        '<div class="btns"><button type="button" class="big" data-x="close">Close</button><button type="button" class="big ok" data-x="stay" id="whSet"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg> Set its place</button></div>' +
+        (isSup() ? '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="whDel"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete box</button></p>' : ''));
       if ($('whDel')) $('whDel').onclick = function () { askDeleteBox(loc); };
       $('whSet').onclick = function () { askPlace(loc, function () { whereBox(loc); }); };
       return;
@@ -5954,9 +6042,9 @@
       '<p class="hint">' + esc(placeText(pl)) + (mkTag(mk) ? ' · ' + esc(mkTag(mk)) : '') + (r.name ? ' · ' + esc(r.name) : '') + '</p>' +
       '<div id="whRack" class="whrack">' + rackSvg(r, pl, loc, rackOcc(r.id, loc)) + '</div><div id="whInfo">' + boxInfoHtml(loc, false) + '</div>' +
       '<p class="hint">Yellow = this box. <b>Tap</b> another box to pick it · <b>drag</b> a box onto another spot to swap them, then <b>💾 Save</b>.</p>' +
-      '<div class="btns"><button type="button" class="big" data-x="close">Close</button>' + (rows.length ? '<button type="button" class="big go" data-x="stay" id="whWay">🧭 Show me the way</button>' : '') + '</div>' +
-      '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="whMove">📍 Change place</button> <button type="button" class="pvbtn" id="whParts">⇄ Move some parts</button>' +
-      (isSup() ? ' <button type="button" class="pvbtn" id="whFix">✏ Fix quantity</button> <button type="button" class="pvbtn" id="whDel">🗑 Delete box</button>' : '') + '</p>');
+      '<div class="btns"><button type="button" class="big" data-x="close">Close</button>' + (rows.length ? '<button type="button" class="big go" data-x="stay" id="whWay"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg> Show me the way</button>' : '') + '</div>' +
+      '<p class="hint" style="text-align:center"><button type="button" class="pvbtn" id="whMove"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg> Change place</button> <button type="button" class="pvbtn" id="whParts">⇄ Move some parts</button>' +
+      (isSup() ? ' <button type="button" class="pvbtn" id="whFix"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg> Fix quantity</button> <button type="button" class="pvbtn" id="whDel"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Delete box</button>' : '') + '</p>');
     if ($('whFix')) $('whFix').onclick = function () { if (!rows.length) return toast('The box is empty', 'bad'); askRemove(rows[0].sku, loc); };
     if ($('whDel')) $('whDel').onclick = function () { askDeleteBox(loc); };
     if ($('whWay')) $('whWay').onclick = function () { closeModal(); showWay(rows[0].sku, loc); };
@@ -6041,7 +6129,7 @@
         '<button data-pin="' + esc(x.name) + '">Reset PIN</button>' +
         (me ? '' : '<button data-role="' + esc(x.name) + '">' + (x.role === 'supervisor' ? 'Make mechanic' : 'Make supervisor') + '</button>' +
         '<button class="' + (x.active ? 'no' : 'ok') + '" data-onoff="' + esc(x.name) + '">' + (x.active ? 'Disable' : 'Enable') + '</button>') + '</div>';
-    }).join('') : '<p class="hint">No staff yet. Add the 5 people above, each with their own PIN.</p>';
+    }).join('') : '<p class="hint empty">No staff yet. Add the 5 people above, each with their own PIN.</p>';
     qsa('[data-pin]', $('staffList')).forEach(function (b) { b.onclick = function () { resetPin(b.dataset.pin); }; });
     qsa('[data-role]', $('staffList')).forEach(function (b) {
       b.onclick = function () { var x = staffBy(b.dataset.role); setStaff({ name: x.name, role: x.role === 'supervisor' ? 'mechanic' : 'supervisor' }, x.name + ' is now a ' + (x.role === 'supervisor' ? 'mechanic' : 'supervisor')); };
@@ -6189,13 +6277,13 @@
       toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad');
     });
   };
-  $('partSave').onclick = function () {
+  $('partSave').onclick = function (ev, ok) {
     var name = $('partName').value.trim(), ns = $('partNs').value.trim(), price = $('partPrice').value.trim(), weight = $('partWeight').value.trim();
     if (!reg.model) return toast('Pick the model: 400C, C1, A200 or Universal', 'bad');
     if (!name) { $('partName').focus(); return toast('Enter the part name', 'bad'); }
     if (!reg.sys) return toast('Pick the group', 'bad');
     var dup = ns && Object.keys(P).filter(function (k) { return String(P[k].ns_sku || '').trim() === ns; })[0];
-    if (dup && !confirm('SKU ' + ns + ' is already registered as "' + P[dup].name + '". Register another part with the same SKU?')) return;
+    if (dup && !ok) return ask('SKU ' + ns + ' is already registered as "' + P[dup].name + '". Register another part with the same SKU?', 'Register it', function () { $('partSave').onclick(null, true); });
     var p = { sku: regCodeFor(reg.model, reg.sys, name), name: name, abc: regAbc(reg.sys, price), ns_sku: ns, price_eur: price, weight_g: weight };
     if (reg.photos.length) p.photo_id = '';   // the photos below become its photos
     var photos = reg.photos.slice(), btn = $('partSave');
@@ -6220,7 +6308,7 @@
         return refresh();
       });
     }).catch(function (e) { toast(e.business ? e.message : 'Saving needs a connection. Try again.', 'bad'); })
-      .then(function () { btn.disabled = false; btn.textContent = '➕ Register part'; regDraw(); });
+      .then(function () { btn.disabled = false; btn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Register part'; regDraw(); });
   };
   regDraw();
   /* --- Part photos: read the catalogue file in this browser, shrink each photo, save to the Photos tab --- */
