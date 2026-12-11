@@ -1427,5 +1427,36 @@ html.dark .robox { background: transparent; border-color: #333a45; }
   .me .mefull { display: none; } .me .meini { display: inline; font-weight: 700; letter-spacing: .5px; }
   .bell { min-height: 36px; }
   /* parts without a photo: a short strip, not a big empty box */
-  .pgrid .pc-ph.none { aspect-ratio: auto; height: 34px; }
+}
+
+/* ===== 3.91 laptop: more on one screen ===== */
+.pgrid .pc-ph.none { aspect-ratio: auto; height: 34px; }   /* no photo: a short strip, not a big empty box (phone and laptop) */
+.lbbar { position: sticky; bottom: 0; z-index: 5; background: var(--card, #fff); padding: 10px 12px; box-shadow: 0 -4px 14px rgba(20,24,31,.08); border-radius: 14px 14px 0 0; }
+.lbbar .btns { margin: 0 0 8px; } .lbbar .btns:last-child { margin-bottom: 0; }
+@media (max-width: 700px) { .lbbar { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); margin: 0 -12px; padding: 8px 12px; } .lbbar .btns { margin: 0 0 6px; } }
+@media (min-width: 701px) {
+  /* model cards: one slim line each */
+  .mcard { flex-direction: row; align-items: center; gap: 10px; padding: 10px 14px 10px 20px; }
+  .mcard .ms { display: none; }
+  .mcard .mc { margin-top: 0; margin-left: auto; white-space: nowrap; }
+  .models { margin-bottom: 14px; }
+}
+@media (min-width: 701px) {
+  /* labels print bar: the three buttons on one line */
+  .lbbar { display: flex; gap: 10px; align-items: stretch; }
+  .lbbar .btns { display: flex; gap: 10px; margin: 0; flex: 2 1 0; }
+  .lbbar .btns:last-child { flex: 1 1 0; }
+  .lbbar .btns .big { flex: 1 1 0; margin: 0; min-height: 48px; padding: 8px 12px; }
+}
+@media (min-width: 900px) {
+  /* shipments: cartons as cards in columns */
+  #shCartons { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+  #shCartons > .ctcard { margin: 0; }
+  #shCartons > p { grid-column: 1 / -1; }
+}
+@media (min-width: 1100px) {
+  /* labels: two columns, so more labels fit on the screen */
+  #labelList { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; align-items: start; }
+  #labelList > .lbgroup, #labelList > p { grid-column: 1 / -1; }
+  #labelList > .item { margin: 0; }
 }
