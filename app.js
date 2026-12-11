@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.97 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.98 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -65,6 +65,8 @@
     });
   }
   var toastT;
+  /** A line icon from the sprite in index.html (i-parts, i-bell …). */
+  function ic(n) { return '<svg class="ic" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
   function toast(msg, kind) {
     var t = $('toast'); t.textContent = msg; t.className = 'toast ' + (kind || '');
     clearTimeout(toastT); toastT = setTimeout(function () { t.className = 'toast hidden'; }, kind === 'bad' ? 5000 : 2600);
@@ -480,7 +482,7 @@
     el.className = 'status ' + cls + (m === 'DEMO' || (online && !w) ? ' quiet' : ''); $('statusText').textContent = txt; el.title = txt;   // quiet: all fine, phones show only the dot
     // phone shows initials only (CSS), the full name on wider screens
     var ini = signedIn() ? String(cfg.user).split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase() : '';
-    $('meBtn').innerHTML = signedIn() ? '<span class="mefull">👤 ' + esc(cfg.user) + (isSup() ? ' ★' : '') + '</span><span class="meini">' + esc(ini) + (isSup() ? '★' : '') + '</span>' : '👤 Sign in';
+    $('meBtn').innerHTML = signedIn() ? '<span class="mefull">' + ic('user') + ' ' + esc(cfg.user) + (isSup() ? ' ★' : '') + '</span><span class="meini">' + esc(ini) + (isSup() ? '★' : '') + '</span>' : ic('user') + ' Sign in';
     $('meBtn').title = signedIn() ? cfg.user : 'Sign in';
     document.body.classList.toggle('sup', isSup());
     document.body.classList.toggle('countOn', countOpen());
@@ -513,7 +515,7 @@
   $('tabMore').onclick = function () {
     var bs = qsa('#tabs button[data-tab]').filter(function (b) { return tabAllowed(b.dataset.tab) && getComputedStyle(b).display === 'none'; });   // whatever this screen width hides
     modal('<h3 class="formtitle">More</h3><div class="moregrid">' + bs.map(function (b) {
-      return '<button type="button" data-mt="' + b.dataset.tab + '" class="' + (b.dataset.tab === current ? 'on' : '') + '"><span>' + b.querySelector('span').textContent + '</span>' + esc(b.textContent.replace(b.querySelector('span').textContent, '').replace(/\d+$/, '').trim()) + '</button>';
+      return '<button type="button" data-mt="' + b.dataset.tab + '" class="' + (b.dataset.tab === current ? 'on' : '') + '"><span>' + b.querySelector('span').innerHTML + '</span>' + esc(b.textContent.replace(/\d+$/, '').trim()) + '</button>';
     }).join('') + '</div><div class="btns"><button type="button" class="big" data-x="close">Close</button></div>');
     qsa('#modalBody [data-mt]').forEach(function (b) { b.onclick = function () { closeModal(); showTab(b.dataset.mt); window.scrollTo(0, 0); }; });
   };

@@ -1564,3 +1564,17 @@ html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .pc:hover, .brow:hover, .mcard:hover, .tabs button.on span { transform: none !important; }
 }
+
+/* ===== 3.98 line icons (sprite in index.html) ===== */
+.ic { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.25em; flex: none; }
+.tabs button span, .tabs .tabmore span { display: flex; justify-content: center; align-items: center; height: 24px; font-size: inherit; }
+.tabs button .ic { width: 22px; height: 22px; vertical-align: 0; }
+.tabs button.on .ic { stroke-width: 2.2; color: var(--accent); }
+.moregrid button span { display: flex; justify-content: center; }
+.moregrid button .ic { width: 28px; height: 28px; vertical-align: 0; }
+.moregrid button.on .ic { color: var(--accent); }
+.bell { display: inline-flex; align-items: center; }
+.bell .ic { width: 20px; height: 20px; vertical-align: 0; }
+.search > span { display: flex; } .search .ic { width: 20px; height: 20px; vertical-align: 0; }
+.picbtn span, .scanbtn span { display: flex; } .picbtn .ic, .scanbtn .ic { width: 22px; height: 22px; vertical-align: 0; }
+.me .ic { width: 16px; height: 16px; vertical-align: -3px; }

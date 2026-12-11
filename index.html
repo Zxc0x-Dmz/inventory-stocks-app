@@ -10,35 +10,36 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stocks">
-<link rel="stylesheet" href="style.css?v=3.97">
+<link rel="stylesheet" href="style.css?v=3.98">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-parts" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol><symbol id="i-boxes" viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></symbol><symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></symbol><symbol id="i-racks" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16"/></symbol><symbol id="i-restock" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></symbol><symbol id="i-ship" viewBox="0 0 24 24"><path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></symbol><symbol id="i-auh" viewBox="0 0 24 24"><path d="M3 21V9l9-5 9 5v12M7 21v-7h10v7M7 17.5h10"/></symbol><symbol id="i-stock" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol><symbol id="i-price" viewBox="0 0 24 24"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol><symbol id="i-reorder" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h10.2L20 7H6.2"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/></symbol><symbol id="i-used" viewBox="0 0 24 24"><path d="M5 20V11M11 20V4M17 20v-7M3 20h18"/></symbol><symbol id="i-count" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12.5l3 3 5-6"/></symbol><symbol id="i-labels" viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></symbol><symbol id="i-setup" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol><symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></symbol><symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol></svg>
 <header class="top">
   <div class="brand"><span class="logo">▦</span> <span class="full">Inventory/</span>Stocks <small id="topVer" class="topver"></small></div>
   <div class="status" id="status" title="Connection">
     <span class="dot"></span><span id="statusText">Starting…</span>
   </div>
-  <button class="bell" id="bellBtn" title="Notices" type="button">🔔<i id="bellN" style="display:none"></i></button>
+  <button class="bell" id="bellBtn" title="Notices" type="button"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><i id="bellN" style="display:none"></i></button>
   <button class="me" id="meBtn" title="Signed-in person"></button>
 </header>
 <div id="bellPanel" class="bellpanel hidden"><div id="bellHead"><b>🔔 Notices</b><button type="button" class="pvbtn" onclick="document.getElementById('bellPanel').classList.add('hidden')">✕</button></div><p class="hint" id="bellEmpty">Nothing needs your attention. 👍</p></div>
 
 <nav class="tabs" id="tabs">
-  <button data-tab="take" class="on"><span>▦</span><b>Parts</b></button>
-  <button data-tab="boxes"><span>▣</span>Boxes</button>
-  <button data-tab="map"><span>🧭</span>Map</button>
-  <button data-tab="racks"><span>🗄</span>Racks</button>
-  <button data-tab="restock"><span>⇪</span>Restock</button>
-  <button data-tab="ship"><span>📦</span>Shipments</button>
-  <button data-tab="auh"><span>🏭</span>Abu Dhabi</button>
-  <button data-tab="stock"><span>☰</span>Stock</button>
-  <button data-tab="price" class="sup-only"><span>💶</span>Prices</button>
-  <button data-tab="reorder" class="sup-only"><span>🧾</span>Reorder</button>
-  <button data-tab="used" class="sup-only"><span>📋</span>Used</button>
-  <button data-tab="count"><span>✓</span>Count<i class="tbadge" id="countBadge" hidden></i></button>
-  <button data-tab="labels"><span>▤</span>Labels</button>
-  <button data-tab="setup"><span>⚙</span><b>Setup</b></button>
-  <button type="button" id="tabMore" class="tabmore"><span>⋯</span>More</button>
+  <button data-tab="take" class="on"><span><svg class="ic" aria-hidden="true"><use href="#i-parts"/></svg></span><b>Parts</b></button>
+  <button data-tab="boxes"><span><svg class="ic" aria-hidden="true"><use href="#i-boxes"/></svg></span>Boxes</button>
+  <button data-tab="map"><span><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg></span>Map</button>
+  <button data-tab="racks"><span><svg class="ic" aria-hidden="true"><use href="#i-racks"/></svg></span>Racks</button>
+  <button data-tab="restock"><span><svg class="ic" aria-hidden="true"><use href="#i-restock"/></svg></span>Restock</button>
+  <button data-tab="ship"><span><svg class="ic" aria-hidden="true"><use href="#i-ship"/></svg></span>Shipments</button>
+  <button data-tab="auh"><span><svg class="ic" aria-hidden="true"><use href="#i-auh"/></svg></span>Abu Dhabi</button>
+  <button data-tab="stock"><span><svg class="ic" aria-hidden="true"><use href="#i-stock"/></svg></span>Stock</button>
+  <button data-tab="price" class="sup-only"><span><svg class="ic" aria-hidden="true"><use href="#i-price"/></svg></span>Prices</button>
+  <button data-tab="reorder" class="sup-only"><span><svg class="ic" aria-hidden="true"><use href="#i-reorder"/></svg></span>Reorder</button>
+  <button data-tab="used" class="sup-only"><span><svg class="ic" aria-hidden="true"><use href="#i-used"/></svg></span>Used</button>
+  <button data-tab="count"><span><svg class="ic" aria-hidden="true"><use href="#i-count"/></svg></span>Count<i class="tbadge" id="countBadge" hidden></i></button>
+  <button data-tab="labels"><span><svg class="ic" aria-hidden="true"><use href="#i-labels"/></svg></span>Labels</button>
+  <button data-tab="setup"><span><svg class="ic" aria-hidden="true"><use href="#i-setup"/></svg></span><b>Setup</b></button>
+  <button type="button" id="tabMore" class="tabmore"><span><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></span>More</button>
 </nav>
 
 <main>
@@ -47,7 +48,7 @@
   <section id="tab-map" class="tab">
     <div id="mapDraftNote"></div>
     <div id="mapFind">
-      <label class="search"><span aria-hidden="true">🔍</span><input id="mapQ" type="search" placeholder="Where is…? Type a part name or SKU (e.g. mainboard controller C1)" autocomplete="off"></label>
+      <label class="search"><span aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></span><input id="mapQ" type="search" placeholder="Where is…? Type a part name or SKU (e.g. mainboard controller C1)" autocomplete="off"></label>
       <div id="mapHits" class="ordlist"></div>
     </div>
     <div id="mapSteps"></div>
@@ -101,11 +102,11 @@
   <!-- TAKE / POS -->
   <section id="tab-take" class="tab on">
     <div class="findbar">
-      <label class="search"><span aria-hidden="true">🔍</span><input id="scanInput" type="search" placeholder="Search part, SKU, NetSuite no. or model…" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search parts"></label>
-      <button class="picbtn" type="button" id="picSearch" title="Search by photo: take or choose a picture of the part"><span>🖼</span><b>Photo</b></button>
+      <label class="search"><span aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></span><input id="scanInput" type="search" placeholder="Search part, SKU, NetSuite no. or model…" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search parts"></label>
+      <button class="picbtn" type="button" id="picSearch" title="Search by photo: take or choose a picture of the part"><span><svg class="ic" aria-hidden="true"><use href="#i-photo"/></svg></span><b>Photo</b></button>
       <input type="file" id="picFile" accept="image/*" hidden>
       <input type="file" id="picCap" accept="image/*" capture="environment" hidden>
-      <button class="scanbtn" type="button" data-cam="scanInput"><span>📷</span> Scan</button>
+      <button class="scanbtn" type="button" data-cam="scanInput"><span><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg></span> Scan</button>
     </div>
     <div id="quickPicks"></div>
     <div id="orderBanner"></div>
@@ -454,9 +455,9 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<script src="core.js?v=3.97"></script>
-<script src="demo-seed.js?v=3.97"></script>
-<script src="walk3d.js?v=3.97"></script>
-<script src="app.js?v=3.97"></script>
+<script src="core.js?v=3.98"></script>
+<script src="demo-seed.js?v=3.98"></script>
+<script src="walk3d.js?v=3.98"></script>
+<script src="app.js?v=3.98"></script>
 </body>
 </html>
