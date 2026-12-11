@@ -191,7 +191,34 @@ body:not(.sup) .sup-only { display: none !important; }
   body:not(.sup) .tabs button.on { border-top-color: var(--accent); }
   body:not(.sup) main { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
   body:not(.sup) .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  /* supervisors too: the 4 main tabs at the bottom (thumb reach), the rest behind ⋯ More */
+  body.sup .tabs { position: fixed; top: auto; bottom: 0; left: 0; right: 0; z-index: 30; border-bottom: 0; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: 0 -2px 10px rgba(0,0,0,.06); overflow: visible; }
+  body.sup .tabs button { padding: 10px 4px 9px; font-size: 13px; border-bottom: 0; border-top: 3px solid transparent; min-height: 56px; }
+  body.sup .tabs button.on { border-top-color: var(--accent); }
+  body.sup .tabs button:not([data-tab="take"]):not([data-tab="restock"]):not([data-tab="ship"]):not([data-tab="count"]):not(.tabmore) { display: none; }
+  body.sup .tabs .tabmore { display: flex; }
+  body.sup main { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
+  body.sup .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  /* Labels: print buttons stay in reach above the tab bar */
+  .lbbar { position: sticky; bottom: calc(62px + env(safe-area-inset-bottom, 0px)); z-index: 5; background: var(--card, #fff); margin: 0 -12px; padding: 8px 12px; box-shadow: 0 -4px 14px rgba(20,24,31,.08); border-radius: 14px 14px 0 0; }
+  .lbbar .btns { margin: 0 0 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .lbbar .btns:last-child { margin-bottom: 0; grid-template-columns: 1fr; }
+  .lbbar .big { min-height: 48px; padding: 8px 10px; font-size: 15px; }
 }
+.tabs .tabmore { display: none; }
+.tabs .tabmore span { display: block; height: 18px; overflow: hidden; }
+.lbset { flex: 1 1 100%; }
+.lbset > summary { cursor: pointer; font-weight: 600; padding: 12px 4px; min-height: 44px; }
+.lbset > summary small { font-weight: 400; color: var(--mute); margin-left: 6px; }
+.lbset[open] > summary small { display: none; }
+.lbset .filters { margin: 0; }
+.moregrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 14px; }
+.moregrid button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 76px; border: 1px solid var(--line); border-radius: 14px; background: #fff; font-size: 14px; color: var(--ink); }
+.moregrid button span { font-size: 24px; line-height: 1; }
+.moregrid button.on { border-color: var(--accent); background: #eef4ff; font-weight: 700; }
+.rcdone { text-align: center; }
+.rcdone .big1 { font-size: 44px; line-height: 1; margin: 6px 0; }
+.rcdone .rcsum { font-size: 17px; margin: 6px 0 12px; }
+.rcdone .ordlist { text-align: left; }
 
 /* ---------- Parts screen: looks like the spare parts catalogue ---------- */
 #tab-take { max-width: 1240px; }

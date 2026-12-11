@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.88 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.89 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -488,6 +488,7 @@
 
   /* ---------------- tabs ---------------- */
   var current = 'take';
+  var MAIN_TABS = ['take', 'restock', 'ship', 'count'];   // supervisor's bottom bar on a phone; the rest is under ⋯ More
   /** Mechanics get Parts and Settings. */
   function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'stock' || t === 'setup'; }
   var tabTrail = [];   // tabs visited before this one, for the phone's Back button
@@ -497,12 +498,21 @@
     current = t;
     qsa('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
     var tOn = document.querySelector('#tabs button.on'); if (tOn && tOn.scrollIntoView) try { tOn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: fromBack ? 'auto' : 'smooth' }); } catch (e) {}   // phone: the tab row swipes, keep the open tab in view
+    $('tabMore').classList.toggle('on', MAIN_TABS.indexOf(t) < 0);
     qsa('.tab').forEach(function (s) { s.classList.toggle('on', s.id === 'tab-' + t); });
     renderAll();
     var f = { take: 'scanInput', restock: 'restockInput', count: 'countInput' }[t];
     if (f && window.innerWidth > 800) setTimeout(function () { $(f).focus(); }, 50);
   }
   qsa('#tabs button').forEach(function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
+  /* Phone, supervisor: 4 main tabs sit at the bottom (CSS), every other tab opens from ⋯ More */
+  $('tabMore').onclick = function () {
+    var bs = qsa('#tabs button[data-tab]').filter(function (b) { return MAIN_TABS.indexOf(b.dataset.tab) < 0 && tabAllowed(b.dataset.tab); });
+    modal('<h3 class="formtitle">More</h3><div class="moregrid">' + bs.map(function (b) {
+      return '<button type="button" data-mt="' + b.dataset.tab + '" class="' + (b.dataset.tab === current ? 'on' : '') + '"><span>' + b.querySelector('span').textContent + '</span>' + esc(b.textContent.replace(b.querySelector('span').textContent, '').replace(/\d+$/, '').trim()) + '</button>';
+    }).join('') + '</div><div class="btns"><button type="button" class="big" data-x="close">Close</button></div>');
+    qsa('#modalBody [data-mt]').forEach(function (b) { b.onclick = function () { closeModal(); showTab(b.dataset.mt); window.scrollTo(0, 0); }; });
+  };
 
   function renderAll() {
     setStatus();
@@ -3113,7 +3123,7 @@
     qsa('#shCartons [data-ctd]').forEach(function (b) { b.onclick = function () { askMoveParts(b.dataset.ctd, renderShip); }; });
     qsa('#shCartons [data-ctm]').forEach(function (b) { b.onclick = function () { askCartonSite(b.dataset.ctm); }; });
     qsa('#shCartons [data-ctl]').forEach(function (b) { b.onclick = function () {   // straight to the Labels tab with this carton ticked
-      var t = document.querySelector('nav button[data-tab=labels]'), sg = document.querySelector('#labelSeg [data-lb=CARTON]'); if (t) t.click(); if (sg) sg.click();
+      var sg = document.querySelector('#labelSeg [data-lb=CARTON]'); showTab('labels'); if (sg) sg.click();
       lbSel[b.dataset.ctl] = true; renderLabels(); toast('Carton ' + b.dataset.ctl + ' is ticked. Tap print.', 'good');
     }; });
     var sh = (snap.shipments || []).slice().reverse();
@@ -3224,6 +3234,19 @@
     var m = matchParts(t); return m.length === 1 ? m[0] : null;
   }
   $('shRecv').onclick = function () { openReceive(); };
+  /** After saving a shipment: what came in, and the next step (stickers for the new cartons). */
+  function receivedCard(r, title, more) {
+    var codes = r.cartons || [];
+    modal('<div class="rcdone"><div class="big1">✅</div><h3 class="formtitle">' + esc(title) + '</h3><p class="rcsum"><b>' + codes.length + '</b> carton' + (codes.length === 1 ? '' : 's') + ' · <b>' + (r.pcs || 0) + '</b> pcs · counted in stock' + (more ? '<br><small>The invoice stays in Incoming soon for the rest.</small>' : '') + '</p>' +
+      '<div class="ordlist">' + codes.map(function (k) { var c = cartonsNow().filter(function (x) { return x.loc === k; })[0];
+        return '<div class="ordrow"><span class="ot"><b class="mono">' + esc(k) + '</b><small>' + (c ? esc(c.rows.map(function (x) { return P[x.sku].name + ' (' + num(x.qty) + ')'; }).join(', ')) : '') + '</small></span></div>'; }).join('') + '</div>' +
+      '<p class="hint">Next: put a sticker on each carton.</p></div>' +
+      '<div class="btns"><button type="button" class="big" data-x="close">Done</button><button type="button" class="big go" data-x="stay" id="rcStk">🏷 Print stickers</button></div>');
+    $('rcStk').onclick = function () {
+      closeModal(); showTab('labels'); var sg = document.querySelector('#labelSeg [data-lb=CARTON]'); if (sg) sg.click();
+      codes.forEach(function (k) { lbSel[k] = true; }); renderLabels(); window.scrollTo(0, 0);
+    };
+  }
   function openReceive(preset, onSaved) {
     var f = { doc_type: 'PO', doc_no: '', doc_date: '', received_date: today(), supplier: '', site: 'WS', pallet: '', notes: '', cartons: [] };
     if (preset) { ['site', 'doc_type', 'doc_no', 'supplier', 'notes'].forEach(function (k) { if (preset[k]) f[k] = preset[k]; }); }
@@ -3290,7 +3313,7 @@
         if (bad) return toast(bad, 'bad');
         $('rcGo').disabled = true; if ($('rcPart')) $('rcPart').disabled = true;
         api('receiveShipment', { id: 'SH' + uid(), doc_type: opening ? 'OTHER' : f.doc_type, doc_no: f.doc_no.trim().toUpperCase(), doc_date: f.doc_date, received_date: f.received_date, supplier: f.supplier.trim(), site: f.site, pallet: f.pallet, notes: (opening ? 'Opening stock (already there, registered ' + today() + ')' + (f.notes.trim() ? ' · ' : '') : '') + f.notes.trim(), cartons: cartons, device: cfg.device })
-          .then(function (r) { closeModal(); if (onSaved) onSaved(all); toast((opening ? 'Registered old stock' : 'Received ' + f.doc_type + ' ' + f.doc_no.trim().toUpperCase()) + ': ' + (r.cartons || []).length + ' cartons, ' + (r.pcs || 0) + ' pcs. Counted in stock.', 'good'); return refresh(); })
+          .then(function (r) { closeModal(); if (onSaved) onSaved(all); return refresh().catch(function () {}).then(function () { receivedCard(r, opening ? 'Old stock registered' : 'Received ' + f.doc_no.trim().toUpperCase(), all === false); }); })
           .catch(function (e) { $('rcGo').disabled = false; if ($('rcPart')) $('rcPart').disabled = false; toast(/Unknown request/.test(e.message || '') ? 'The server needs the new backend files first (paste and deploy).' : (e.business ? e.message : 'Saving needs a connection. Try again.'), 'bad'); });
       };
     };
@@ -5184,6 +5207,8 @@
     $('labelNew').parentNode.style.display = lbMode === 'RACK' || rkb || ct ? 'none' : '';
     $('labelLayout').style.display = lbMode === 'BIN' || lbMode === 'PART' || rkb || ct ? '' : 'none';
     $('labelEdge').style.display = $('labelLayout').style.display;
+    $('lbSet').style.display = $('labelLayout').style.display === 'none' && !rkb ? 'none' : '';
+    $('lbSetTxt').textContent = $('labelLayout').selectedOptions[0].textContent.split(' (')[0] + ' · edge ' + $('labelEdge').value + ' mm';
     $('labelRoll').style.display = $('labelRollHint').style.display = lbMode === 'BIN' || lbMode === 'PART' || ct ? '' : 'none';
     var pool = labelPool();
     var n = Object.keys(lbSel).filter(function (k) { return lbSel[k]; }).length;
@@ -5894,6 +5919,7 @@
     if (!selectedForPrint().length) return toast('Tick the labels to print first', 'bad');
     rollOnce = true; $('labelPrint').onclick();
   };
+  if (window.innerWidth > 700) $('lbSet').open = true;   // desktop: settings shown as before; phone: folded
   $('labelPrint').onclick = function () {
     var chosen = selectedForPrint();
     if (lbMode === 'RACK') {
