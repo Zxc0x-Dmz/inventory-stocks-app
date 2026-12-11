@@ -13,7 +13,7 @@
     UNI: { name: 'Universal / shared', kind: 'All models' }
   };
   var SYSTEMS = { ELC: 'Electrical', WHL: 'Wheels & brakes', BDY: 'Body & frame', DRV: 'Drivetrain', FST: 'Fasteners' };
-  var APP_VERSION = '3.94 (2026-12-11)';   // shown on the sign-in and Setup screens
+  var APP_VERSION = '3.95 (2026-12-11)';   // shown on the sign-in and Setup screens
   (function () { var tv = document.getElementById('topVer'); if (tv) tv.textContent = 'v' + APP_VERSION.split(' ')[0]; })();   // version in the top bar
   var COUNT_EVERY = { A: 14, B: 31, C: 92 };
   var USD_PER_EUR = 1.123, AED_PER_USD = 3.6725, AED_PER_EUR = USD_PER_EUR * AED_PER_USD;   // € → $ can be changed in Setup; $ → AED is the fixed peg
@@ -491,7 +491,6 @@
 
   /* ---------------- tabs ---------------- */
   var current = 'take';
-  var MAIN_TABS = ['take', 'restock', 'ship', 'count'];   // supervisor's bottom bar on a phone; the rest is under ⋯ More
   /** Mechanics get Parts and Settings. */
   function tabAllowed(t) { return isSup() || t === 'take' || t === 'boxes' || t === 'map' || t === 'racks' || t === 'stock' || t === 'setup'; }
   var tabTrail = [];   // tabs visited before this one, for the phone's Back button
@@ -501,7 +500,7 @@
     current = t;
     qsa('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
     var tOn = document.querySelector('#tabs button.on'); if (tOn && tOn.scrollIntoView) try { tOn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: fromBack ? 'auto' : 'smooth' }); } catch (e) {}   // phone: the tab row swipes, keep the open tab in view
-    $('tabMore').classList.toggle('on', MAIN_TABS.indexOf(t) < 0);
+    moreOn();
     qsa('.tab').forEach(function (s) { s.classList.toggle('on', s.id === 'tab-' + t); });
     renderAll();
     var f = { take: 'scanInput', restock: 'restockInput', count: 'countInput' }[t];
@@ -509,8 +508,10 @@
   }
   qsa('#tabs button').forEach(function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
   /* Phone, supervisor: 4 main tabs sit at the bottom (CSS), every other tab opens from ⋯ More */
+  function moreOn() { var b = document.querySelector('#tabs [data-tab="' + current + '"]'); $('tabMore').classList.toggle('on', !!b && getComputedStyle(b).display === 'none'); }
+  window.addEventListener('resize', moreOn);
   $('tabMore').onclick = function () {
-    var bs = qsa('#tabs button[data-tab]').filter(function (b) { return MAIN_TABS.indexOf(b.dataset.tab) < 0 && tabAllowed(b.dataset.tab); });
+    var bs = qsa('#tabs button[data-tab]').filter(function (b) { return tabAllowed(b.dataset.tab) && getComputedStyle(b).display === 'none'; });   // whatever this screen width hides
     modal('<h3 class="formtitle">More</h3><div class="moregrid">' + bs.map(function (b) {
       return '<button type="button" data-mt="' + b.dataset.tab + '" class="' + (b.dataset.tab === current ? 'on' : '') + '"><span>' + b.querySelector('span').textContent + '</span>' + esc(b.textContent.replace(b.querySelector('span').textContent, '').replace(/\d+$/, '').trim()) + '</button>';
     }).join('') + '</div><div class="btns"><button type="button" class="big" data-x="close">Close</button></div>');
